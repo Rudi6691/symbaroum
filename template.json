@@ -263,7 +263,8 @@
       "crossArmorIcon": "",
       "crossArmorStackable": false,
       "crossWeaponName": "",
-      "crossWeaponIcon": ""
+      "crossWeaponIcon": "",
+      "notLootable": false
     },
     "ability": {
       "templates": [
@@ -457,6 +458,7 @@
       "baseDamage": "1d8",
       "bonusDamage": "",
       "alternativeDamage": "none",
+      "notLootable": false,
       "qualities": {
         "bastard": false,
         "returning": false,
@@ -505,6 +507,7 @@
       "reference": "",
       "baseProtection": "1d4",
       "bonusProtection": "",
+      "notLootable": false,
       "qualities": {
         "flexible": false,
         "cumbersome": false,

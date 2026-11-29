@@ -519,6 +519,21 @@ export class SymbaroumItemSheet extends SymbaroumItemSheetBase {
 		context.crossFlag = resolveCrossFlagDisplay(this.item.system?.crossFlag, r4Type, r4Ref);
 		context.showCrossWeaponFields = context.hasStatusSlot && context.crossFlag === 'weapon';
 		context.showCrossArmorFields = context.hasStatusSlot && context.crossFlag === 'armor';
+		/* "Natuerliche Waffe" v1 (Loot-Filter, Rudolfs Entscheidung 6):
+		   GM-Checkbox "Nicht lootbar" - die Anzeige loest den EFFEKTIVEN
+		   Wert auf (B2-Anzeige-Luege vermeiden): Kanonik-Vorkonfiguration
+		   (Cross-Merkmale; Standard-Namen Waffenlos/Unarmed combat/
+		   Natuerliche Waffe/Natural weapon) zeigt an+ausgegraut
+		   (KANONIK VOR RADIO: kein waehlbares Steuerelement fuer
+		   Kanonik-Fakten), gepflegtes true markiert alles Weitere
+		   (z. B. custom "Biss" oder natuerliche Haut). Nur die drei
+		   Feld-Typen weapon/armor/trait; traits im Status-Tab,
+		   weapon/armor im jeweiligen Stats-Tab (klassische Blaetter
+		   bleiben unberuehrt). */
+		if (['weapon', 'armor', 'trait'].includes(r4Type)) {
+			context.notLootableChecked = game.symbaroum.config.effectiveNotLootable(this.item);
+			context.notLootableLocked = game.symbaroum.config.isNotLootableCanonik(this.item);
+		}
 		/* Cross-Feld-Kontexte (Status-Tab): binden die additiven Felder
 		 * (baseDamage/attribute/alternativeDamage/bonusDamage/weaponReference
 		 * bzw. baseProtection/bonusProtection) - Muster des Waffen-Sheets

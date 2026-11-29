@@ -2262,6 +2262,19 @@ SYMBAROUM.CROSS_WEAPON_TRAITS = {
   prehensileclaws: { attribute: "quick", isMelee: true, isDistance: false, damageFromUnarmed: true, numAttacks: 2 },
   poisonspit: { attribute: "accurate", isMelee: false, isDistance: true, noDamage: true, numAttacks: 1 },
   boneprojectile: { attribute: "accurate", isMelee: false, isDistance: true, naturalWeaponSides: true, numAttacks: 2, numAttacksFromLevel: 2 },
+  /* "Natuerliche Waffe" v1 (Rudolfs Baufreigabe 29.11.2026, 6-Entschei-
+     dungs-Runde): Das Merkmal legt seine eigene STUFENAUTOMATISCHE
+     Merkmals-Waffenzeile an - RAW-Leiter 1W6/1W8/1W10 je Stufe 1/2/3
+     (NSC-Festwerte 3/4/5 ueber npcFixedFromSides), GM-Formel am
+     Merkmals-Item gewinnt als Override (actor.js _evaluateWeapons,
+     baseDamageByLevel-Zweig). Der Bestandsautomat getItemModifier-
+     Naturalweapon (item.js) ist dafuer in Ruhestand gegangen -
+     Waffenlos bleibt nackt, keine Doppel-Kronen. weaponReference
+     'unarmed' ist der Kanonik-Default des effektiven Waffenart-Feldes
+     (SL-Pflege gewinnt, Auswertung isNaturalAttack in item.js);
+     bewusst KEINE neue Waffenklasse - getWeaponClass laesst die Zeile
+     klammerlos (Cross-Rezedenz), unarmed bleibt die Waffenart. */
+  naturalweapon: { attribute: "accurate", isMelee: true, isDistance: false, baseDamageByLevel: { 1: "1d6", 2: "1d8", 3: "1d10" }, numAttacks: 1, rowFromLevel: 1, weaponReference: "unarmed" },
 };
 /* Knochengeschoss-Meister: Bonus-Schaden des einzelnen Projektils - die
    Vault-Notiz nennt "zusaetzlichen Schaden" ohne Formel: vorlaeufige
@@ -2297,6 +2310,41 @@ SYMBAROUM.CROSS_ARMOR_TRAITS = {
      als SL-Override. Robust bleibt Bonus-only (kein Kanonik-Grund-Schutz). */
   armored: { mode: "signature", rowFromLevel: 1, baseProtectionByLevel: { 1: "1d4", 2: "1d6", 3: "1d8" } },
   robust: { mode: "bonus", rowFromLevel: 1 },
+};
+/* "Natuerliche Waffe" v1 (Loot-Filter, Rudolfs Entscheidung 6, finales
+   Modell nach Rueckfragen): Koerpereigene Angriffe bleiben beim Geben
+   (player.js Geben-Menue) und Pluendern (loot.js Claim + Loot-Pile) auf
+   dem Traeger. Additives GM-Feld system.notLootable (Boolean, template-
+   Default false, nur weapon/armor/trait; "true" als String gilt mit -
+   data-dtype-Lernweis). KANONIK-VORKONFIGURATION (KANONIK VOR RADIO):
+   gepflegtes true gewinnt, Kanonik-Fakten sind nicht abwaehlbar (Checkbox
+   zeigt den EFFEKTIVEN Wert, ausgegraut wenn kanonisch erzwungen - keine
+   B2-Anzeige-Luege). Kanonik-Zweige: (1) Cross-Merkmal-Referenzen
+   (CROSS_WEAPON_TRAITS/CROSS_ARMOR_TRAITS) sind DEKLARATIV nicht lootbar
+   (traits sind ohnehin nicht in GIVE_TYPES - der Wert dokumentiert die
+   Absicht fuer kuenftige Flows), (2) nackte Standard-Waffen der Namens-
+   kanonik (Waffenlos/Unarmed combat UND Natuerliche Waffe/Natural weapon,
+   reference 'unarmed') gelten als koerpereigen; Kampfklaue & Co. (eigene
+   Qualitaeten, APG-Gut) bleiben LOOTBAR (Bestandsschutz-Entscheidung).
+   GIVE_TYPES selbst bleibt UNVERAENDERT - effectiveNotLootable ist die
+   EINE Auswertung, die die drei Filterstellen aufrufen. */
+SYMBAROUM.STANDARD_NATURAL_ATTACK_NAMES = ["Waffenlos", "Unarmed combat", "Natürliche Waffe", "Natural weapon"];
+SYMBAROUM.isNotLootableCanonik = function (item) {
+  if (!item) return false;
+  const reference = String(item.system?.reference ?? "").trim();
+  if (item.type === "trait") {
+    return Boolean(SYMBAROUM.CROSS_WEAPON_TRAITS[reference] || SYMBAROUM.CROSS_ARMOR_TRAITS[reference]);
+  }
+  if (item.type === "weapon" && reference === "unarmed") {
+    return SYMBAROUM.STANDARD_NATURAL_ATTACK_NAMES.includes(String(item.name ?? "").trim());
+  }
+  return false;
+};
+SYMBAROUM.effectiveNotLootable = function (item) {
+  if (!item) return false;
+  const flag = item.system?.notLootable;
+  if (flag === true || flag === "true") return true;
+  return SYMBAROUM.isNotLootableCanonik(item);
 };
 /* B1 im Beschichtungs-Pfad: Inventar-Dosen mit Standard-Formel werden um
    eine Wuerfelstufe gesenkt (1d8 -> 1d6 -> 1d4 -> neutralisiert); exotische

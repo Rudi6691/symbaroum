@@ -1500,21 +1500,20 @@ export class SymbaroumItem extends Item {
     }
   }
 
-  getItemModifierNaturalweapon(combatMods, armors, weapons, abilities) {
-    let lvl = this.getLevel();
-    if (lvl.level == 0) return;
-
-    for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.alternativeDamage !== "none" || weapons[i].system.reference !== "unarmed") {
-        continue;
-      }
-      let base = this._getBaseFormat();
-      base.type = base.type = game.symbaroum.config.DAM_DICEUPGRADE;
-      base.diceUpgrade = 2 * lvl.level;
-      this.system.isIntegrated = true;
-      combatMods.weapons[weapons[i].id].package[0].member.push(base);
-    }
-  }
+  /* "Natuerliche Waffe" v1 (Rudolfs Baufreigabe 29.11.2026, Entscheidung 2
+     "BESTANDSAUTOMAT ERSETZT"): Der fruehere Automat (DiceUpgrade
+     2/Stufe auf die Waffenlos-Waffe, hier ehem. Z1503) ist in
+     RHESTAND gegangen - die Staffelung liegt jetzt als stufen-
+     automatische Merkmals-Waffenzeile auf dem Merkmal selbst
+     (CROSS_WEAPON_TRAITS.naturalweapon, actor.js _evaluateWeapons
+     baseDamageByLevel-Zweig); Waffenlos bleibt nackt (keine Doppel-
+     Kronen). Der Dispatch in getItemModifiers ist dynamisch (typeof-
+     Gate): OHNE diese Methode laeuft reference 'naturalweapon'
+     still durch, Altdaten und Stufen-Lookups (Greifzunge/Knochen-
+     geschoss/Gestaltwandel via getActorAbilityLevel) bleiben un-
+     beruehrt. Das "vollautomatisch"-Badge entfaellt bewusst
+     (naturalweapon ist nicht in scriptedAbilities) - die sichtbare
+     Zeile im Kampftab IST die Automatik. */
 
   /* MM-Paket 1 v1.1 (Rudolfs Checkbox-Entscheidung "wie bei den
      Faehigkeiten"): Die Nahkampf-Treffer-Merkmale des Pakets legen
@@ -1534,7 +1533,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.reference !== "unarmed" || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.ACIDICATTACK"));
       pack.mm1TraitRef = "acidicattack";
       pack.preselect = true;
@@ -1547,7 +1546,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.reference !== "unarmed" || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.PARALYZINGVENOM"));
       pack.mm1TraitRef = "paralyzingvenom";
       pack.preselect = true;
@@ -1560,7 +1559,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.reference !== "unarmed" || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.INFECTIOUS"));
       pack.mm1TraitRef = "infectious";
       pack.preselect = true;
@@ -1601,7 +1600,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.reference !== "unarmed" || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.CRUSHINGEMBRACE"));
       pack.mm2TraitRef = "crushingembrace";
       pack.preselect = true;
@@ -1614,7 +1613,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.reference !== "unarmed" || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.DEVOUR"));
       pack.mm2TraitRef = "devour";
       pack.preselect = true;
@@ -1627,7 +1626,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.reference !== "unarmed" || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
       if (lvl.level >= 3) {
         /* Meister (RAW passiv): Angriffe mit den natürlichen Waffen
            haben die Qualität Zerstörend (QUALITY.WRECKING existiert als
@@ -1686,12 +1685,33 @@ export class SymbaroumItem extends Item {
           combatMods.armors[armors[i].id].protectionChoices.push(base);
         }
       }
+      /* "Natuerliche Waffe" v1 (Rudolfs Entscheidung 4): Die Form
+         erhoeht die MERKMALS-ZEILE um eine Stufe zusaetzlich (RAW-Leiter
+         1W6..1W10 + 2 Wuerfelseiten = 1W8..1W12, Deckel-Analogon
+         Greifklauen; NPC-Festwert via npcFixedFromSides). Fehlt das
+         Merkmal (form-only-Mystiker ohne naturalweapon-Trait), greift
+         der BESTANDSSCHUTZ: das bisherige Waffenlos-Upgrade wirkt
+         weiter (isNaturalAttack deckt Waffenlos UND gepflegte
+         weaponReference-'unarmed'-Items wie die Kampfklaue). */
+      let naturalWeaponRow = null;
       for (let i = 0; i < weapons.length; i++) {
-        if (weapons[i].system.reference !== "unarmed" || weapons[i].system.alternativeDamage !== "none") continue;
+        if (String(weapons[i].system?.reference ?? "") === "naturalweapon") {
+          naturalWeaponRow = weapons[i];
+        }
+      }
+      if (naturalWeaponRow) {
         const base = this._getBaseFormat();
         base.type = game.symbaroum.config.DAM_DICEUPGRADE;
-        base.diceUpgrade = 2; // unbewaffnete Waffe +1 Stufe (Natürliche Waffe I)
-        combatMods.weapons[weapons[i].id].package[0].member.push(base);
+        base.diceUpgrade = 2; // Merkmals-Zeile +1 Stufe (Natürliche Waffe I der Form)
+        combatMods.weapons[naturalWeaponRow.id].package[0].member.push(base);
+      } else {
+        for (let i = 0; i < weapons.length; i++) {
+          if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
+          const base = this._getBaseFormat();
+          base.type = game.symbaroum.config.DAM_DICEUPGRADE;
+          base.diceUpgrade = 2; // unbewaffnete Waffe +1 Stufe (Natürliche Waffe I)
+          combatMods.weapons[weapons[i].id].package[0].member.push(base);
+        }
       }
     }
   }
@@ -4306,6 +4326,11 @@ async function weaponTypeLabel(weapon) {
     case "prehensileclaws":
     case "poisonspit":
     case "boneprojectile":
+    /* "Natuerliche Waffe" v1: die Merkmals-Zeile ist KEINE Waffenklasse
+       (unarmed bleibt die Waffenart, weaponReference-Kanonik) - null
+       laesst den Klammeranteil entfallen, Kachel-Titel-Fallback wie
+       bei den Cross-Referenzen. */
+    case "naturalweapon":
       return null;
   }
   return game.i18n.localize("GEAR.OTHER");
@@ -9791,7 +9816,10 @@ async function mm1AttackerTraits(functionStuff, damageTot, targetDies, rollData,
     if (functionStuff.isAlternativeDamage) return result;
     if (!rollData.some((r) => r.trueActorSucceeded)) return result;
     const weaponRef = functionStuff.weapon?.system?.reference ?? functionStuff.weapon?.reference;
-    if (weaponRef !== "unarmed") return result;
+    /* "Natuerliche Waffe" v1: zentrales NaturalAttack-Gate statt des
+       nackten unarmed-Vergleichs - Rider/Reaktionen wirken auf Waffenlos,
+       Kampfklaue UND die Merkmals-Zeile (Rudolfs Entscheidung 3). */
+    if (!isNaturalAttack(functionStuff.weapon)) return result;
     const attacker = functionStuff.actor;
     const victim = functionStuff.targetData;
     if (!attacker || !victim?.actor || !victim.tokenId) return result;
@@ -11041,7 +11069,10 @@ async function mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData,
     if (!attacker || !victim?.actor || !victim.tokenId) return result;
     const cfg = game.symbaroum.config;
     const weaponRef = functionStuff.weapon?.system?.reference ?? functionStuff.weapon?.reference;
-    const isUnarmed = weaponRef === "unarmed";
+    /* "Natuerliche Waffe" v1: zentrales NaturalAttack-Gate (Rudolfs
+       Entscheidung 3) - erkannt werden Waffenlos, Kampfklaue, die
+       naturalweapon-Merkmals-Zeile und weaponReference-'unarmed'-Pflege. */
+    const isUnarmed = isNaturalAttack(functionStuff.weapon);
     const hits = rollData.filter((r) => r.trueActorSucceeded).length;
     const anyHit = hits > 0;
     const mm2Ticked = functionStuff.mm2Ticked;
@@ -13807,6 +13838,34 @@ async function mathDamageProt(targetActor, damage, damageType = {}) {
 export function getActorAbilityLevel(actor, reference) {
   const ability = actor?.items?.find((i) => i.system?.reference === reference);
   return ability?.getLevel?.().level ?? 0;
+}
+
+/* "Natuerliche Waffe" v1 (Rudolfs Entscheidung 3, verfeinert nach der
+   weaponReference-Nachfrage): Zentrales Gate fuer alle Natuerliche-
+   Angriff-Verbraucher - MM1/MM2-Rider-Attach-Loops, mm1AttackerTraits,
+   mm2AttackerTraits, Gestaltwandel-Fallback. Erkennt reference 'unarmed'
+   (Waffenlos & Kampfklaue bleiben voll funktionsfaehig) UND 'natural-
+   weapon' (Merkmals-Zeile) UND das EFFEKTIVE weaponReference: gepflegtes
+   system.weaponReference am Merkmals-Item gewinnt (Wert-Gate-Muster:
+   Leer = Kanonik), sonst Kanonik-Default aus CROSS_WEAPON_TRAITS
+   (naturalweapon -> 'unarmed'). Bonus: die SL kann damit auch Greifzunge/
+   Klauen/Knochengeschoss per Waffenart-Pflege als natuerliche Angriffe
+   klassifizieren. Zeilen-Stubs ohne .system (Waffenzeilen tragen das
+   flache reference-Feld) werden mitversorgt. */
+export function isNaturalAttack(weapon) {
+  if (!weapon) return false;
+  const system = weapon.system ?? {};
+  const reference = String(system.reference ?? weapon.reference ?? "").trim();
+  const crossCfg = game.symbaroum.config.CROSS_WEAPON_TRAITS[reference];
+  const maintained = String(system.weaponReference ?? "").trim();
+  /* Effektive Waffenart: gepflegtes Feld gewinnt (Wert-Gate, Leer =
+     Kanonik-Default), Fallback auf die eigene Referenz. 'unarmed' und
+     'naturalweapon' (Kanonik-Default 'unarmed') sind natuerliche
+     Angriffe - jede abweichende SL-Pflege (z. B. 'short') hebt das
+     auf, jede zusaetzliche 'unarmed'-Pflege an Cross-Waffen kommt
+     hinzu (Bonus der Entscheidung 3). */
+  const effectiveWeaponReference = maintained !== "" ? maintained : String(crossCfg?.weaponReference ?? reference).trim();
+  return effectiveWeaponReference === "unarmed";
 }
 
 /* Kraefte-Paket 1 v1.3 (Rudolfs Baufreigabe 22.11. "Leg los"): Die

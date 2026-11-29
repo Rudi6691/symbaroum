@@ -26,6 +26,21 @@
                         <input id="{{id}}-system.stackable" name="system.stackable" type="checkbox" value="true" data-tooltip="{{localize "STACK.TOOLTIP"}}"/>
                         {{/if}}
                     </div>
+                    {{!-- "Natürliche Waffe" v1 (Loot-Filter, Rudolfs Entscheidung 6):
+                        GM-Feld "Nicht lootbar" für Rüstungen (z. B. natürliche
+                        Haut, die beim Plündern auf dem Träger bleiben soll) -
+                        dieselbe EFFEKTIV-Logik wie am Waffen-Stats-Tab: Anzeige
+                        loest gepflegtes ODER kanonisches Feld auf, kanonisch
+                        erzwungene Werte sind an+ausgegraut. data-dtype
+                        "boolean" sichert echte Booleans im Submit. --}}
+                    <div class="m-inline-field m-check">
+                        <label for="{{id}}-system.notLootable" data-tooltip="{{localize "TITLE.NOT_LOOTABLE_TOOLTIP"}}">{{localize "TITLE.NOT_LOOTABLE"}}</label>
+                        {{#if notLootableChecked}}
+                        <input id="{{id}}-system.notLootable" name="system.notLootable" type="checkbox" value="true" data-dtype="boolean" checked {{#if notLootableLocked}}disabled{{/if}} data-tooltip="{{localize "TITLE.NOT_LOOTABLE_TOOLTIP"}}"/>
+                        {{else}}
+                        <input id="{{id}}-system.notLootable" name="system.notLootable" type="checkbox" value="true" data-dtype="boolean" data-tooltip="{{localize "TITLE.NOT_LOOTABLE_TOOLTIP"}}"/>
+                        {{/if}}
+                    </div>
                     {{!-- Sammel-Fix v1.2 (Rudolfs Testrunde 2, Befund 3):
                         „Traditionswissen?“ wandert vom eigenen Traditions-Tab
                         (v1) DIREKT hinter „Stapelbar“ INS Stats-m-grid —

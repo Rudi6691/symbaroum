@@ -1408,7 +1408,10 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			icon.addEventListener('click', (ev) => {
 				const row = icon.closest('[data-item-id]');
 				const item = row ? this.actor.items.get(row.dataset.itemId) : null;
-				if (!item || !GIVE_TYPES.includes(item.type)) return;
+				/* "Natuerliche Waffe" v1 (Loot-Filter): koerpereigene
+				   Angriffe (effektives notLootable) oeffnen keinen
+				   Geben-Dialog - die Zeile bleibt Klick-los. */
+				if (!item || !GIVE_TYPES.includes(item.type) || game.symbaroum.config.effectiveNotLootable(item)) return;
 				ev.preventDefault();
 				ev.stopPropagation();
 				openGiveDialog(this.actor, item);
@@ -1515,7 +1518,10 @@ export class PlayerSheet extends SymbaroumActorSheet {
 				label: 'TOOLTIP.GIVE_ITEM',
 				icon: `<i class="fa-solid fa-gift"></i>`,
 				visible: (elem) => {
-					return elem?.type !== 'container' && GIVE_TYPES.includes(elem?.type) && elem != game.symbaroum.config.noArmorID;
+					/* "Natuerliche Waffe" v1 (Loot-Filter): der Geben-Menü-
+					   Eintrag entfällt für koerpereigene Angriffe - gleiche
+					   effektive Auswertung wie am Icon-Klick. */
+					return elem?.type !== 'container' && GIVE_TYPES.includes(elem?.type) && elem != game.symbaroum.config.noArmorID && !game.symbaroum.config.effectiveNotLootable(elem);
 				},
 				visibleEl: (target) => !!target.closest('.m-gear, .gear'),
 				onClick: (event, elem) => {

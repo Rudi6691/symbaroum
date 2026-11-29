@@ -660,6 +660,14 @@ export class SymbaroumActor extends Actor {
 					   1W6/1W8/1W10/1W12). */
 					const boneSides = Math.min(12, 6 + 2 * getActorAbilityLevel(this, "naturalweapon"));
 					baseDamage = `1d${boneSides}`;
+				} else if (crossCfg.baseDamageByLevel) {
+					/* "Natuerliche Waffe" v1: stufenautomatische RAW-Leiter
+					   (1W6/1W8/1W10 je Stufe 1/2/3; NSC-Festwerte 3/4/5
+					   entstehen unten ueber npcFixedFromSides). GM-Formel
+					   gewinnt oben, Waffenlos bleibt nackt (keine Doppel-
+					   Kronen); Zeilen-Gate rowFromLevel 1 sichert lvl >= 1. */
+					const naturalLvl = item.getLevel?.()?.level ?? 0;
+					baseDamage = crossCfg.baseDamageByLevel[naturalLvl] ?? "1d6";
 				} else {
 					baseDamage = crossCfg.baseDamage ?? "1d6";
 				}

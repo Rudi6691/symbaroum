@@ -265,6 +265,26 @@
                     </div>
                     {{/if}}
                 </div>
+                {{!-- "Natürliche Waffe" v1 (Loot-Filter, Rudolfs Entscheidung 6):
+                    GM-Feld "Nicht lootbar" für Merkmale (koerpereigene
+                    Angriffe/Ruestungen bleiben beim Uebergeben/Pluendern
+                    auf dem Traeger). Anzeige loest den EFFEKTIVEN Wert auf
+                    (B2-Anzeige-Luege vermeiden): kanonisch erzwungene
+                    Cross-Merkmale sind an+ausgegraut (KANONIK VOR RADIO -
+                    kein waehlbare Steuerelement fuer Kanonik-Fakten),
+                    gepflegtes true markiert alles Weitere. data-dtype
+                    "boolean" sichert echte Booleans im Submit. --}}
+                {{#if notLootableChecked}}
+                <div class="m-inline-field m-check">
+                    <label for="{{id}}-system.notLootable" data-tooltip="{{localize "TITLE.NOT_LOOTABLE_TOOLTIP"}}">{{localize "TITLE.NOT_LOOTABLE"}}</label>
+                    <input id="{{id}}-system.notLootable" name="system.notLootable" type="checkbox" value="true" data-dtype="boolean" checked {{#if notLootableLocked}}disabled{{/if}} data-tooltip="{{localize "TITLE.NOT_LOOTABLE_TOOLTIP"}}"/>
+                </div>
+                {{else}}
+                <div class="m-inline-field m-check">
+                    <label for="{{id}}-system.notLootable" data-tooltip="{{localize "TITLE.NOT_LOOTABLE_TOOLTIP"}}">{{localize "TITLE.NOT_LOOTABLE"}}</label>
+                    <input id="{{id}}-system.notLootable" name="system.notLootable" type="checkbox" value="true" data-dtype="boolean" data-tooltip="{{localize "TITLE.NOT_LOOTABLE_TOOLTIP"}}"/>
+                </div>
+                {{/if}}
                 {{#if showCrossWeaponFields}}
                 <div class="m-grid">
                     <div class="m-inline-field">

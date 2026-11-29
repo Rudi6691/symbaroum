@@ -1401,6 +1401,8 @@
   "TITLE.ADEPT": "Adept",
   "TITLE.MASTER": "Master",
   "TITLE.STATS": "Stats",
+  "TITLE.NOT_LOOTABLE": "Not lootable (intrinsic attack)",
+  "TITLE.NOT_LOOTABLE_TOOLTIP": "Intrinsic attacks (e.g. Natural weapon, Unarmed combat) stay with their owner when giving and looting. Canonically forced values are greyed out and cannot be unchecked.",
   "TITLE.POWER": "Power",
   "TITLE.MONEY": "Money",
   "TITLE.QUALITIES": "Qualities",

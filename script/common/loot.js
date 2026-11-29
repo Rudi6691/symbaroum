@@ -152,6 +152,11 @@ export function getLootEntries(tokenActor) {
 	const entries = [];
 	for (const item of tokenActor.items) {
 		if (!GIVE_TYPES.includes(item.type)) continue;
+		/* "Natuerliche Waffe" v1 (Loot-Filter): koerpereigene Angriffe
+		   (Standard-Waffenlos, Natuerliche-Waffe-Zeile) erscheinen NICHT
+		   in der Loot-Liste - gleiche effektive Auswertung wie beim
+		   Geben-Menü. */
+		if (game.symbaroum.config.effectiveNotLootable(item)) continue;
 		if (isInsideContainer(tokenActor, item)) continue;
 		const isContainer = item.type === 'container';
 		const stackable = !isContainer && isStackableItem(item);
@@ -234,7 +239,11 @@ export async function executeLootClaims({ tokenDoc, targetActor, claims, money, 
 	const missing = [];
 	for (const claim of claims ?? []) {
 		const item = tokenActor.items.get(claim.id);
-		if (!item || !GIVE_TYPES.includes(item.type) || isInsideContainer(tokenActor, item)) {
+		/* "Natuerliche Waffe" v1 (Loot-Filter): Claims auf koerpereigene
+		   Angriffe laufen als missing durch (Teilausstellung statt
+		   Abbruch) - Kanonik/GMFeld koennen zwischen Dialog und Claim
+		   nicht auseinanderlaufen. */
+		if (!item || !GIVE_TYPES.includes(item.type) || game.symbaroum.config.effectiveNotLootable(item) || isInsideContainer(tokenActor, item)) {
 			missing.push(claim.name ?? claim.id);
 			continue;
 		}
