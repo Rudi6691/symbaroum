@@ -22,9 +22,14 @@
  *    gepflegtes Grund-Schutz-Feld automatisch 1d4/1d6/1d8 nach Stufe
  *    (Progression aus dem Bestandsautomaten DiceUpgrade 4+2*(lvl-1)
  *    abgeleitet); gepflegtes Feld = SL-Override gewinnt.
- *  - ROBUST-OVERRIDE (7a): gepflegtes Bonus-Feld ersetzt den Automat-
- *    SCHUTZbeitrag dieses Merkmals (keine Doppelung); Verteidigungs- und
- *    Nahkampf-Waffenbeitrag des Automaten bleiben; leer = Automat läuft.
+ * B2 v2.2 (Testrunde 28.11., Punkt-7-Nachklärung, Rudolf-freigegeben):
+ *  - ROBUST ADDITIV: Der Stufenautomat läuft IMMER (Schutz-Alternative
+ *    +1d4/+1d6/+1d8 nach Stufe, NSC-Festwert 2/3/4) - das Bonus-Schutz-
+ *    Feld wirkt als ZUSÄTZLICHE Erhöhung darüber (der B2-Verteiler
+ *    _applyCrossArmorBonuses verteilt den Feldwert ohnehin additiv);
+ *    leer/"0" = nur Automat. Die v2.1-Override-Entscheidung (7a) ist
+ *    damit gedreht: "0" kann den Automat nicht mehr stumm abschalten
+ *    (Rudolfs Punkt-7-Befund: NSC-Wert blieb konstant 2).
  *  - CHECKBOX-DEFENSIV (5): crossArmorStackable kann aus Foundry-Submits
  *    ohne data-dtype="Boolean" als STRING "true" ankommen - der Verteiler
  *    wertet "true" wie true (Altdaten-Rettung), alles andere wie aus.
@@ -612,7 +617,7 @@ describe("B2 v2.1 stufenautomatische Gepanzert-Signatur (Kanonik-Defaults)", () 
 /*  9. B2 v2.1: Robust-Override (Kalibrierung 7a)      */
 /* --------------------------------------------------- */
 
-describe("B2 v2.1 Robust-Override (Automat schweigt bei gepflegtem Bonus-Feld)", () => {
+describe("B2 v2.2 Robust additiv (Automat läuft immer, Bonus-Feld erhöht zusätzlich)", () => {
 	function makeNoArmor() {
 		return { id: "NoArmorID", name: "Keine Rüstung", type: "armor", isNoArmor: true, impeding: 0, img: "icons/equipment/chest/shirt-simple-white.webp", system: { isArmor: true, isActive: true, isStackableArmor: false, baseProtection: "1d0", bonusProtection: "" } };
 	}
@@ -628,19 +633,30 @@ describe("B2 v2.1 Robust-Override (Automat schweigt bei gepflegtem Bonus-Feld)",
 		return item;
 	}
 
-	it("Gepflegtes Bonus-Feld: Automat-SCHUTZbeitrag entfällt, Verteidigungs- und Nahkampf-Beitrag bleiben", () => {
+	it("Gepflegtes Bonus-Feld: Automat-Schutzbeitrag läuft trotzdem, Verteidigungs- und Nahkampf-Beitrag bleiben", () => {
 		const robust = makeRobustItem({ level: 1, bonusProtection: "+1d4" });
 		const noArmor = makeNoArmor();
 		const combatMods = makeCombatMods(["NoArmorID", "w1"]);
 		combatMods.weapons.w1 = { package: [], maxAttackNb: 1, specialEffects: [] };
 		const melee = { id: "w1", system: { alternativeDamage: "none", isMelee: true } };
 		robust.getItemModifierRobust(combatMods, [noArmor], [melee], []);
-		expect(combatMods.armors.NoArmorID.protectionChoices).toHaveLength(0);
+		expect(combatMods.armors.NoArmorID.protectionChoices).toHaveLength(1);
+		expect(combatMods.armors.NoArmorID.protectionChoices[0].alternatives[0].protectionMod).toBe("+1d4");
 		expect(combatMods.armors.NoArmorID.defenseModifiers).toHaveLength(1);
 		expect(combatMods.weapons.w1.package).toHaveLength(1);
 	});
 
-	it("Feld leer: Automat läuft wie bisher (+1d4-Schutz auf Novize, NSC-Beitrag 2)", () => {
+	it("Feld \"0\": Automat läuft unbeeindruckt - kein stummes Abschalten mehr (Rudolfs Punkt-7-Befund)", () => {
+		const robust = makeRobustItem({ level: 1, bonusProtection: "0" });
+		const noArmor = makeNoArmor();
+		const combatMods = makeCombatMods(["NoArmorID"]);
+		robust.getItemModifierRobust(combatMods, [noArmor], [], []);
+		expect(combatMods.armors.NoArmorID.protectionChoices).toHaveLength(1);
+		expect(combatMods.armors.NoArmorID.protectionChoices[0].alternatives[0].protectionMod).toBe("+1d4");
+		expect(combatMods.armors.NoArmorID.protectionChoices[0].alternatives[0].protectionModNPC).toBe(2);
+	});
+
+	it("Feld leer: Automat wie Bestand (+1d4-Schutz auf Novize, NSC-Beitrag 2)", () => {
 		const robust = makeRobustItem({ level: 1, bonusProtection: "" });
 		const noArmor = makeNoArmor();
 		const combatMods = makeCombatMods(["NoArmorID"]);
@@ -650,8 +666,19 @@ describe("B2 v2.1 Robust-Override (Automat schweigt bei gepflegtem Bonus-Feld)",
 		expect(combatMods.armors.NoArmorID.protectionChoices[0].alternatives[0].protectionModNPC).toBe(2);
 	});
 
-	it("Integration 7a: Robust Novize, gepflegtes Feld +1d4, keine Rüstung => NSC-Schutz 2 (statt 4, keine Doppelung)", () => {
+	it("Integration v2.2 additiv: Robust Novize, gepflegtes Feld +1d4, keine Rüstung => NSC-Schutz 4 (Automat 2 + Bonus 2)", () => {
 		const robust = makeRobustItem({ level: 1, bonusProtection: "+1d4" });
+		const noArmor = makeNoArmor();
+		const actor = makeProtoActor([robust], { isPlayer: false });
+		const combatMods = makeCombatMods(["NoArmorID"]);
+		robust.getItemModifierRobust(combatMods, [noArmor], [], []);
+		actor._applyCrossArmorBonuses(combatMods, [noArmor]);
+		const rows = actor._evaluateArmors([noArmor], combatMods);
+		expect(rows[0].protectionNpc).toBe("4");
+	});
+
+	it("Integration, Feld \"0\": Automat + Null-Bonus => NSC-Schutz 2 (Bestands-Skalierung greift)", () => {
+		const robust = makeRobustItem({ level: 1, bonusProtection: "0" });
 		const noArmor = makeNoArmor();
 		const actor = makeProtoActor([robust], { isPlayer: false });
 		const combatMods = makeCombatMods(["NoArmorID"]);
@@ -670,6 +697,17 @@ describe("B2 v2.1 Robust-Override (Automat schweigt bei gepflegtem Bonus-Feld)",
 		actor._applyCrossArmorBonuses(combatMods, [noArmor]);
 		const rows = actor._evaluateArmors([noArmor], combatMods);
 		expect(rows[0].protectionNpc).toBe("2");
+	});
+
+	it("Integration Skalierung: Robust Meister, Feld leer => NSC-Schutz 4 (1d8-Automat statt konstant 2)", () => {
+		const robust = makeRobustItem({ level: 3, bonusProtection: "" });
+		const noArmor = makeNoArmor();
+		const actor = makeProtoActor([robust], { isPlayer: false });
+		const combatMods = makeCombatMods(["NoArmorID"]);
+		robust.getItemModifierRobust(combatMods, [noArmor], [], []);
+		actor._applyCrossArmorBonuses(combatMods, [noArmor]);
+		const rows = actor._evaluateArmors([noArmor], combatMods);
+		expect(rows[0].protectionNpc).toBe("4");
 	});
 });
 
