@@ -13,6 +13,13 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Freigabe umgesetzt ("Baue es", "Leg los"). Eine Antwort in einer
   Auswahlrunde ist KEINE Freigabe. Eine Freigabe gilt für den vereinbarten
   Umfang, einmal.
+- Das Repository ist für Assistenten NUR LESEND (Festlegung 29.11.2026):
+  niemals direkt in den Arbeitsbaum schreiben oder Dateien dort ändern.
+  Änderungen werden ausschließlich als entpackter Overlay-Ordner auf
+  Google Drive geliefert; Rudolf kopiert die Dateien selbst ins Repo
+  und committet.
+- AGENTS.md ist VOR jedem Bau vollständig zu lesen; ergänzte Regeln
+  gelten sofort, auch für das Paket, in dem sie ergänzt wurden.
 
 ## 2. Bewertungsrunden und rote Testpunkte
 
@@ -75,6 +82,13 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
 
 - Namensmuster: `Symbaroum-V14-{Schlagwort}-v{x.y}-*` (Overlay.zip,
   Installation.zip, Auslieferungsdoc).
+- Bei Fixes aus Testrunden (Rudolf, 29.11.2026): JE Fix-Runde eine NEUE
+  Paketversionsnummer (v{x.y} -> v{x.y+1}) und ein NEUER Overlay-Ordner
+  mit Repo-Struktur je Version (ältere Overlays bleiben als Historie
+  liegen, bestehende Overlay-Dateien werden nicht ersetzt). Die
+  Auslieferungsdatei wird aktualisiert, und JE Version bekommt einen
+  EIGENEN Commit-Vorschlag im Doc ergänzt (Rudolf committet je Version
+  selbst).
 - Auslieferungsdoc: 1. Befund -> 2. Umsetzung -> 3. Downloads + Hashes -> 4. Commit-Vorschlag (EN, einzeilig, kurz, nicht mehr als 150 Zeichen) -> 5. Versionskontext -> 6. Testplan (Punkt 1 = F5-Neustart der Dev-Instanz) -> Trennlinie -> 7. Testergebnisse als markdown-Checkboxen am Ende.
 - Zips mit `python scripts/package_delivery.py --name ... --files ...`
   schnüren (git archive + Overlay, Hash-Tabellen, Roundtrip-Prüfung).

@@ -221,24 +221,25 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 	});
 
 	it("Qualitaets-Gate: Checkbox ensnaring, Freie Angriffe und Alternativschaden bleiben ohne Rider", () => {
-		expect(itemJs).toContain("weapon?.system?.qualities?.ensnaring");
+		expect(itemJs).toContain("weapon?.qualities ?? weapon?.system?.qualities");
+		expect(itemJs).toContain("if (!weaponQualities.ensnaring) return flags;");
 		expect(itemJs).toContain("if (functionStuff.freeAttack) return flags;");
 		expect(itemJs).toContain("if (functionStuff.isAlternativeDamage) return flags;");
 	});
 
 	it("RAW-Fessel-Probe [Praezision<-Gewandtheit] des Angreifers, INLINE auf der Angriffs-Karte", () => {
-		expect(itemJs).toContain('baseRoll(attacker, "precise", victimActor, "quick", 0, 0, false)');
+		expect(itemJs).toContain('baseRoll(attacker, "accurate", victimActor, "quick", 0, 0, false)');
 		expect(itemJs).toContain("templateData.printFangend = true");
 		expect(itemJs).toContain("templateData.fangendRollString");
 	});
 
 	it("Halte-Zielwert Praezision + 10 - Gewandtheit des Opfers (mm2Liberate fuer die Befreiungskarte)", () => {
-		expect(itemJs).toContain('getAttributeValue(attacker, "precise") + (10 - getAttributeValue(victimActor, "quick"))');
+		expect(itemJs).toContain('getAttributeValue(attacker, "accurate") + (10 - getAttributeValue(victimActor, "quick"))');
 		expect(itemJs).toContain("source: \"fangend\"");
 	});
 
 	it("Zu-Boden-Wurf nur bei NAHKAMPFwaffen, prone symbol-only", () => {
-		expect(itemJs).toContain("if (weapon.system.isMelee) {");
+		expect(itemJs).toContain("if (weapon?.isMelee ?? weapon?.system?.isMelee) {");
 		expect(itemJs).toContain("await bindFramePostWurfCard(attacker, victim, weapon.name);");
 	});
 
@@ -279,6 +280,30 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 		expect(hooksJs).toContain("'QUALITY_FANGEND.WURF_SUCCESS'");
 		expect(hooksJs).toContain("(e) => e.id === 'prone')");
 		expect(hooksJs).toContain("s.disabled = true;");
+	});
+
+	it("Rider-Attribute liegen in der Attribut-Kanonik (v1.1: 'precise' ist eine Waffenqualitaet, nicht das Attribut)", () => {
+		const canon = new Set([...SYMBAROUM.attributes, "custom", "defense"]);
+		const start = itemJs.indexOf("export async function fangendQualityRider");
+		const postStart = itemJs.indexOf("export async function bindFramePostWurfCard");
+		expect(start).toBeGreaterThan(-1);
+		expect(postStart).toBeGreaterThan(start);
+		const rest = itemJs.slice(postStart);
+		const stopRel = rest.indexOf("\nexport ");
+		const riderSrc = itemJs.slice(start, stopRel === -1 ? itemJs.length : postStart + stopRel);
+		/* alle Attribut-Literale aus baseRoll- und getAttributeValue-Aufrufen */
+		const used = [];
+		for (const m of riderSrc.matchAll(/baseRoll\(\s*[^,()]+,\s*"([^"]+)"/g)) used.push(m[1]);
+		for (const m of riderSrc.matchAll(/baseRoll\(\s*[^,()]+,\s*"[^"]+",\s*[^,()]+,\s*"([^"]+)"/g)) used.push(m[1]);
+		for (const m of riderSrc.matchAll(/getAttributeValue\(\s*[^,()]+,\s*"([^"]+)"\)/g)) used.push(m[1]);
+		/* Fessel-Probe + Halte-Zielwert + [ST<-ST]-Wurf: mindestens 6 Nutzungen */
+		expect(used.length).toBeGreaterThanOrEqual(6);
+		for (const key of used) {
+			expect(canon.has(key), `Attribut ${key} liegt nicht in der Kanonik SYMBAROUM.attributes`).toBe(true);
+		}
+		/* Regressions-Anker des v1.1-Fix: die Qualitaets-Werkstatt hatte
+		   "precise" (Waffenqualitaet) statt "accurate" (Attribut) benutzt */
+		expect(used).not.toContain("precise");
 	});
 });
 

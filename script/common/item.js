@@ -10491,7 +10491,8 @@ export async function fangendQualityRider(functionStuff, damageTot, targetDies, 
      als Angriffs-Rider; der B1.1-Ruhestand galt nur bis zu dieser
      Freigabe (Beweis-Anchor im Kopfkommentar von mm2AttackerTraits
      bleibt als Historie stehen). */
-  if (!weapon?.system?.qualities?.ensnaring) return flags;
+  const weaponQualities = weapon?.qualities ?? weapon?.system?.qualities ?? {};
+  if (!weaponQualities.ensnaring) return flags;
   if (functionStuff.isAlternativeDamage) return flags;
   const victim = functionStuff.targetData;
   if (!functionStuff.actor || !victim?.actor || !victim.tokenId) return flags;
@@ -10505,7 +10506,7 @@ export async function fangendQualityRider(functionStuff, damageTot, targetDies, 
      wuerfelt (Angriffskarte laeuft auf dem Angreifer-Client, Wurf-
      Attribution stimmt automatisch); v1 bewusst ohne Favour-/Modifier-
      Quellen (bewertbar in Rudolfs Testrunde). */
-  const probe = await baseRoll(attacker, "precise", victimActor, "quick", 0, 0, false);
+  const probe = await baseRoll(attacker, "accurate", victimActor, "quick", 0, 0, false);
   rolls.push(...probe.rolls);
   templateData.printFangend = true;
   templateData.fangendIntro = game.i18n.localize("QUALITY_FANGEND.CHAT_INTRO");
@@ -10519,7 +10520,7 @@ export async function fangendQualityRider(functionStuff, damageTot, targetDies, 
     /* Halte-Zielwert [Praezision<-Gewandtheit] zum Bind-Zeitpunkt
        (statisch wie Netz/Umarmung; Aenderungen des Attributs wirken
        ab der naechsten Anwendung). */
-    const holdTarget = getAttributeValue(attacker, "precise") + (10 - getAttributeValue(victimActor, "quick"));
+    const holdTarget = getAttributeValue(attacker, "accurate") + (10 - getAttributeValue(victimActor, "quick"));
     flags.push(
       ...bindFrameGmActions({
         tokenId: victim.tokenId,
@@ -10539,7 +10540,7 @@ export async function fangendQualityRider(functionStuff, damageTot, targetDies, 
     );
     /* Zu-Boden-Wurf nur fuer NAHKAMPFwaffen (RAW); eigene Kampfaktion,
        1 Klick verbraucht die Karte, Kampfaktions-Buchung SL/Player. */
-    if (weapon.system.isMelee) {
+    if (weapon?.isMelee ?? weapon?.system?.isMelee) {
       await bindFramePostWurfCard(attacker, victim, weapon.name);
     }
   } else {
@@ -11523,10 +11524,10 @@ async function mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData,
    Qualitaet 'Fangend'/ensnaring) ist ENTFERNT - RAW (MCX) belegt das
    Heranziehen allein fuer die Zungen-Referenz; fuer die Qualitaet
    traegt das APG ein FESSEL-Modell [Praezision<-Gewandtheit] OHNE
-   Heranziehen. Das Fessel-Modell wartet auf eine eigene Freigabe,
-   bis dahin wirkt die Fangend-Checkbox rein konfigurativ (kein
-   Kampftab-Rider; QUALITY.ENSNARING bleibt Upstream-Label des
-   Qualitaeten-Katalogs). */
+   Heranziehen. Mit MASTER-BIND Runde 1 (Rudolfs Baufreigabe
+   29.11.2026) ist das Fessel-Modell umgesetzt: fangendQualityRider
+   am Angriff (Abschnitt vor mm2WebEntangleGmActions);
+   QUALITY.ENSNARING bleibt Upstream-Label des Qualitaeten-Katalogs. */
     if (weaponRef === "grapplingtongue" && !functionStuff.isAlternativeDamage) {
       const traitLabel = game.i18n.localize("TRAIT_LABEL.GRAPPLINGTONGUE");
       reactionTraits.push(traitLabel);
