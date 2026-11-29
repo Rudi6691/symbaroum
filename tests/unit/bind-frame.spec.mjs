@@ -52,9 +52,12 @@ globalThis.CONST = globalThis.CONST ?? { ACTIVE_EFFECT_SHOW_ICON: { ALWAYS: 2 } 
 /* CONFIG.statusEffects: die zwei Conditions, die der Rahmen anlegt
    (bind + missgunst), mit den Katalog-Labels des Systems. */
 const BIND_EFFECT = { id: "bind", label: "POWER_LABEL.BOUND", name: "POWER_LABEL.BOUND" };
-CONFIG.statusEffects = CONFIG.statusEffects ?? {};
-CONFIG.statusEffects.bind = BIND_EFFECT;
-CONFIG.statusEffects.missgunst = { id: "missgunst", label: "CONDITION.MISSGUNST", name: "CONDITION.MISSGUNST" };
+const MISSGUNST_EFFECT = { id: "missgunst", label: "CONDITION.MISSGUNST", name: "CONDITION.MISSGUNST" };
+/* Produktionsform (Muster natural-weapon.spec): CONFIG.statusEffects
+   ist ein Array von Effekten - addCondition und bindFrameGmActions
+   suchen per .find() ueber die ELEMENTE, Objekt-Eigenschaften blieben
+   fuer .find unsichtbar. */
+CONFIG.statusEffects = [BIND_EFFECT, MISSGUNST_EFFECT];
 
 /* -------------------------------------------- */
 /*  Fixtures                                     */
@@ -124,16 +127,16 @@ describe("Master-Bind: Quellen-Registry bindSources", () => {
 describe("Master-Bind: Quellen-Suffix im Condition-Namen", () => {
 	it("sourceLabel am Apply gewinnt (Waffenname bei Fangend)", async () => {
 		const actor = makeBindActor();
-		await actor.addCondition({ ...BIND_EFFECT }, bindFlag({ mm2Bind: { source: "fangend", sourceLabel: "Langpeitsche" } }));
+		await actor.addCondition({ ...BIND_EFFECT }, bindFlag({ source: "fangend", sourceLabel: "Langpeitsche" }));
 		expect(actor.created[0].name).toBe("Gebunden (Langpeitsche)");
 	});
 
 	it("Registry-Label als Fallback (Netz/Umarmung ohne sourceLabel)", async () => {
 		const webActor = makeBindActor();
-		await webActor.addCondition({ ...BIND_EFFECT }, bindFlag({ mm2Bind: { source: "web" } }));
+		await webActor.addCondition({ ...BIND_EFFECT }, bindFlag({ source: "web" }));
 		expect(webActor.created[0].name).toBe("Gebunden (Netz)");
 		const embraceActor = makeBindActor();
-		await embraceActor.addCondition({ ...BIND_EFFECT }, bindFlag({ mm2Bind: { source: "embrace" } }));
+		await embraceActor.addCondition({ ...BIND_EFFECT }, bindFlag({ source: "embrace" }));
 		expect(embraceActor.created[0].name).toBe("Gebunden (Erdrückende Umarmung)");
 	});
 
@@ -145,7 +148,7 @@ describe("Master-Bind: Quellen-Suffix im Condition-Namen", () => {
 
 	it("die Condition-ID bleibt bind - Engines und hasCondition unberuehrt", async () => {
 		const actor = makeBindActor();
-		await actor.addCondition({ ...BIND_EFFECT }, bindFlag({ mm2Bind: { source: "web", sourceLabel: "Spinnennetz" } }));
+		await actor.addCondition({ ...BIND_EFFECT }, bindFlag({ source: "web", sourceLabel: "Spinnennetz" }));
 		const created = actor.created[0];
 		expect(created.statuses).toEqual(["bind"]);
 		expect(created["flags.symbaroum.flagData"].mm2Bind).toEqual({ source: "web", sourceLabel: "Spinnennetz" });
@@ -242,7 +245,7 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 	it("Wurf-Karte: [ST<-ST]-Zielwert, Button-Klasse und Chat-Flag", () => {
 		expect(itemJs).toContain('getAttributeValue(attacker, "strong") + (10 - getAttributeValue(victim.actor, "strong"))');
 		expect(itemJs).toContain('class="bindframe-wurf-probe"');
-		expect(itemJs).toContain("bindFrameWurf\"] = {");
+		expect(itemJs).toContain("bindFrameWurf`] = {");
 	});
 
 	it("templateData-Defaults: Fangend-Felder JS-seitig vorbereitet (Booleans, keine verschachtelten ifs)", () => {
