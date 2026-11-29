@@ -1334,6 +1334,21 @@ export class SymbaroumActor extends Actor {
 			const statusNameKey = `SYMBAROUM.STATUS_${effect.id?.toUpperCase?.() ?? ''}`;
 			const mappedStatusName = game.i18n.localize(statusNameKey);
 			if (mappedStatusName !== statusNameKey) effect.name = mappedStatusName;
+			// MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026): Quellen-
+			// Suffix im Condition-Namen - Hover ueber dem Token-Symbol und das
+			// Effekte-Panel zeigen die Fessel-Quelle ("Gebunden (Netz)"). Die
+			// Condition-ID bleibt unangetastet (hasCondition/Engines/A35-Germani-
+			// zierung), ein flagData.mm2Bind.sourceLabel am Apply gewinnt ueber
+			// das Registry-Label (z.B. Waffenname bei der Qualitaet Fangend);
+			// bereits liegende Conditions aelterer Quellen werden NICHT retro-
+			// aktiv umbenannt (Rudolfs Testrunde prueft Neu-Anwendungen).
+			if (flagData?.mm2Bind?.source) {
+				const bindSourceCfg = game.symbaroum.config?.bindSources?.[flagData.mm2Bind.source];
+				const sourceLabel = flagData.mm2Bind.sourceLabel ?? (bindSourceCfg ? game.i18n.localize(bindSourceCfg.labelKey) : '');
+				if (sourceLabel && sourceLabel !== bindSourceCfg?.labelKey) {
+					effect.name = `${effect.name} (${sourceLabel})`;
+				}
+			}
 			if (foundry.utils.isNewerVersion('11', game.version) ) {
 				effect["flags.core.statusId"] = effect.id;
 			}

@@ -10272,7 +10272,11 @@ export async function mm2PullTokenAdjacent(movedToken, anchorToken) {
    statt sofort beim Fangen - die Liberationsdaten (target/source/attr)
    reisen beim Fangen in der bind-Condition (conditionData.mm2Liberate
    -> flagData). attr = Attributs-Notation-Label je Quelle (Punkt 17). */
-export async function mm2PostLiberateCard(victimTokenId, victimName, { target, source, attr, titleHtml }) {
+export async function mm2PostLiberateCard(
+  victimTokenId,
+  victimName,
+  { target, source, attr, titleHtml, hintKey = "TRAIT_MM2.LIBERATE_HINT", buttonKey = "TRAIT_MM2.LIBERATE_BUTTON", buttonTarget = null, attackerName = null, extraRecipientsActor = null }
+) {
   try {
     if (!victimTokenId || target == null) return;
     const attrLabel = attr ?? "";
@@ -10285,9 +10289,20 @@ export async function mm2PostLiberateCard(victimTokenId, victimName, { target, s
       const owners = await getOwnerPlayer(victimToken.actor);
       for (const user of owners ?? []) recipients.add(user.id);
     }
+    /* MASTER-BIND Runde 1 (Fangend, liberateRoller "attacker"): die
+       Halte-Probe wuerfelt der ANGREIFER - dessen Besitzer kommen als
+       zusaetzliche Empfaenger auf die Karte (RAW [Praezision<-
+       Gewandtheit]; der Klick-Client wuerfelt lokal, MM-Konvention). */
+    if (extraRecipientsActor) {
+      const owners = await getOwnerPlayer(extraRecipientsActor);
+      for (const user of owners ?? []) recipients.add(user.id);
+    }
     if (recipients.size === 0) recipients.add(game.user.id);
-    const buttonHtml = `<button class="mm2-liberate-probe"><i class="fas fa-dice-d20"></i> ${game.i18n.format("TRAIT_MM2.LIBERATE_BUTTON", { target, attr: attrLabel })}</button>`;
-    const hintLine = game.i18n.format("TRAIT_MM2.LIBERATE_HINT", { targetname: victimName, attr: attrLabel });
+    /* Fangend-Button nennt den Zielwert OHNE Opfer-Attribut (die
+       Probe laeuft beim Angreifer): buttonTarget gewinnt. */
+    const buttonLabelText = game.i18n.format(buttonKey, { target: buttonTarget ?? target, attr: attrLabel });
+    const buttonHtml = `<button class="mm2-liberate-probe"><i class="fas fa-dice-d20"></i> ${buttonLabelText}</button>`;
+    const hintLine = game.i18n.format(hintKey, { targetname: victimName, attr: attrLabel, attackername: attackerName ?? "" });
     const htmlBody = `<div class="symbaroum chat ability"><div class="foreground">${titleHtml}<div class="finalTxt"><p>${hintLine}</p><p>${buttonHtml}</p></div></div></div>`;
     const chatData = {
       user: game.user.id,
@@ -10295,7 +10310,7 @@ export async function mm2PostLiberateCard(victimTokenId, victimName, { target, s
       whisper: [...recipients],
       content: htmlBody,
     };
-    chatData[`flags.${game.system.id}.mm2Liberate`] = { tokenId: victimTokenId, victimName, target, source, attr: attrLabel };
+    chatData[`flags.${game.system.id}.mm2Liberate`] = { tokenId: victimTokenId, victimName, target, source, attr: attrLabel, attackerName };
     await ChatMessage.create(chatData);
   } catch (mm2Error) {
     game.symbaroum.log("MM-Paket 2: Befreiungskarte", mm2Error);
@@ -10391,6 +10406,186 @@ async function mm2WebZonePlace(functionStuff) {
   } catch (mm2Error) {
     game.symbaroum.log("MM-Paket 2: Netzzone-Platzierung", mm2Error);
     return null;
+  }
+}
+
+/* ==================================================================
+   MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026, 4-Ent-
+   scheidungs-Runde + Quellen-Suffix): zentraler Fessel-Rahmen, analog
+   zum Master-Zonen-Rahmen als Andockpunkt. Drei Pfade je Fessel-Quelle
+   (Registry: config.js SYMBAROUM.bindSources):
+   (1) ANWENDEN - bindFrameGmActions baut die GM-Anwenden-Aktionen
+       (bind-Symbol + optional Quellen-Missgunst) mit mm2Bind-Quelle
+       und mm2Liberate-Befreiungsdaten; der Quellen-Suffix im
+       Condition-Namen entsteht in actor.js addCondition.
+   (2) HALTEN/BEFREIEN - aktionsbasierte Quellen (Fangend): Befreiungs-
+       karte am Opfer-Zugbeginn (hooks.js mm2TurnStartSweep), der
+       ANGREIFER wuerfelt die Halte-Probe neu (liberateRoller
+       "attacker", RAW [Praezision<-Gewandtheit]); rundenbasierte
+       Quellen behalten ihren Opfer-Wurf (liberateRoller "victim").
+   (3) ENDEN - gelungene Befreiung entfernt bind und die Quellen-
+       Missgunst automatisch (hooks.js Karten-Handler).
+   Erdrueckende Umarmung/Netz/Greifklauen/Verschlingen bleiben auf
+   ihren bewaehrten Pfaden (Registry-Anbindung genuegt - Rudolfs
+   Staffelungs-Entscheidung), Erdfessel/Schlingranken docken in der
+   Folgerunde an. KEINE Reichweiten-Gates (SL-Verantwortung, MM2-
+   Praezedenz); Fangend bleibt klassische Qualitaets-Checkbox ohne
+   Preselect-Paket (Rudolfs Item-Konfigurations-Entscheidung).
+   ================================================================== */
+
+/* (1) ANWENDEN: GM-Anwenden-Aktionen einer Fessel-Quelle. liberate =
+   mm2Liberate-Daten (target/source/attr/...) oder null (keine
+   Befreiungskarte, z.B. Verschlingen); missgunstLine = zweite Aktion
+   Quellen-Missgunst (Disfavoured ueber die Missgunst-Kette, MM2-
+   Praezedenz "verfangen"); extraBindData = zusaetzliche Condition-
+   Daten im bind-FlagData. */
+export function bindFrameGmActions({
+  tokenId,
+  victimName,
+  source,
+  sourceLabel = null,
+  liberate = null,
+  missgunstLine = null,
+  labelLine,
+  extraBindData = {},
+}) {
+  const actions = [];
+  const conditionData = {
+    mm2Bind: { source, ...(sourceLabel ? { sourceLabel } : {}) },
+    ...extraBindData,
+  };
+  if (liberate) conditionData.mm2Liberate = liberate;
+  actions.push({
+    tokenId,
+    addEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "bind")),
+    conditionData,
+    label: labelLine,
+  });
+  if (missgunstLine) {
+    actions.push({
+      tokenId,
+      addEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "missgunst")),
+      conditionData: {},
+      label: missgunstLine,
+    });
+  }
+  return actions;
+}
+
+/* (1) ANWENDEN + (2) ANKOPPLUNG: QUALITAET „FANGEND" (APG) als Rider
+   am normalen Angriff (Rudolfs Ausloeser-Entscheidung: Zungen-Muster).
+   Nach Treffer mit der fangenden Waffe laeuft die RAW-Fessel-Probe
+   [Praezision<-Gewandtheit] des Angreifers INLINE auf der Angriffs-
+   karte; Gelingen = bind (Quelle "fangend", Suffix = Waffenname) +
+   Quellen-Missgunst + mm2Liberate-Haltedaten (Angreifer wuerfelt die
+   Befreiungs-Probe neu); bei NAHKAMPFwaffen zusaetzlich die Zu-Boden-
+   Wurf-Karte (Rudolfs Entscheidung: eigene Kampfaktion [ST<-ST],
+   prone symbol-only wie alle bestehenden Erzeuger - keine Auswertung
+   vor der prone-Grundlagen-Runde). Freie Angriffe bleiben ohne
+   Rider (RAW-Praezedenz aktive Merkmale); keine Reichweiten-Gates.
+   Der Zu-Boden-Wurf gilt NUR bei Nahkampfwaffen (RAW). */
+export async function fangendQualityRider(functionStuff, damageTot, targetDies, rollData, templateData, rolls) {
+  const flags = [];
+  const weapon = functionStuff.weapon;
+  /* Checkbox rein konfigurativ? Nein - ab Runde 1 wirkt die Qualitaet
+     als Angriffs-Rider; der B1.1-Ruhestand galt nur bis zu dieser
+     Freigabe (Beweis-Anchor im Kopfkommentar von mm2AttackerTraits
+     bleibt als Historie stehen). */
+  if (!weapon?.system?.qualities?.ensnaring) return flags;
+  if (functionStuff.isAlternativeDamage) return flags;
+  const victim = functionStuff.targetData;
+  if (!functionStuff.actor || !victim?.actor || !victim.tokenId) return flags;
+  if (targetDies) return flags;
+  if (functionStuff.freeAttack) return flags;
+  if (!rollData.some((r) => r?.trueActorSucceeded)) return flags;
+  const attacker = functionStuff.actor;
+  const victimActor = victim.actor;
+  const qualityLabel = game.i18n.localize("QUALITY.ENSNARING");
+  /* RAW-Fessel-Probe [Praezision<-Gewandtheit]: der ANGREIFER
+     wuerfelt (Angriffskarte laeuft auf dem Angreifer-Client, Wurf-
+     Attribution stimmt automatisch); v1 bewusst ohne Favour-/Modifier-
+     Quellen (bewertbar in Rudolfs Testrunde). */
+  const probe = await baseRoll(attacker, "precise", victimActor, "quick", 0, 0, false);
+  rolls.push(...probe.rolls);
+  templateData.printFangend = true;
+  templateData.fangendIntro = game.i18n.localize("QUALITY_FANGEND.CHAT_INTRO");
+  templateData.fangendRollString = await formatRollString(probe, true, 0);
+  templateData.fangendToolTip = probe.toolTip ?? "";
+  if (probe.trueActorSucceeded) {
+    const victimName = victim.name;
+    const boundLine = game.i18n.format("QUALITY_FANGEND.CHAT_BOUND", { targetname: victimName });
+    templateData.fangendChat = boundLine;
+    const missgunstLine = `${qualityLabel}: ${game.i18n.format("QUALITY_FANGEND.CHAT_MISSGUNST_LINE", { targetname: victimName })}`;
+    /* Halte-Zielwert [Praezision<-Gewandtheit] zum Bind-Zeitpunkt
+       (statisch wie Netz/Umarmung; Aenderungen des Attributs wirken
+       ab der naechsten Anwendung). */
+    const holdTarget = getAttributeValue(attacker, "precise") + (10 - getAttributeValue(victimActor, "quick"));
+    flags.push(
+      ...bindFrameGmActions({
+        tokenId: victim.tokenId,
+        victimName,
+        source: "fangend",
+        sourceLabel: weapon.name,
+        liberate: {
+          target: holdTarget,
+          source: "fangend",
+          attr: game.i18n.localize("QUALITY_FANGEND.LIBERATE_ATTR"),
+          attackerName: attacker.name,
+          attackerActorId: attacker.id,
+        },
+        missgunstLine,
+        labelLine: `${qualityLabel}: ${boundLine}`,
+      })
+    );
+    /* Zu-Boden-Wurf nur fuer NAHKAMPFwaffen (RAW); eigene Kampfaktion,
+       1 Klick verbraucht die Karte, Kampfaktions-Buchung SL/Player. */
+    if (weapon.system.isMelee) {
+      await bindFramePostWurfCard(attacker, victim, weapon.name);
+    }
+  } else {
+    templateData.fangendChat = game.i18n.format("QUALITY_FANGEND.CHAT_RESISTED", { targetname: victim.name });
+  }
+  return flags;
+}
+
+/* Zu-Boden-Wurf-Karte (Fangend, Nahkampf): Button-Karte an GMs und
+   die Besitzer des ANGREIFERS (dessen Kampfaktion, lokaler 1W20-
+   Vergleichswurf auf dem Klick-Client - MM-Konvention); Zielwert
+   [ST<-ST] zum Bind-Zeitpunkt, prone symbol-only via GM-Anwenden-
+   Karte, kein Aufsteh-Gate (RAW: kein Aufstehen bis Fesselung endet
+   - SL-Verantwortung, Auswertung folgt in der prone-Runde). */
+export async function bindFramePostWurfCard(attacker, victim, sourceLabel) {
+  try {
+    const wurfTarget = getAttributeValue(attacker, "strong") + (10 - getAttributeValue(victim.actor, "strong"));
+    const recipients = new Set();
+    for (const user of game.users) {
+      if (user.active && user.isGM) recipients.add(user.id);
+    }
+    for (const user of (await getOwnerPlayer(attacker)) ?? []) recipients.add(user.id);
+    if (recipients.size === 0) recipients.add(game.user.id);
+    const qualityLabel = game.i18n.localize("QUALITY.ENSNARING");
+    const hintLine = game.i18n.format("QUALITY_FANGEND.WURF_HINT", {
+      attackername: attacker.name,
+      targetname: victim.name,
+    });
+    const buttonHtml = `<button class="bindframe-wurf-probe"><i class="fas fa-dice-d20"></i> ${game.i18n.format("QUALITY_FANGEND.WURF_BUTTON", { target: wurfTarget })}</button>`;
+    const htmlBody = `<div class="symbaroum chat ability"><div class="foreground"><h4>${qualityLabel}: ${game.i18n.localize("QUALITY_FANGEND.WURF_TITLE")}</h4><div class="finalTxt"><p>${hintLine}</p><p>${buttonHtml}</p></div></div></div>`;
+    const chatData = {
+      user: game.user.id,
+      speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
+      whisper: [...recipients],
+      content: htmlBody,
+    };
+    chatData[`flags.${game.system.id}.bindFrameWurf`] = {
+      tokenId: victim.tokenId,
+      victimName: victim.name,
+      attackerName: attacker.name,
+      target: wurfTarget,
+      sourceLabel: sourceLabel ?? qualityLabel,
+    };
+    await ChatMessage.create(chatData);
+  } catch (bindFrameError) {
+    game.symbaroum.log("Master-Bind-Modell: Zu-Boden-Wurf-Karte", bindFrameError);
   }
 }
 
@@ -14399,6 +14594,14 @@ async function attackResult(rollData, functionStuff) {
     cheapshotProneRollString: "",
     cheapshotProneChat: "",
     cheapshotProneToolTip: "",
+    // MASTER-BIND-MODELL Runde 1 (Qualitaet „Fangend", APG): Fessel-
+    // Probe [Praezision<-Gewandtheit] des Angreifers nach Treffer,
+    // INLINE in derselben Karte (Stolpern-Muster)
+    printFangend: false,
+    fangendIntro: "",
+    fangendRollString: "",
+    fangendChat: "",
+    fangendToolTip: "",
     // Elixier-Automatisierung v1 (alchemistische Munition): Betaeubungs-
     // bolzen-Probe [Staerke-Schaden] laeuft INLINE in derselben Karte
     // (Betaeubungs-Probe-Muster) + Treffpfeil-Hinweiszeile
@@ -14575,6 +14778,17 @@ async function attackResult(rollData, functionStuff) {
   const mm2Traits = await mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData, templateData);
   if (mm2Traits.flags.length > 0) {
     flagDataArray.push(...mm2Traits.flags);
+  }
+  // MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026): Quali-
+  // taet „Fangend" (APG) als Rider am normalen Angriff (Zungen-Muster,
+  // Rudolfs Ausloeser-Entscheidung) - die [Praezision<-Gewandtheit]-
+  // Fessel-Probe laeuft nach Treffer INLINE auf der Angriffs-Karte,
+  // Gelingen = bind + Quellen-Missgunst + mm2Liberate-Haltedaten via
+  // GM-Anwenden-Karte (EINE Karte je Vorgang wie MM1/MM2); der Zu-
+  // Boden-Wurf (Nahkampf) bekommt seine eigene Button-Karte.
+  const bindFrameFangend = await fangendQualityRider(functionStuff, damageTot, targetDies, rollData, templateData, rolls);
+  if (bindFrameFangend.length > 0) {
+    flagDataArray.push(...bindFrameFangend);
   }
   // Elixiere v1.5 (Gift auftragen, Rudolfs Freigabe 02.11.): Waffenbeschichtung
   // aus dem INVENTAR - der Spieler hat im Wuerfeldialog einen Gift-Dosis-

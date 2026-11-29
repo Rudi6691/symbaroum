@@ -2803,19 +2803,43 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 				const gmActions = [];
 					const libAttr = mm2Liberate.attr ?? '';
 				if (probeRoll.total <= liberateTarget) {
-					lines.push(game.i18n.format('TRAIT_MM2.LIBERATE_SUCCESS', { targetname: mm2Liberate.victimName, roll: probeRoll.total, target: liberateTarget, attr: libAttr }));
-					gmActions.push({
-						tokenId: mm2Liberate.tokenId,
-						removeEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === 'bind')),
-					});
-					if (mm2Liberate.source === 'web') {
+					/* MASTER-BIND Runde 1 (Fangend, liberateRoller "attacker"):
+					   Gelingt die ANGREIFER-Halte-Probe [Praezision<-
+					   Gewandtheit], haelt die Fessel (KEINE Entfernung);
+					   Opfer-Quellen (web/embrace/claws) behalten ihre
+					   Semantik: Erfolg = Befreiung. */
+					if (mm2Liberate.source === 'fangend') {
+						lines.push(game.i18n.format('QUALITY_FANGEND.LIBERATE_HELD', { attackername: mm2Liberate.attackerName ?? '', targetname: mm2Liberate.victimName, roll: probeRoll.total, target: liberateTarget, attr: libAttr }));
+					} else {
+						lines.push(game.i18n.format('TRAIT_MM2.LIBERATE_SUCCESS', { targetname: mm2Liberate.victimName, roll: probeRoll.total, target: liberateTarget, attr: libAttr }));
+						gmActions.push({
+							tokenId: mm2Liberate.tokenId,
+							removeEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === 'bind')),
+						});
+						if (mm2Liberate.source === 'web') {
+							gmActions.push({
+								tokenId: mm2Liberate.tokenId,
+								removeEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === 'missgunst')),
+							});
+						}
+					}
+				} else {
+					/* Fangend: Die Halte-Probe scheitert - das Opfer
+					   reisst sich frei, bind UND Quellen-Missgunst
+					   werden entfernt (RAW: Befreiung durch Kampfaktion). */
+					if (mm2Liberate.source === 'fangend') {
+						lines.push(game.i18n.format('QUALITY_FANGEND.LIBERATE_FREE', { targetname: mm2Liberate.victimName, roll: probeRoll.total, target: liberateTarget, attr: libAttr }));
+						gmActions.push({
+							tokenId: mm2Liberate.tokenId,
+							removeEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === 'bind')),
+						});
 						gmActions.push({
 							tokenId: mm2Liberate.tokenId,
 							removeEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === 'missgunst')),
 						});
+					} else {
+						lines.push(game.i18n.format('TRAIT_MM2.LIBERATE_FAIL', { targetname: mm2Liberate.victimName, roll: probeRoll.total, target: liberateTarget, attr: libAttr }));
 					}
-				} else {
-					lines.push(game.i18n.format('TRAIT_MM2.LIBERATE_FAIL', { targetname: mm2Liberate.victimName, roll: probeRoll.total, target: liberateTarget, attr: libAttr }));
 				}
 				const cardTitle = `<h4>${game.i18n.localize('TRAIT_MM2.LIBERATE_CARD_TITLE')}</h4>`;
 				await ChatMessage.create({
@@ -2823,6 +2847,51 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 					speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
 					rolls: [createRollData(rolls)],
 					content: `<div class="symbaroum chat ability"><div class="foreground">${cardTitle}<div class="finalTxt">${lines.map((l) => `<p>${l}</p>`).join('')}</div></div></div>`,
+				});
+				if (gmActions.length > 0) {
+					await createModifyTokenChatButton(gmActions);
+				}
+			});
+		}
+	}
+	/* MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026, Fangend):
+	 * Zu-Boden-Wurf-Karte - der Button loest den [ST<-ST]-Wurf des
+	 * ANGREIFERS aus (lokaler 1W20-Vergleichswurf auf dem Klick-Client,
+	 * MM-Konvention; die Karte geht an GMs + Angreifer-Besitzer).
+	 * Erfolg = prone SYMBOL-ONLY via GM-Anwenden-Karte (keine Auswertung
+	 * vor der prone-Grundlagen-Runde; kein Aufsteh-Gate, SL-Verant-
+	 * wortung); 1 Klick verbraucht die Karte, Kampfaktions-Buchung
+	 * SL/Player (RAW: eigene Kampfaktion des Angreifers). */
+	const bindFrameWurf = await chatItem.getFlag(game.system.id, 'bindFrameWurf');
+	if (bindFrameWurf) {
+		for (const s of html.querySelectorAll('.bindframe-wurf-probe')) {
+			s.addEventListener('click', async () => {
+				if (s.disabled) return;
+				const wurfTarget = Number(bindFrameWurf.target);
+				if (wurfTarget == null || Number.isNaN(wurfTarget)) return;
+				s.disabled = true;
+				s.style.display = 'none';
+				const probeRoll = await new Roll('1d20').evaluate();
+				const lines = [];
+				const gmActions = [];
+				const qualityLabel = game.i18n.localize('QUALITY.ENSNARING');
+				if (probeRoll.total <= wurfTarget) {
+					const proneLine = game.i18n.format('QUALITY_FANGEND.WURF_SUCCESS', { targetname: bindFrameWurf.victimName, roll: probeRoll.total, target: wurfTarget });
+					lines.push(proneLine);
+					gmActions.push({
+						tokenId: bindFrameWurf.tokenId,
+						addEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === 'prone')),
+						label: `${qualityLabel}: ${proneLine}`,
+					});
+				} else {
+					lines.push(game.i18n.format('QUALITY_FANGEND.WURF_FAIL', { targetname: bindFrameWurf.victimName, roll: probeRoll.total, target: wurfTarget }));
+				}
+				const cardTitle = `<h4>${qualityLabel}: ${game.i18n.localize('QUALITY_FANGEND.WURF_TITLE')}</h4>`;
+				await ChatMessage.create({
+					user: game.user.id,
+					speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
+					rolls: [createRollData([probeRoll])],
+					content: `<div class="symbaroum chat ability"><div class="foreground">${cardTitle}<div class="finalTxt">${lines.map((l) => `<p>${qualityLabel}: ${l}</p>`).join('')}</div></div></div>`,
 				});
 				if (gmActions.length > 0) {
 					await createModifyTokenChatButton(gmActions);
@@ -3270,6 +3339,30 @@ const mm2FindActorById = (actorId) => {
 
 async function mm2TurnStartSweep(creatureActor, combatantTokenId = null) {
 	const inCombat = creatureActor != null;
+	/* MASTER-BIND Runde 1 (Rudolfs Baufreigabe 29.11.2026): Quelle
+	 * „fangend" (Qualitaet Fangend, APG) in beide Sweeps aufgenommen -
+	 * liberateRoller "attacker": die Befreiungskarte erreicht zusaetz-
+	 * lich die Besitzer des ANGREIFERS (Halte-Probe [Praezision<-
+	 * Gewandtheit] laeuft beim Angreifer, Zielwert aus mm2Liberate;
+	 * Angreifer-Aufloesung via mm2FindActorById - fehlt der Angreifer,
+	 * bleibt es bei GM-Empfaengern, der Kartentext nennt den Namen). */
+	const mm2LiberateSources = ['web', 'embrace', 'claws', 'fangend'];
+	const mm2LiberateTitleKeys = { web: 'TRAIT_WEB.LIBERATE_TITLE', embrace: 'TRAIT_CRUSHINGEMBRACE.LIBERATE_TITLE', claws: 'TRAIT_PREHENSILECLAWS.LIBERATE_TITLE', fangend: 'QUALITY_FANGEND.LIBERATE_TITLE' };
+	const postLiberateCardFor = async (tokenId, actorName, libData) => {
+		const isFangend = libData.source === 'fangend';
+		const attackerActor = isFangend ? mm2FindActorById(libData.attackerActorId ?? null) : null;
+		await mm2PostLiberateCard(tokenId, actorName, {
+			target: libData.target,
+			source: libData.source,
+			attr: libData.attr,
+			titleHtml: `<h4>${game.i18n.localize(mm2LiberateTitleKeys[libData.source])}</h4>`,
+			hintKey: isFangend ? 'QUALITY_FANGEND.LIBERATE_HINT' : undefined,
+			buttonKey: isFangend ? 'QUALITY_FANGEND.LIBERATE_BUTTON' : undefined,
+			buttonTarget: isFangend ? libData.target : undefined,
+			attackerName: isFangend ? libData.attackerName ?? attackerActor?.name ?? '' : null,
+			extraRecipientsActor: attackerActor,
+		});
+	};
 	/* (a) Befreiungskarte(n): Kampf = nur die aktive Kreatur selbst,
 	 * Weltzeit = jedes bind-Opfer mit gueltigen mm2Liberate-Daten. */
 	try {
@@ -3277,16 +3370,10 @@ async function mm2TurnStartSweep(creatureActor, combatantTokenId = null) {
 			const creatureBind = creatureActor.hasCondition?.('bind');
 			if (creatureBind) {
 				const libData = creatureBind.getFlag(game.system.id, 'flagData')?.mm2Liberate;
-				if (libData && ['web', 'embrace', 'claws'].includes(libData.source) && libData.target != null) {
-					const titleKeys = { web: 'TRAIT_WEB.LIBERATE_TITLE', embrace: 'TRAIT_CRUSHINGEMBRACE.LIBERATE_TITLE', claws: 'TRAIT_PREHENSILECLAWS.LIBERATE_TITLE' };
+				if (libData && mm2LiberateSources.includes(libData.source) && libData.target != null) {
 					const liberateTokenId = combatantTokenId ?? canvas.tokens?.placeables?.find((t) => t.actor?.id === creatureActor.id)?.id ?? null;
 					if (liberateTokenId) {
-						await mm2PostLiberateCard(liberateTokenId, creatureActor.name, {
-							target: libData.target,
-							source: libData.source,
-							attr: libData.attr,
-							titleHtml: `<h4>${game.i18n.localize(titleKeys[libData.source])}</h4>`,
-						});
+						await postLiberateCardFor(liberateTokenId, creatureActor.name, libData);
 					}
 				}
 			}
@@ -3297,14 +3384,8 @@ async function mm2TurnStartSweep(creatureActor, combatantTokenId = null) {
 				const bind = tokenActor.hasCondition?.('bind');
 				if (!bind) continue;
 				const libData = bind.getFlag(game.system.id, 'flagData')?.mm2Liberate;
-				if (libData && ['web', 'embrace', 'claws'].includes(libData.source) && libData.target != null) {
-					const titleKeys = { web: 'TRAIT_WEB.LIBERATE_TITLE', embrace: 'TRAIT_CRUSHINGEMBRACE.LIBERATE_TITLE', claws: 'TRAIT_PREHENSILECLAWS.LIBERATE_TITLE' };
-					await mm2PostLiberateCard(token.id, tokenActor.name, {
-						target: libData.target,
-						source: libData.source,
-						attr: libData.attr,
-					titleHtml: `<h4>${game.i18n.localize(titleKeys[libData.source])}</h4>`,
-					});
+				if (libData && mm2LiberateSources.includes(libData.source) && libData.target != null) {
+					await postLiberateCardFor(token.id, tokenActor.name, libData);
 				}
 			}
 		}

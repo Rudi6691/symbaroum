@@ -2214,6 +2214,60 @@ SYMBAROUM.MM2_WEB_SHOTS_PER_LEVEL = [0, 0, 1, 3];
 SYMBAROUM.MM2_WEB_ZONE_RADIUS_CELLS = 2;
 SYMBAROUM.MM2_FALL_PROBE_REDUCE = 3;
 SYMBAROUM.MM2_FALL_SOFT_REDUCE = 5;
+/* MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026,
+   4-Entscheidungs-Runde + Quellen-Suffix-Entscheidung): zentrale
+   Quellen-Registry des Fessel-Rahmens, analog zum Master-Zonen-Rahmen
+   als Andockpunkt fuer JEDE Fessel-Quelle (Bestehende docken per
+   Registry-Eintrag an, ihr Verhaltenscode bleibt unberuehrt - Staffelung:
+   Erdfessel/Schlingranken in der Folgerunde). Felder je Quelle:
+   conditionId = Foundry-Condition-Symbol (bind; Schlingranken behalten
+   ihr RAW-eigenes Symbol, Anbindung spaeter), labelKey = i18n-Katalog-
+   Label (Fallback fuer den Quellen-Suffix im Condition-Namen, actor.js
+   addCondition: "Gebunden (Netz)" - Hover und Effekte-Panel zeigen die
+   Quelle; ein flagData.mm2Bind.sourceLabel am Apply gewinnt, z.B. der
+   Waffenname bei der Qualitaet Fangend), rhythm = "action" (Befreiung
+   kostet Kampfaktion, der Angreifer haelt per Neu-Probe) oder "round"
+   (Fluchtprobe je Maintain-/Opfer-Runde), liberateRoller = "victim"
+   (Opfer wuerfelt die Befreiungsprobe) oder "attacker" (Angreifer
+   wuerfelt die Halte-Probe neu - RAW Fangend [Praezision<-Gewandtheit]),
+   holdAttack/holdDefense = Proben-Attribute des angreiferseitigen
+   Haltens (nur liberateRoller "attacker"). devoured traegt KEIN
+   mm2Liberate (Verschlingen loest ueber den GM-Rundendialog) - der
+   Eintrag dient nur dem Quellen-Suffix. */
+SYMBAROUM.bindSources = {
+  embrace: {
+    conditionId: "bind",
+    labelKey: "TRAIT_LABEL.CRUSHINGEMBRACE",
+    rhythm: "action",
+    liberateRoller: "victim",
+  },
+  web: {
+    conditionId: "bind",
+    labelKey: "TRAIT_LABEL.WEB",
+    rhythm: "round",
+    liberateRoller: "victim",
+  },
+  claws: {
+    conditionId: "bind",
+    labelKey: "TRAIT_LABEL.PREHENSILECLAWS",
+    rhythm: "action",
+    liberateRoller: "victim",
+  },
+  devoured: {
+    conditionId: "bind",
+    labelKey: "TRAIT_LABEL.DEVOUR",
+    rhythm: "round",
+    liberateRoller: "victim",
+  },
+  fangend: {
+    conditionId: "bind",
+    labelKey: "QUALITY.ENSNARING",
+    rhythm: "action",
+    liberateRoller: "attacker",
+    holdAttack: "precise",
+    holdDefense: "quick",
+  },
+};
 /* MM-Paket 2 v1.2 Cross-Flag-Waffen (Konzept Runde 3, Teil A - Commit 1,
    Rudolfs Freigabe 25.11.2026): Merkmale als ADDITIVE Waffen. Die
    Referenzen erscheinen als eigene Waffenzeilen im Standard-Waffenablauf

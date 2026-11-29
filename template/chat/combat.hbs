@@ -81,6 +81,21 @@
                 </div>
             </div>
         {{/if}}
+        {{!-- MASTER-BIND-MODELL Runde 1 (Qualität „Fangend", APG):
+            Fessel-Probe [Präzision←Gewandtheit] des Angreifers nach
+            Treffer, INLINE-Muster wie Stolpern-Block; Gelingen =
+            bind + Quellen-Missgunst + Befreiungskarte (Angreifer
+            würfelt die Halte-Probe neu) via GM-Anwendungskarte. --}}
+        {{#if printFangend}}
+            <h4>{{removeMarkup fangendIntro}}</h4>
+            <div class="finalTxt">{{removeMarkup fangendRollString}}</div>
+            <div class="finalTxt">
+                <div class="tooltip">
+                    <p>{{removeMarkup fangendChat}}</p>
+                    <span class="tooltiptext">{{fangendToolTip}}</span>
+                </div>
+            </div>
+        {{/if}}
         {{!-- Elixier-Automatisierung v1 (alchemistische Munition):
             Betäubungsbolzen-Zielprobe [Stärke–Schaden] nach Treffer,
             INLINE-Muster wie Betäubungs-/Stolpern-Block; Misslingen =
