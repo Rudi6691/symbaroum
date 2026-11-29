@@ -88,6 +88,13 @@
       <label for="freeattack-{{did}}">{{localize "DIALOG.FREE_ATTACK"}}</label>
       <input type="checkbox" id="freeattack-{{did}}" unchecked>
     </div>
+    {{!-- Master-Bind v1.4 (B1-Defekt-Fix): Fangend-Abwahl im Kampf-Wuerfeldialog --}}
+    {{#if askFangendChoice}}
+    <div class="m-roll-check">
+      <label for="fangendchoice-{{did}}">{{localize "QUALITY_FANGEND.DIALOG_CHOICE"}}</label>
+      <input type="checkbox" id="fangendchoice-{{did}}" checked>
+    </div>
+    {{/if}}
   {{/if}}
   {{#if askImpeding}}
   <div class="m-roll-check">

@@ -514,6 +514,7 @@ export async function prepareRollAttribute(actor, attributeName, armor, weapon, 
     "did":did,
     "askTargetAttribute": askTargetAttribute,
     "isWeaponRoll" : weapon !== null,
+    "askFangendChoice" : ecData.combat === true && !!(weapon?.qualities ?? weapon?.system?.qualities ?? {}).ensnaring,
     "weaponDamage" : weaponDamage,
     "askIgnoreArmor" : askIgnoreArmor,
     "ignoreArm": ignoreArm,
@@ -643,6 +644,9 @@ export async function prepareRollAttribute(actor, attributeName, armor, weapon, 
           // liche Wurfzeile „+ 1 (Modifikator)" — die weiteren Modifi-
           // katoren tragen ihre eigenen autoParams-Labels.
           ecData.freeModifier = modifier;
+          // Master-Bind v1.4 (B1-Defekt-Fix): Abwahl im Kampf-Würfeldialog
+          const fangendBox = html[0].querySelector("#fangendchoice-"+did);
+          if (fangendBox && !fangendBox.checked) { ecData.fangendSuppressed = true; }
           // TODO  - NOT UNIQUE ID - BAD IDEA
           let hasAdvantage = html[0].querySelector("#advantage-"+did)?.checked ?? false;
           attri_defaults.advantage = hasAdvantage ? "checked":"";

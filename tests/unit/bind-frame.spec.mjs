@@ -347,6 +347,24 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 			expect(hbs).toContain("QUALITY_FANGEND.DIALOG_CHOICE");
 		}
 	});
+	it("v1.4-Defekt-Fix: Abwahl-Checkbox im KAMPF-Wuerfeldialog (dialog.hbs-Familie), dialog.js-Kette", () => {
+		const dialogClassic = readSource("template", "chat", "dialog.hbs");
+		const dialogModern = readSource("template", "chat", "dialog-modern.hbs");
+		const dialogJs = readSource("script", "common", "dialog.js");
+		/* Render-Gate: nur enhancedAttackRoll-Pfad (combat), nur Fangend-Waffe */
+		expect(dialogJs).toContain('"askFangendChoice" : ecData.combat === true && !!(weapon?.qualities ?? weapon?.system?.qualities ?? {}).ensnaring,');
+		/* Submit-Read: Abwahl setzt das Unterdrueckungs-Flag auf demselben ecData */
+		expect(dialogJs).toContain('const fangendBox = html[0].querySelector("#fangendchoice-"+did);');
+		expect(dialogJs).toContain("ecData.fangendSuppressed = true;");
+		/* Rider-Gate (v1.3) bleibt bestehen */
+		expect(itemJs).toContain("if (functionStuff.fangendSuppressed) return flags;");
+		/* Beide Dialog-Varianten: Zeile nur bei Fangend-Waffe, Default ANGEWAEHLT */
+		for (const hbs of [dialogClassic, dialogModern]) {
+			expect(hbs).toContain("{{#if askFangendChoice}}");
+			expect(hbs).toContain('id="fangendchoice-{{did}}" checked');
+			expect(hbs).toContain("QUALITY_FANGEND.DIALOG_CHOICE");
+		}
+	});
 });
 
 /* -------------------------------------------- */
