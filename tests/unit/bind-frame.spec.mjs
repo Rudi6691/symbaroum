@@ -305,6 +305,24 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 		   "precise" (Waffenqualitaet) statt "accurate" (Attribut) benutzt */
 		expect(used).not.toContain("precise");
 	});
+
+	it("v1.2-Weiche: SC-Opfer wuerfeln selbst, wenn die Option an ist (mm1-Anfragekarte)", () => {
+		expect(itemJs).toContain("const victimOwner = await mm1ProbeOwner(victimActor);");
+		expect(itemJs).toContain('kind: "fangend",');
+		expect(itemJs).toContain('game.i18n.format("QUALITY_FANGEND.CHAT_RESIST_PENDING"');
+		/* Zielwert im OPFER-Modell: quick + (10 - accurate), aequivalent
+		   zur INLINE-Angreifer-Probe */
+		expect(itemJs).toContain('getAttributeValue(victimActor, "quick") + (10 - getAttributeValue(attacker, "accurate"))');
+		/* NSC-Opfer und abgewaehlte Option: INLINE-Pfad bleibt */
+		expect(itemJs).toContain('const probe = await baseRoll(attacker, "accurate", victimActor, "quick", 0, 0, false);');
+	});
+
+	it("v1.2-Dispatcher: Anfragekarten-Auswertung baut das GM-Paket identisch zum Inline-Pfad", () => {
+		expect(hooksJs).toContain("probe.kind === 'fangend'");
+		expect(hooksJs).toContain("...bindFrameGmActions({");
+		expect(hooksJs).toContain("await bindFramePostWurfCard(wurfAttacker");
+		expect(hooksJs).toContain("bindFrameGmActions, bindFramePostWurfCard } from './item.js';");
+	});
 });
 
 /* -------------------------------------------- */
@@ -316,6 +334,9 @@ describe("Master-Bind: i18n-Keys QUALITY_FANGEND (de/en)", () => {
 	const en = JSON.parse(readFileSync(repoPath("lang", "en.json"), "utf8"));
 	const keys = [
 		"QUALITY_FANGEND.CHAT_INTRO",
+		"QUALITY_FANGEND.CHAT_RESIST_PENDING",
+		"QUALITY_FANGEND.RESIST_FREE_LINE",
+		"QUALITY_FANGEND.RESIST_BOUND_LINE",
 		"QUALITY_FANGEND.CHAT_BOUND",
 		"QUALITY_FANGEND.CHAT_RESISTED",
 		"QUALITY_FANGEND.CHAT_MISSGUNST_LINE",

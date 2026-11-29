@@ -10502,6 +10502,36 @@ export async function fangendQualityRider(functionStuff, damageTot, targetDies, 
   const attacker = functionStuff.actor;
   const victimActor = victim.actor;
   const qualityLabel = game.i18n.localize("QUALITY.ENSNARING");
+  /* v1.2 (Rudolfs 3a-Freigabe, Setting "Schaltflaeche fuer Resistenzproben",
+     Kapselung inkl. Setting-Pruefung in mm1ProbeOwner): SC-OPFER
+     wuerfeln die Fessel-Gegenprobe selbst (mm1-Anfragekarte,
+     mm2web-Muster). Zielwert im OPFER-Modell [Gewandtheit<-
+     Praezision] = quick + (10 - accurate), mathematisch aequivalent
+     zur INLINE-Angreifer-Probe (Wurf <= Zielwert = widerstanden,
+     darueber = gefesselt); Auswertung im hooks.js-mm1Resist-
+     Dispatcher (kind "fangend", bindFrameGmActions identisch zum
+     Inline-Pfad inkl. Nahkampf-Wurf-Karte). NSC-Opfer und abge-
+     waehlte Option laufen INLINE wie in v1.1. */
+  const victimOwner = await mm1ProbeOwner(victimActor);
+  if (victimOwner) {
+    templateData.printFangend = true;
+    templateData.fangendIntro = game.i18n.localize("QUALITY_FANGEND.CHAT_INTRO");
+    templateData.fangendRollString = game.i18n.format("QUALITY_FANGEND.CHAT_RESIST_PENDING", { targetname: victim.name });
+    const probes = [
+      {
+        kind: "fangend",
+        label: qualityLabel,
+        target: getAttributeValue(victimActor, "quick") + (10 - getAttributeValue(attacker, "accurate")),
+        holdTarget: getAttributeValue(attacker, "accurate") + (10 - getAttributeValue(victimActor, "quick")),
+        isMelee: weapon?.isMelee ?? weapon?.system?.isMelee ?? false,
+        weaponName: weapon.name,
+        attackerName: attacker.name,
+        attackerActorId: attacker.id,
+      },
+    ];
+    await mm1SendResistProbe(victimOwner, victim.tokenId, victim.name, attacker.name, probes);
+    return flags;
+  }
   /* RAW-Fessel-Probe [Praezision<-Gewandtheit]: der ANGREIFER
      wuerfelt (Angriffskarte laeuft auf dem Angreifer-Client, Wurf-
      Attribution stimmt automatisch); v1 bewusst ohne Favour-/Modifier-

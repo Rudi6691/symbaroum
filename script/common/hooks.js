@@ -12,7 +12,7 @@ import { ModernSheetConfig, MODERN_SHEET_DEFAULT_DESIGN, closeOpenRollDialogs, r
 import { enrichTextEditors } from './enricher.js';
 
 import { SymbaroumActor } from './actor.js';
-import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog } from './item.js';
+import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog, bindFrameGmActions, bindFramePostWurfCard } from './item.js';
 // A28 Stufe 1: the round/DoT engine attaches its damage rolls to the tick card
 import { createRollData, getAttributeValue, getOwnerPlayer, createModifyTokenChatButton } from './roll.js';
 // A29: the maintain reminder is a small dialog, rendered via the system's
@@ -2711,6 +2711,50 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						const webVictimToken = canvas.tokens?.placeables?.find((t) => t.id === mm1ResistRequest.tokenId);
 						const webVictimDoc = webVictimToken?.document ?? null;
 						gmActions.push(...mm2WebEntangleGmActions(webVictimDoc ?? { id: mm1ResistRequest.tokenId, name: victimName }, { creatureSF: probe.webSF, creatureName: probe.creatureName ?? '' }, probe.regionId ?? null));
+					}
+				}
+				/* MASTER-BIND v1.2 (Fangend-Weiche, Rudolfs 3a-Freigabe):
+				   SC-Opfer wuerfeln die Fessel-Gegenprobe [GW<-PR] selbst
+				   (Anfragekarte); Zielwert im OPFER-Modell quick + (10 -
+				   accurate), Wurf <= Zielwert = widerstanden, darueber =
+				   gefesselt - mathematisch aequivalent zur INLINE-Probe.
+				   GM-Paket identisch zum Inline-Pfad (Quellen-Klammer =
+				   Waffenname, Befreiungsdaten am Opfer-Zugbeginn); Nah-
+				   kampf zusaetzlich die Zu-Boden-Wurf-Karte. */
+				else if (probe.kind === 'fangend') {
+					if (probeRoll.total <= target) {
+						lines.push(game.i18n.format('QUALITY_FANGEND.RESIST_FREE_LINE', { targetname: victimName, roll: probeRoll.total, target: target }));
+					} else {
+						const boundLine = game.i18n.format('QUALITY_FANGEND.RESIST_BOUND_LINE', { targetname: victimName, weaponname: probe.weaponName ?? '', roll: probeRoll.total, target: target });
+						lines.push(boundLine);
+						gmActions.push(
+							...bindFrameGmActions({
+								tokenId: mm1ResistRequest.tokenId,
+								victimName,
+								source: 'fangend',
+								sourceLabel: probe.weaponName ?? '',
+								liberate: {
+									target: probe.holdTarget,
+									source: 'fangend',
+									attr: game.i18n.localize('QUALITY_FANGEND.LIBERATE_ATTR'),
+									attackerName: probe.attackerName,
+									attackerActorId: probe.attackerActorId,
+								},
+								missgunstLine: `${probe.label}: ${game.i18n.format('QUALITY_FANGEND.CHAT_MISSGUNST_LINE', { targetname: victimName })}`,
+								labelLine: `${probe.label}: ${boundLine}`,
+							})
+						);
+						/* Nahkampf-Fangend: Zu-Boden-Wurf-Karte wie im Inline-
+						   Pfad (Empfaenger SL + Angreifer-Besitzer, Wurf auf
+						   dem Klick-Client) */
+						if (probe.isMelee) {
+							const wurfVictimToken = canvas.tokens?.placeables?.find((t) => t.id === mm1ResistRequest.tokenId) ?? null;
+							const wurfVictimActor = wurfVictimToken?.actor ?? null;
+							const wurfAttacker = game.actors.get(probe.attackerActorId) ?? canvas.tokens?.placeables?.find((t) => t.actor?.id === probe.attackerActorId)?.actor ?? null;
+							if (wurfVictimActor && wurfAttacker) {
+								await bindFramePostWurfCard(wurfAttacker, { name: victimName, actor: wurfVictimActor, tokenId: mm1ResistRequest.tokenId }, probe.weaponName ?? '');
+							}
+						}
 					}
 				}
 				/* MM-Paket 2 v1 (Zerstörer, Konzept §3.7): SC-Opfer wuerfelt die
