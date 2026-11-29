@@ -1670,6 +1670,8 @@
   "POWER_SHAPESHIFT.CHAT_REVERT": "{actorname} verwandelt sich zurück.",
   "POWER_SHAPESHIFT.CHAT_RESULT_REVERTED": "Die Bestiengestalt weicht – der Mystiker kehrt in seine natürliche Gestalt zurück.",
   "POWER_SHAPESHIFT.CHAT_FORM_HINT": "Aktive Form bis zur Rückverwandlung: alle [Heimlichkeit]- und [Gewandtheit]-Proben wiederholbar (Gunst-Vorbelegung, nicht verriegelt); Feinde erhalten keine Freien Angriffe gegen den Mystiker (SL-Hinweis, keine harte Sperre). Adept: Gepanzert (I) + Natürliche Waffe (I). Meister: Regeneration (I) + Robust (M) (I).",
+  "POWER_SHAPESHIFT.FORM_TAG": "Gestaltwandel",
+  "POWER_SHAPESHIFT.FORM_TOOLTIP": "Qualität der aktiven Bestiengestalt; besitzt der Charakter dasselbe Merkmal, erhöht die Form den Gesamteffekt um höchstens eine Stufe (Hausregel).",
   "TRAIT_POISONSPIT.CHAT_IMMUNE": "{targetname} ist gegen Gift immun – keine Vergiftung.",
   "TRAIT_POISONSPIT.CHAT_MISS": "Die Spucke verfehlt {targetname} – kein Gift.",
   "TRAIT_POISONSPIT.CHAT_SPIT_ONLY": "Kein Waffenschaden – die Spucke wirkt allein über das Gift.",

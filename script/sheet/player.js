@@ -19,6 +19,9 @@ import {
 	deleteContainerWithContents,
 	deleteContainerKeepContents,
 } from '../common/container.js';
+// "Natürliche Waffe" v1.1 (Q2-Sichtbarkeit): Form-Qualitäten der aktiven
+// Gestalt als virtuelle Merkmals-Kacheln (Hausregel-Gesamtstufe).
+import { shapeshiftFormQualities } from '../common/item.js';
 // AP2 Stapeln (Merge-on-Drop): Drops auf Behälterzeilen mergen mit einem
 // identischen Stapel INNERHALB des Behälters, statt ein zweites Item anzulegen.
 import { isStackableItem, mergeStackDrop, splitStackItem } from '../common/stacking.js';
@@ -677,6 +680,41 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			group.hasItems = true;
 			group.count = group.items.length;
 			powerEntryById[item.id] = entry;
+		}
+
+		/* --- "Natürliche Waffe" v1.1 (Q2-Sichtbarkeit, Rudolfs Freigabe
+		   "v1.1 komplett" 29.11.): Form-Qualitäten der AKTIVEN Gestalt als
+		   VIRTUELLE Merkmals-Kacheln - reine Anzeige, keine Items: kein
+		   data-item-id, nicht ziehbar, kein Kontextmenü, kein Favoriten-
+		   Stern, kein Item-Bild-Klick. Kennung nach Rudolfs Vorgabe:
+		   Lernstufe + "(Gestaltwandel)" in der Unterzeile; das Kachel-Bild
+		   ist das Gestaltwandel-Marker-Symbol (visuelle Absetzung). Bei
+		   eigenem Merkmal erscheint die Form-Kachel ZUSÄTZLICH ("doppelt")
+		   und zeigt die HAUSREGEL-Gesamtstufe (eigenes Merkmal +1, Deckel
+		   Stufe III); die Engine wirkt in item.js/actor.js (Gepanzert-Wahl,
+		   Zeilen-Boost, Marker-DoT, Schwellen-Bonus). */
+		const formTiles = shapeshiftFormQualities(this.actor).map((quality) => ({
+			id: `shapeshift-form-${quality.reference}`,
+			virtual: true,
+			name: localize(quality.labelKey),
+			img: CONFIG.statusEffects?.find?.((effect) => effect.id === 'shapeshift')?.icon ?? '',
+			hasScript: false,
+			hasBoonLine: false,
+			isIntegrated: false,
+			favorite: false,
+			level: quality.effectiveLevel,
+			pipsOff: Math.max(0, 3 - quality.effectiveLevel),
+			sub: `${localize(quality.lvlNameKey)} (${localize('POWER_SHAPESHIFT.FORM_TAG')})`,
+			tooltip: localize('POWER_SHAPESHIFT.FORM_TOOLTIP'),
+			traditions: '',
+			traditionLabels: [],
+			noAccess: false,
+		}));
+		if (formTiles.length) {
+			const group = groupById.traits;
+			group.items.push(...formTiles);
+			group.hasItems = true;
+			group.count = group.items.length;
 		}
 
 		/* --- Ausrüstung: Zeilen mit Gewicht/Preis, Status, Favorit --- */

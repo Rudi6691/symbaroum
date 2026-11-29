@@ -29,6 +29,23 @@
         <div class="m-box-b">
             <div class="m-tiles">
                 {{#each group.items as |p|}}
+                {{!-- "Natürliche Waffe" v1.1 (Q2-Sichtbarkeit): VIRTUELLE Form-Kachel
+                    (Qualität der aktiven Bestiengestalt) - reine Anzeige: kein
+                    data-item-id, kein Draggable, kein Kontextmenü, kein Favorit,
+                    Bild ohne Klickfläche (Gestaltwandel-Marker-Symbol). --}}
+                {{#if p.virtual}}
+                <div class="m-tile m-tile--form" data-tooltip="{{p.tooltip}}">
+                    <div class="m-tile-head">
+                        <div class="m-tile-imgwrap">
+                            <div class="m-tile-img" style="background-image: url('{{p.img}}');"></div>
+                        </div>
+                        <div class="m-tile-name">{{p.name}}<small>{{p.sub}}</small></div>
+                    </div>
+                    {{#if p.level}}
+                    <div class="m-pips">{{#times p.level}}<span>●</span>{{/times}}{{#times p.pipsOff}}<span class="off">●</span>{{/times}}</div>
+                    {{/if}}
+                </div>
+                {{else}}
                 <div class="symbaroum-contextmenu item m-tile draggable" data-item-id="{{p.id}}" data-traditions="{{p.traditions}}">
                     <div class="m-tile-head">
                         <div class="m-tile-imgwrap">
@@ -60,6 +77,7 @@
                     </div>
                     {{/if}}
                 </div>
+                {{/if}}
                 {{/each}}
             </div>
         </div>

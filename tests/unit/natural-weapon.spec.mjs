@@ -33,7 +33,7 @@ import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-paths.mjs";
 import { SYMBAROUM } from "../../script/common/config.js";
 import { SymbaroumActor } from "../../script/common/actor.js";
-import { SymbaroumItem, isNaturalAttack } from "../../script/common/item.js";
+import { SymbaroumItem, isNaturalAttack, shapeshiftFormQualities } from "../../script/common/item.js";
 import { getLootEntries, executeLootClaims } from "../../script/common/loot.js";
 
 /* Mock-Lücken (Muster armor-cross): setup.mjs deckt i18n/settings/
@@ -136,6 +136,7 @@ function makeWeaponItem({
 			isEquipped: true,
 			isMelee: true,
 			isDistance: false,
+			attribute: "quick",
 			baseDamage,
 			bonusDamage: "",
 			alternativeDamage,
@@ -262,8 +263,12 @@ describe("NW v1 Merkmals-Waffenzeile (_getWeapons/_evaluateWeapons)", () => {
 		expect(row.name).toBe("Natürliche Waffe");
 	});
 
-	it("Ruhestand: getItemModifierNaturalweapon existiert NICHT mehr (dynamischer Dispatch)", () => {
-		expect(SymbaroumItem.prototype.getItemModifierNaturalweapon).toBeUndefined();
+	/* v1.1 (Punkt 5a) hebt den v1-Ruhestand bewusst auf: die Methode
+	   existiert WIEDER, aber nur als schlanker Bonus-Schaden-Konsum
+	   (_getOwnWeaponBonuses-Durchgriff auf die EIGENE Zeile) - KEIN
+	   Stufen-/Wuerfelseiten-Revival (Details Abschnitt 8). */
+	it("v1.1: getItemModifierNaturalweapon existiert WIEDER (schlanker Bonus-Konsum)", () => {
+		expect(SymbaroumItem.prototype.getItemModifierNaturalweapon).toBeDefined();
 	});
 
 	it("Ruhestand-Wirkung: naturalweapon-Merkmal stuft KEINE getragene Waffenlos-Waffe mehr hoch", () => {
@@ -272,8 +277,9 @@ describe("NW v1 Merkmals-Waffenzeile (_getWeapons/_evaluateWeapons)", () => {
 		const actor = makeProtoActor([trait, unarmed]);
 		const allWeapons = actor._getWeapons();
 		const combatMods = buildCombatMods(allWeapons);
-		/* Dispatch wie actor.js: getItemModifiers ist dynamisch - ohne
-		   die Methode laeuft reference 'naturalweapon' still durch. */
+		/* Dispatch wie actor.js: getItemModifiers ist dynamisch - v1.1
+		   laeuft die Methode, aber sie stuft KEINE getragene Waffe hoch
+		   (nur Bonus-Schaden auf die eigene Zeile, Abschnitt 8). */
 		SymbaroumItem.prototype.getItemModifiers.call(trait, combatMods, [], allWeapons, []);
 		const members = combatMods.weapons.waffenlos.package[0].member;
 		expect(members.some((m) => m.type === SYMBAROUM.DAM_DICEUPGRADE)).toBe(false);
@@ -466,5 +472,309 @@ describe("NW v1 Datenbasis (template.json, i18n, R1-Mikro-Fix)", () => {
 		const de = JSON.parse(readFileSync(repoPath("lang", "de.json"), "utf8"));
 		expect(de["POWER_STORMARROW.CHAT_SHOT_SUCCESS"]).not.toContain("trifgt");
 		expect(de["POWER_STORMARROW.CHAT_SHOT_SUCCESS"]).toContain("trifft");
+	});
+});
+
+/* -------------------------------------------- */
+/*  7. v1.1 Defekt-Fix: Zeilen-Formel (Punkt 7)  */
+/* -------------------------------------------- */
+
+/* Rudolfs Testrunde 1, Punkt 7: Stufen-Upgrade-Mitglieder (z. B.
+   Gestaltwandel +2 Wuerfelseiten, DAM_DICEUPGRADE) erhoehten zwar
+   diceSides, aber die Cross-Zeilen-Formel wurde nie daraus neu
+   gebaut - SC zeigte 1W6, NSC-Festwert lief MIT Upgrade (Schieflage).
+   v1.1: Cross-Zeilen normalisieren MIT, wenn die Basisformel eine
+   REINE Wuerfelform ist; GM-Zusatzformeln bleiben unberuehrt. */
+describe("NW v1.1 Defekt-Fix (Zeilen-Formel folgt Stufen-Upgrades)", () => {
+	const diceUpgradeMember = () => ({
+		id: "ss-member",
+		label: "Gestaltwandel",
+		type: SYMBAROUM.DAM_DICEUPGRADE,
+		diceUpgrade: 2,
+	});
+	const runRow = (item, members = []) => {
+		const actor = makeProtoActor([item]);
+		const allWeapons = actor._getWeapons();
+		const combatMods = buildCombatMods(allWeapons);
+		if (members.length > 0) combatMods.weapons[item.id].package[0].member.push(...members);
+		return actor._evaluateWeapons(allWeapons, combatMods).find((r) => r.id === item.id);
+	};
+
+	it("Merkmals-Zeile Stufe I (1W6) + Form-Upgrade +2 Seiten -> SC-Formel 1W8", () => {
+		const row = runRow(makeTraitItem({ id: "nw-fix1", level: 1 }), [diceUpgradeMember()]);
+		expect(row.damage.base).toBe("1d8");
+		expect(row.damage.pc).toBe("1d8");
+	});
+
+	it("NSC-Schieflage behoben: Festwert folgt denselben Seiten (npcFixedFromSides(8) = 4)", () => {
+		const row = runRow(makeTraitItem({ id: "nw-fix2", level: 1 }), [diceUpgradeMember()]);
+		expect(row.damage.npcBase).toBe(4);
+	});
+
+	it("GM-Zusatzformel (1d10+1d4) bleibt UNBERUEHRT (keine 1dX-Kippung)", () => {
+		const row = runRow(makeTraitItem({ id: "nw-fix3", level: 1, system: { baseDamage: "1d10+1d4" } }), [diceUpgradeMember()]);
+		expect(row.damage.base).toBe("1d10+1d4");
+		expect(row.damage.pc).toBe("1d10+1d4");
+	});
+
+	it("Regression: echte Waffe (1W4) + Upgrade +2 Seiten -> 1W6 wie bisher", () => {
+		const row = runRow(
+			makeWeaponItem({ id: "w-fix4", name: "Schwert", reference: "1handed", baseDamage: "1d4" }),
+			[diceUpgradeMember()],
+		);
+		expect(row.damage.base).toBe("1d6");
+	});
+
+	it("Regression: ohne Upgrade bleibt die RAW-Leiter (1W6 / Festwert 3)", () => {
+		const row = runRow(makeTraitItem({ id: "nw-fix5", level: 1 }));
+		expect(row.damage.base).toBe("1d6");
+		expect(row.damage.npcBase).toBe(3);
+	});
+});
+
+/* -------------------------------------------- */
+/*  8. v1.1 Punkt 5a: Bonus-Schaden am Merkmal   */
+/* -------------------------------------------- */
+
+/* Rudolfs Testrunde 1, Punkt 5a: Das bonusDamage-Feld am Merkmals-
+   Status-Tab (B2-Aera) hatte nie einen Consumer. v1.1: der zurueck-
+   gekehrte getItemModifierNaturalweapon reicht nur an _getOwnWeapon-
+   Bonuses weiter - gepflegtes Feld pusht ein DAM_MOD-Mitglied auf
+   die EIGENE Zeile (NSC-Festwert = halbierter maximierter Wurf). */
+describe("NW v1.1 5a (Bonus-Schaden am Merkmal wird konsumiert)", () => {
+	globalThis.Roll = globalThis.Roll ?? class StubRollBonus {
+		constructor(formula) {
+			this.formula = String(formula);
+		}
+		/* Maximize-Semantik fuer "1d4" -> 4 (NSC = ceil(4/2) = 2). */
+		evaluateSync() {
+			return { total: 4 };
+		}
+	};
+	/* Trait-Stubs sind Plain-Objects: die echte Klassen-Methode wird
+	   aufgebunden (wie .call beim Modifikator selbst), _getBaseFormat
+	   liefert der Stub mit. */
+	const bonusTrait = (opts) => {
+		const trait = makeTraitItem(opts);
+		trait._getOwnWeaponBonuses = SymbaroumItem.prototype._getOwnWeaponBonuses;
+		return trait;
+	};
+
+	it("gepflegtes bonusDamage pusht EIN DAM_MOD-Mitglied auf die eigene Zeile", () => {
+		const trait = bonusTrait({ id: "nw-bonus", level: 1, system: { bonusDamage: "1d4" } });
+		const combatMods = buildCombatMods([trait]);
+		SymbaroumItem.prototype.getItemModifierNaturalweapon.call(trait, combatMods, [], [trait], []);
+		const members = combatMods.weapons["nw-bonus"].package[0].member;
+		expect(members).toHaveLength(1);
+		expect(members[0].type).toBe(SYMBAROUM.DAM_MOD);
+		expect(members[0].alternatives[0].damageMod).toBe("+1d4");
+		expect(members[0].alternatives[0].damageModNPC).toBe(2);
+	});
+
+	it("ohne Pflegefeld entsteht KEIN Phantom-Mitglied (Bestandsschutz)", () => {
+		const trait = bonusTrait({ id: "nw-nobonus", level: 1 });
+		const combatMods = buildCombatMods([trait]);
+		SymbaroumItem.prototype.getItemModifierNaturalweapon.call(trait, combatMods, [], [trait], []);
+		expect(combatMods.weapons["nw-nobonus"].package[0].member).toHaveLength(0);
+	});
+
+	it("Plus-praefixierte Pflege bleibt plus-frei im damageMod (kein '++')", () => {
+		const trait = bonusTrait({ id: "nw-plus", level: 1, system: { bonusDamage: "+1d4" } });
+		const combatMods = buildCombatMods([trait]);
+		SymbaroumItem.prototype.getItemModifierNaturalweapon.call(trait, combatMods, [], [trait], []);
+		expect(combatMods.weapons["nw-plus"].package[0].member[0].alternatives[0].damageMod).toBe("+1d4");
+	});
+});
+
+/* -------------------------------------------- */
+/*  9. v1.1 Hausregel: Form-Gepanzert            */
+/* -------------------------------------------- */
+
+/* Q2-Hausregel: Die Form-Gepanzert-Wahl skaliert als GESAMTSTUFE -
+   ohne eigenes Gepanzert bleibt es 1W4 wie bisher, mit eigenem
+   Merkmal 1W6/1W8; ab eigenem Meister KEINE Wahl mehr (Dopplung). */
+describe("NW v1.1 Hausregel (Form-Gepanzert als Gesamtstufe)", () => {
+	const skinArmor = () => ({
+		id: "skin",
+		name: "Haut",
+		system: { isStackableArmor: false, isSkin: true },
+		isNoArmor: false,
+	});
+	const shiftWith = (ownArmored, formLevel = 2) => {
+		const shift = makeTraitItem({ id: "shift-hr", reference: "shapeshift", level: 2, name: "Gestaltwandel" });
+		shift.actor = {
+			hasCondition: () => ({ getFlag: () => ({ level: formLevel }) }),
+			items:
+				ownArmored > 0
+					? [makeTraitItem({ id: "own-armored", reference: "armored", level: ownArmored, name: "Gepanzert" })]
+					: [],
+		};
+		return shift;
+	};
+	const protectionChoices = (shift) => {
+		const combatMods = { armors: { skin: { protectionChoices: [] } }, weapons: {} };
+		SymbaroumItem.prototype.getItemModifierShapeshift.call(shift, combatMods, [skinArmor()], [], []);
+		return combatMods.armors.skin.protectionChoices;
+	};
+
+	it("ohne eigenes Gepanzert: Form-Grant Stufe I (diceUpgrade 4 = 1W4, Bestand wie bisher)", () => {
+		expect(protectionChoices(shiftWith(0))[0].diceUpgrade).toBe(4);
+	});
+
+	it("eigenes Novize: Gesamtstufe II (diceUpgrade 6 = 1W6)", () => {
+		expect(protectionChoices(shiftWith(1))[0].diceUpgrade).toBe(6);
+	});
+
+	it("eigenes Adept: Gesamtstufe III (diceUpgrade 8 = 1W8)", () => {
+		expect(protectionChoices(shiftWith(2))[0].diceUpgrade).toBe(8);
+	});
+
+	it("eigenes Meister: Leiter voll - KEINE Wahl mehr (leere choices)", () => {
+		expect(protectionChoices(shiftWith(3))).toHaveLength(0);
+	});
+
+	it("Regression: Merkmals-Zeilen-Boost bleibt neben der Gepanzert-Wahl intakt", () => {
+		const shift = shiftWith(1);
+		const nw = makeTraitItem({ id: "nw-hr", level: 1 });
+		const combatMods = buildCombatMods([nw]);
+		combatMods.armors = { skin: { protectionChoices: [] } };
+		SymbaroumItem.prototype.getItemModifierShapeshift.call(shift, combatMods, [skinArmor()], [nw], []);
+		expect(combatMods.weapons["nw-hr"].package[0].member.some((m) => m.type === SYMBAROUM.DAM_DICEUPGRADE && m.diceUpgrade === 2)).toBe(true);
+		expect(combatMods.armors.skin.protectionChoices[0].diceUpgrade).toBe(6);
+	});
+});
+
+/* -------------------------------------------- */
+/*  10. v1.1 Hausregel: Meister-Marker            */
+/* -------------------------------------------- */
+
+/* Meister-Form: Regeneration als Gesamtstufe (1W4/1W6/1W8, Deckel
+   III) auf dem Marker-DoT, Robust-Beitrag nach Gesamtstufe (2/3/4);
+   actor.js liest robustBonus mit +2-Fallback fuer Altdaten-Marker. */
+describe("NW v1.1 Hausregel (Meister-Form-Marker: Regeneration/Robust)", () => {
+	const setupMaster = (own = {}, powerLevel = 3) => {
+		globalThis.CONFIG.statusEffects = [{ id: "shapeshift", icon: "icons/svg/eye.svg" }];
+		foundry.utils.duplicate = foundry.utils.duplicate ?? foundry.utils.deepClone;
+		const power = makeTraitItem({ id: "pw-ss", reference: "shapeshift", level: powerLevel, name: "Gestaltwandel" });
+		power.actor = {
+			hasCondition: () => null,
+			items: Object.entries(own).map(([ref, lvl]) =>
+				makeTraitItem({ id: `own-${ref}`, reference: ref, level: lvl, name: ref }),
+			),
+		};
+		const base = { powerLvl: { level: powerLevel } };
+		SymbaroumItem.prototype.mysticPowerSetupShapeshift.call(power, base);
+		return base.flagNotPresentFSmod.flagData;
+	};
+
+	it("ohne eigene Merkmale: Regeneration I (1W4-DoT) + Robust-Basis 2 (Bestand)", () => {
+		const flagData = setupMaster();
+		expect(flagData.level).toBe(3);
+		expect(flagData.maintained).toBe(true);
+		expect(flagData.ability).toBe("shapeshift");
+		expect(flagData.dot.formula).toBe("1d4");
+		expect(flagData.dot.resource).toBe("heal");
+		expect(flagData.robustBonus).toBe(2);
+	});
+
+	it("mit eigenen Merkmalen: Gesamtstufe +1 (Regeneration II -> 1W6, Robust II -> 3)", () => {
+		const flagData = setupMaster({ regeneration: 1, robust: 1 });
+		expect(flagData.dot.formula).toBe("1d6");
+		expect(flagData.robustBonus).toBe(3);
+	});
+
+	it("Deckel Leiter-Ende III: Regeneration III bleibt 1W8, Robust III -> 4", () => {
+		const flagData = setupMaster({ regeneration: 2, robust: 2 });
+		expect(flagData.dot.formula).toBe("1d8");
+		const capped = setupMaster({ regeneration: 3, robust: 3 });
+		expect(capped.dot.formula).toBe("1d8");
+		expect(capped.robustBonus).toBe(4);
+	});
+
+	it("unter Meister bleibt der Marker schlank (kein dot, kein robustBonus)", () => {
+		const flagData = setupMaster({ regeneration: 3 }, 2);
+		expect(flagData.dot).toBeUndefined();
+		expect(flagData.robustBonus).toBeUndefined();
+	});
+});
+
+/* -------------------------------------------- */
+/*  11. v1.1 Q2: Form-Qualitaeten-Helfer         */
+/* -------------------------------------------- */
+
+/* shapeshiftFormQualities: EINE Stelle fuer Blatt-Anzeige (virtuelle
+   Merkmals-Kacheln, sheet/player.js) und Hausregel-Arithmetik. */
+describe("NW v1.1 Q2 (shapeshiftFormQualities)", () => {
+	const actorWith = (formLevel, own = {}) => ({
+		hasCondition: () => (formLevel > 0 ? { getFlag: () => ({ level: formLevel }) } : null),
+		items: Object.entries(own).map(([ref, lvl]) =>
+			makeTraitItem({ id: `qual-${ref}`, reference: ref, level: lvl, name: ref }),
+		),
+	});
+
+	it("ohne aktiven Marker: leere Liste (auch bei Besitz)", () => {
+		expect(shapeshiftFormQualities(actorWith(0, { naturalweapon: 2 }))).toEqual([]);
+	});
+
+	it("Novize-Form (I): nur Bestiengestalt, keine Form-Qualitaeten", () => {
+		expect(shapeshiftFormQualities(actorWith(1))).toEqual([]);
+	});
+
+	it("Adept-Form: Gepanzert + Natuerliche Waffe als Form-Grant I (NOVICE)", () => {
+		const qualities = shapeshiftFormQualities(actorWith(2));
+		expect(qualities.map((q) => q.reference)).toEqual(["armored", "naturalweapon"]);
+		for (const q of qualities) {
+			expect(q.effectiveLevel).toBe(1);
+			expect(q.lvlNameKey).toBe("ABILITY.NOVICE");
+			expect(q.capped).toBe(false);
+		}
+	});
+
+	it("Meister-Form: 4 Qualitaeten inkl. Regeneration + Robust", () => {
+		expect(shapeshiftFormQualities(actorWith(3)).map((q) => q.reference)).toEqual([
+			"armored",
+			"naturalweapon",
+			"regeneration",
+			"robust",
+		]);
+	});
+
+	it("Hausregel: eigenes Novize + Form = Gesamt II (ADEPT-Name)", () => {
+		const qualities = shapeshiftFormQualities(actorWith(2, { naturalweapon: 1 }));
+		const nw = qualities.find((q) => q.reference === "naturalweapon");
+		expect(nw.ownLevel).toBe(1);
+		expect(nw.effectiveLevel).toBe(2);
+		expect(nw.lvlNameKey).toBe("ABILITY.ADEPT");
+	});
+
+	it("Hausregel-Deckel: eigenes Meister-Merkmal -> capped, effektiv III", () => {
+		const qualities = shapeshiftFormQualities(actorWith(2, { armored: 3 }));
+		const armored = qualities.find((q) => q.reference === "armored");
+		expect(armored.capped).toBe(true);
+		expect(armored.effectiveLevel).toBe(3);
+		expect(armored.lvlNameKey).toBe("ABILITY.MASTER");
+	});
+
+	it("labelKeys zeigen auf die i18n-Merkmalsnamen (TRAIT_LABEL.*)", () => {
+		const qualities = shapeshiftFormQualities(actorWith(3));
+		expect(qualities[0].labelKey).toBe("TRAIT_LABEL.ARMORED");
+		expect(qualities[1].labelKey).toBe("TRAIT_LABEL.NATURALWEAPON");
+		expect(qualities[2].labelKey).toBe("TRAIT_LABEL.REGENERATION");
+		expect(qualities[3].labelKey).toBe("TRAIT_LABEL.ROBUST");
+	});
+});
+
+/* -------------------------------------------- */
+/*  12. v1.1 Datenbasis: i18n-Kachel-Kennung     */
+/* -------------------------------------------- */
+
+describe("NW v1.1 Datenbasis (i18n: Form-Kachel-Kennung)", () => {
+	it("POWER_SHAPESHIFT.FORM_TAG + FORM_TOOLTIP in de UND en (Paritaet)", () => {
+		const de = JSON.parse(readFileSync(repoPath("lang", "de.json"), "utf8"));
+		const en = JSON.parse(readFileSync(repoPath("lang", "en.json"), "utf8"));
+		for (const key of ["POWER_SHAPESHIFT.FORM_TAG", "POWER_SHAPESHIFT.FORM_TOOLTIP"]) {
+			expect(de[key]).toBeDefined();
+			expect(en[key]).toBeDefined();
+		}
 	});
 });

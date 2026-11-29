@@ -832,6 +832,18 @@ export class SymbaroumItem extends Item {
   getItemModifierThrown(combatMods, armors, weapons, abilities) {
     this._getOwnWeaponBonuses(combatMods, armors, weapons, abilities);
   }
+  /* "Natuerliche Waffe" v1.1 (Rudolfs Testrunde 1, Punkt 5a): Der v1-
+     Ruhestand des Bestandsautomaten liess das GM-Feld system.bonusDamage
+     am Merkmal (Status-Tab, B2-Cross-Feld-Muster) UNANGESCHLOSSEN - der
+     Bonus-Konsum lief nur fuer Waffen-Referenzen. Schlanker Natural-
+     weapon-Dispatch NUR fuer den Bonus-Konsum (Gepanzert-Präzedenz:
+     Bonus zusaetzlich oben drauf, NSC-Festwert = halbierter maximierter
+     Wurf wie bei Waffen). KEIN Stufen-/Wuerfelseiten-Revival: die
+     RAW-Leiter bleibt in actor.js _evaluateWeapons, der Form-Boost im
+     Gestaltwandel-Modifikator. */
+  getItemModifierNaturalweapon(combatMods, armors, weapons, abilities) {
+    this._getOwnWeaponBonuses(combatMods, armors, weapons, abilities);
+  }
   // End weapons
 
   // Start abilities & traits
@@ -1676,17 +1688,30 @@ export class SymbaroumItem extends Item {
     if (formLevel === 0) return;
     this.system.isIntegrated = true;
     if (formLevel >= 2) {
-      for (let i = 0; i < armors.length; i++) {
-        if (armors[i].system.isStackableArmor) continue;
-        if (armors[i].isNoArmor || armors[i].system.isSkin) {
-          const base = this._getBaseFormat();
-          base.type = game.symbaroum.config.DAM_DICEUPGRADE;
-          base.diceUpgrade = 4; // natürliche Rüstung 1W4 (Gepanzert I)
-          combatMods.armors[armors[i].id].protectionChoices.push(base);
+      /* "Natuerliche Waffe" v1.1 (Q2-Sichtbarkeit, Rudolfs Hausregel):
+         Die Form-Gepanzert wirkt als GESAMTSTUFE statt pauschal als
+         1W4-Zweitwahl - ohne eigenes Gepanzert-Merkmal bleibt es
+         Gepanzert I (1W4) wie bisher, mit eigenem Merkmal steigt die
+         Form-Wahl auf die naechste Stufe (1W6/1W8, Deckel Leiter-
+         Ende); ab eigenem Meister ist die Leiter voll - KEINE
+         zusaetzliche Wahl mehr (der Gesamteffekt bliebe unveraendert
+         und die Wahl waere nur eine identische Dopplung). */
+      const ownArmored = getActorAbilityLevel(this.actor, "armored");
+      const armoredFormLevel = ownArmored > 0 ? Math.min(ownArmored + 1, 3) : 1;
+      if (ownArmored < 3) {
+        for (let i = 0; i < armors.length; i++) {
+          if (armors[i].system.isStackableArmor) continue;
+          if (armors[i].isNoArmor || armors[i].system.isSkin) {
+            const base = this._getBaseFormat();
+            base.type = game.symbaroum.config.DAM_DICEUPGRADE;
+            base.diceUpgrade = 4 + 2 * (armoredFormLevel - 1); // Gepanzert-Gesamtstufe (1W4/1W6/1W8)
+            combatMods.armors[armors[i].id].protectionChoices.push(base);
+          }
         }
       }
-      /* "Natuerliche Waffe" v1 (Rudolfs Entscheidung 4): Die Form
-         erhoeht die MERKMALS-ZEILE um eine Stufe zusaetzlich (RAW-Leiter
+      /* "Natuerliche Waffe" v1 (Rudolfs Entscheidung 4; v1.1-Hausregel-
+         Bestaetigung): Die Form erhoeht die MERKMALS-ZEILE um eine
+         Stufe zusaetzlich (RAW-Leiter
          1W6..1W10 + 2 Wuerfelseiten = 1W8..1W12, Deckel-Analogon
          Greifklauen; NPC-Festwert via npcFixedFromSides). Fehlt das
          Merkmal (form-only-Mystiker ohne naturalweapon-Trait), greift
@@ -3224,12 +3249,26 @@ export class SymbaroumItem extends Item {
       ability: "shapeshift",
     };
     if (base.powerLvl.level >= 3) {
+      /* "Natuerliche Waffe" v1.1 (Q2-Sichtbarkeit, Rudolfs Hausregel):
+         Form-Regeneration wirkt als GESAMTSTUFE - besitzt der Mystiker
+         das Merkmal selbst, heilt der Marker-DoT eine Stufe hoeher
+         (Progression 1W4/1W6/1W8, Deckel Leiter-Ende); ohne eigenes
+         Merkmal bleibt es Regeneration I (1W4) wie bisher. */
+      const ownRegeneration = getActorAbilityLevel(this.actor, "regeneration");
+      const regenLevel = ownRegeneration > 0 ? Math.min(ownRegeneration + 1, 3) : 1;
       shapeshiftFlagData.dot = {
         label: "TRAIT_LABEL.REGENERATION",
-        formula: "1d4",
+        formula: `1d${4 + 2 * (regenLevel - 1)}`,
         resource: "heal",
         separateRoll: false,
       };
+      /* v1.1 Hausregel (Robust M): Schwellen-Beitrag nach Gesamtstufe
+         (2/3/4, Progression 1 + Stufe) - actor.js _computeSecondary-
+         Attributes liest robustBonus mit +2-Fallback fuer Altdaten-
+         Marker ohne das Feld. */
+      const ownRobust = getActorAbilityLevel(this.actor, "robust");
+      const robustLevel = ownRobust > 0 ? Math.min(ownRobust + 1, 3) : 1;
+      shapeshiftFlagData.robustBonus = 1 + robustLevel;
     }
     base.flagNotPresentFSmod = {
       flagData: shapeshiftFlagData,
@@ -10136,6 +10175,39 @@ export function shapeshiftActiveLevel(actor) {
   const level = Number(markerFlagData?.level) || 0;
   if (level >= 1) return level;
   return getActorAbilityLevel(actor, "shapeshift");
+}
+
+/* "Natuerliche Waffe" v1.1 (Q2-Sichtbarkeit, Rudolfs Freigabe
+   "v1.1 komplett" 29.11.): Form-Qualitaeten der AKTIVEN Gestalt als
+   EINE Stelle fuer Blatt-Anzeige (virtuelle Merkmals-Kacheln,
+   sheet/player.js) und Hausregel-Arithmetik: Besitzt der Mystiker
+   dasselbe Merkmal selbst, wirkt die Form als GESAMTSTUFE +1
+   (Deckel Leiter-Ende Stufe III), sonst als Form-Grant Stufe I.
+   Engine-seitig greifen dieselben Werte: Gepanzert/Natuerliche Waffe
+   ueber getItemModifierShapeshift, Regeneration/Robust ueber den
+   Marker (mysticPowerSetupShapeshift schreibt DoT-Formel und
+   robustBonus nach derselben Formel). RAW (Vault "Gestaltwandel"):
+   Adept Gepanzert I + Natuerliche Waffe I, Meister zusaetzlich
+   Regeneration I + Robust (M) I. */
+export function shapeshiftFormQualities(actor) {
+  const formLevel = shapeshiftActiveLevel(actor);
+  if (formLevel < 2) return [];
+  const LEVEL_NAMES = ["", "ABILITY.NOVICE", "ABILITY.ADEPT", "ABILITY.MASTER"];
+  const references = ["armored", "naturalweapon"];
+  if (formLevel >= 3) references.push("regeneration", "robust");
+  return references.map((reference) => {
+    const ownLevel = getActorAbilityLevel(actor, reference);
+    const effectiveLevel = ownLevel > 0 ? Math.min(ownLevel + 1, 3) : 1;
+    return {
+      reference,
+      formLevel,
+      ownLevel,
+      effectiveLevel,
+      capped: ownLevel >= 3,
+      labelKey: game.symbaroum.config.traitsList?.[reference] ?? reference,
+      lvlNameKey: LEVEL_NAMES[effectiveLevel],
+    };
+  });
 }
 
 function mm2RobustLevel(actor) {

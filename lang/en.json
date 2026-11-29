@@ -1670,6 +1670,8 @@
   "POWER_SHAPESHIFT.CHAT_REVERT": "{actorname} transforms back.",
   "POWER_SHAPESHIFT.CHAT_RESULT_REVERTED": "The beast form fades – the mystic returns to his natural shape.",
   "POWER_SHAPESHIFT.CHAT_FORM_HINT": "Active form until reversion: all [Stealth] and [Quick] tests are repeatable (favour preset, not locked); enemies gain no free attacks against the mystic (GM hint, no hard lock). Adept: Armored (I) + Natural Weapon (I). Master: Regeneration (I) + Robust (M) (I).",
+  "POWER_SHAPESHIFT.FORM_TAG": "Shapeshift",
+  "POWER_SHAPESHIFT.FORM_TOOLTIP": "Quality of the active beast form; if the character also owns the same trait, the form raises the total effect by at most one level (house rule).",
   "TRAIT_POISONSPIT.CHAT_IMMUNE": "{targetname} is immune to poison – no poisoning.",
   "TRAIT_POISONSPIT.CHAT_MISS": "The spit misses {targetname} – no poison.",
   "TRAIT_POISONSPIT.CHAT_SPIT_ONLY": "No weapon damage – the spit acts through its poison alone.",

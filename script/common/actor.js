@@ -797,10 +797,20 @@ export class SymbaroumActor extends Actor {
 				}
 			}
 			/* MM-Paket 2 v1.2 Cross-Flag-Waffen: echte Waffen normalisieren
-			   wie bisher auf "1d{sides}"; Cross-Waffen bleiben UNBERUEHRT -
-			   "speziell" bei "0" (keine 1d0-/2d0-Kippung) und GM-Formeln mit
-			   Zusatztermen (z. B. "1d10+1d4") vollstaendig durchgereicht. */
-			if (!crossNoDamage && !crossCfg && diceSides > 0) baseDamage = `1d${diceSides}`;
+			   wie bisher auf "1d{sides}". "Natuerliche Waffe" v1.1 (Rudolfs
+			   Testrunde 1, Punkt 7 - Defektfix): Cross-Zeilen normalisieren
+			   MIT, wenn die Basisformel eine REINE Wuerfelform ist (nur
+			   XdY ohne Zusatzterme) - vorher fielen Stufen-Upgrade-
+			   Mitglieder (z. B. Gestaltwandel +2 Wuerfelseiten) ins
+			   Leere: diceSides stieg, aber die Zeilen-Formel wurde nie
+			   daraus neu gebaut (SC zeigte 1d6, NSC-Festwert dagegen
+			   npcFixedFromSides(diceSides) MIT Upgrade - Schieflage).
+			   "Speziell" ("0", keine 1d0-Kippung) und GM-Formeln mit
+			   Zusatztermen (z. B. "1d10+1d4") bleiben vollstaendig
+			   durchgereicht. */
+			const crossPlainDice =
+				crossCfg !== null && !crossNoDamage && /^(0|[1-9]\d*)d[1-9]\d*$/.test(String(baseDamage ?? ""));
+			if (!crossNoDamage && (!crossCfg || crossPlainDice) && diceSides > 0) baseDamage = `1d${diceSides}`;
 			let baseDamageNPC = game.symbaroum.config.npcFixedFromSides(diceSides);
 			if (weaponModifiers.specialEffects.includes(game.symbaroum.config.DAM_FAVOUR) && !crossNoDamage) {
 				baseDamage = `2d${diceSides}kh`;
@@ -939,7 +949,19 @@ export class SymbaroumActor extends Actor {
 			if (ssMarker) {
 				const ssFlagData = ssMarker.getFlag?.(game.system.id, 'flagData');
 				if ((Number(ssFlagData?.level) || 0) >= 3) {
-					this.system.health.toughness.threshold += game.symbaroum.config.MM2_ROBUST_BONUS_PER_LEVEL;
+					/* "Natuerliche Waffe" v1.1 (Q2-Sichtbarkeit, Rudolfs
+					   Hausregel): Das Form-Merkmal Robust erhoehen den
+					   GESAMTEFFEKT um maximal eine Stufe - besitzt der
+					   Mystiker Robust selbst, greift die Form eine Stufe
+					   hoeher (Schwellen-Beitrag 2/3/4 nach Gesamtstufe
+					   I/II/III, Progression 1 + Stufe). Der v1.1-Form-
+					   Marker schreibt den Hausregel-Wert als robustBonus
+					   (mysticPowerSetupShapeshift); Altdaten-Marker ohne
+					   das Feld behalten den pauschalen +2-Fallback. */
+					const robustBonus = Number(ssFlagData?.robustBonus);
+					this.system.health.toughness.threshold += Number.isFinite(robustBonus) && robustBonus > 0
+						? robustBonus
+						: game.symbaroum.config.MM2_ROBUST_BONUS_PER_LEVEL;
 				}
 			}
 		}
