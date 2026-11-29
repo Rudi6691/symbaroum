@@ -1336,6 +1336,7 @@
   "QUALITY_FANGEND.CHAT_RESIST_PENDING": "{targetname} kann sich der Fessel widersetzen – Widerstandsprobe über die Anfragekarte an den Spieler.",
   "QUALITY_FANGEND.RESIST_FREE_LINE": "{targetname} entzieht sich der Fessel! (1W20:{roll} gegen {target} [Gewandtheit←Präzision])",
   "QUALITY_FANGEND.RESIST_BOUND_LINE": "{targetname} wird von {weaponname} gefesselt! (1W20:{roll} gegen {target} [Gewandtheit←Präzision])",
+    "QUALITY_FANGEND.DIALOG_CHOICE": "Fangend anwenden",
   "QUALITY_FANGEND.CHAT_MISSGUNST_LINE": "{targetname} ist verfangen – alle Erfolgsproben mit Missgunst (zweimal würfeln, schlechterer Wurf zählt).",
   "QUALITY_FANGEND.LIBERATE_TITLE": "Fangend – Fessel halten",
   "QUALITY_FANGEND.LIBERATE_HINT": "Befreiungsversuch (Kampfaktion des Opfers): {attackername} muss die Halte-Probe [Präzision←Gewandtheit] gegen {targetname} bestehen, sonst reißt sich {targetname} frei.",

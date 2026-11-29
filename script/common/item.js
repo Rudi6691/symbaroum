@@ -4821,6 +4821,12 @@ export async function modifierDialog(functionStuff) {
     defaultSphereChoice: "resolute",
     askTargetAttribute: functionStuff.askTargetAttribute,
     isWeaponRoll: isWeaponRoll,
+    // B1 (Master-Bind v1.3, Rudolfs Abwahl-Entscheidung 29.11.):
+    // Fangend-Waffen bieten im Waffenwuerfeldialog die Abwahl-Checkbox
+    // je Angriff, Default angewaehlt (RAW-Automatik). Breites Gate wie
+    // im Rider (Kampftab-Kontext flache qualities-Map, Kraft-mit-
+    // Waffenwahl mit system-Feld); nur Waffenwuerfe.
+    askFangendChoice: isWeaponRoll && !!(functionStuff.weapon?.qualities ?? functionStuff.weapon?.system?.qualities ?? {}).ensnaring,
     autoparamsText: game.i18n.localize("DIALOG.AUTOPARAMS") + functionStuff.autoParams + functionStuff.targetData.autoParams,
     isArmorRoll: null,
     ignoreArmor: functionStuff.ignoreArm,
@@ -4962,6 +4968,15 @@ export async function modifierDialog(functionStuff) {
           if (isWeaponRoll) {
             const faBox = html[0].querySelector("#freeattack");
             isFreeAttack = !!(faBox && faBox.checked);
+          }
+          // B1 (Master-Bind v1.3): Abwahl der Fangend-Qualitaet fuer
+          // DIESEN Angriff - die Checkbox existiert nur bei einer
+          // ensnaring-Waffe und ist Default angewaehlt; nur das
+          // explizite Abwaehlen setzt das Flag (Angriffspfade ohne
+          // Checkbox bleiben automatisch, Rider-Gate unten).
+          const fangendBox = html[0].querySelector("#fangendchoice");
+          if (fangendBox && !fangendBox.checked) {
+            functionStuff.fangendSuppressed = true;
           }
           if (isFreeAttack) {
             functionStuff.castingAttributeName = "accurate";
@@ -10493,6 +10508,11 @@ export async function fangendQualityRider(functionStuff, damageTot, targetDies, 
      bleibt als Historie stehen). */
   const weaponQualities = weapon?.qualities ?? weapon?.system?.qualities ?? {};
   if (!weaponQualities.ensnaring) return flags;
+  /* B1 (Rudolfs Abwahl-Entscheidung 29.11.): Die abgewaehlte Checkbox
+     im Waffenwuerfeldialog unterdrueckt den Rider fuer DIESEN Angriff
+     KOMPLETT - weder Fessel-Probe (INLINE oder Anfrage-Karte) noch
+     Zu-Boden-Wurf-Karte. */
+  if (functionStuff.fangendSuppressed) return flags;
   if (functionStuff.isAlternativeDamage) return flags;
   const victim = functionStuff.targetData;
   if (!functionStuff.actor || !victim?.actor || !victim.tokenId) return flags;

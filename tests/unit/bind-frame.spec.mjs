@@ -323,6 +323,30 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 		expect(hooksJs).toContain("await bindFramePostWurfCard(wurfAttacker");
 		expect(hooksJs).toContain("bindFrameGmActions, bindFramePostWurfCard } from './item.js';");
 	});
+
+	it("v1.3-B1: Abwahl-Checkbox im Waffenwuerfeldialog unterdrueckt den Rider komplett", () => {
+		const dialog2Classic = readSource("template", "chat", "dialog2.hbs");
+		const dialog2Modern = readSource("template", "chat", "dialog2-modern.hbs");
+		/* Kette: Dialog-Bau + Submit-Read + Rider-Gate */
+		expect(itemJs).toContain("askFangendChoice: isWeaponRoll");
+		expect(itemJs).toContain('html[0].querySelector("#fangendchoice")');
+		expect(itemJs).toContain("functionStuff.fangendSuppressed = true;");
+		expect(itemJs).toContain("if (functionStuff.fangendSuppressed) return flags;");
+		/* Gate-Reihenfolge: Abwahl NACH dem Qualitaets-Gate, VOR der
+		   v1.2-Weiche (Anfrage-Karte) und der INLINE-Probe */
+		const qGate = itemJs.indexOf("if (!weaponQualities.ensnaring) return flags;");
+		const supGate = itemJs.indexOf("if (functionStuff.fangendSuppressed) return flags;");
+		const weiche = itemJs.indexOf("const victimOwner = await mm1ProbeOwner(victimActor);");
+		expect(qGate).toBeGreaterThan(-1);
+		expect(supGate).toBeGreaterThan(qGate);
+		expect(supGate).toBeLessThan(weiche);
+		/* Beide Dialog-Varianten: Zeile nur bei Fangend-Waffe, Default ANGEWAEHLT */
+		for (const hbs of [dialog2Classic, dialog2Modern]) {
+			expect(hbs).toContain("{{#if askFangendChoice}}");
+			expect(hbs).toContain('id="fangendchoice" checked');
+			expect(hbs).toContain("QUALITY_FANGEND.DIALOG_CHOICE");
+		}
+	});
 });
 
 /* -------------------------------------------- */
@@ -337,6 +361,7 @@ describe("Master-Bind: i18n-Keys QUALITY_FANGEND (de/en)", () => {
 		"QUALITY_FANGEND.CHAT_RESIST_PENDING",
 		"QUALITY_FANGEND.RESIST_FREE_LINE",
 		"QUALITY_FANGEND.RESIST_BOUND_LINE",
+		"QUALITY_FANGEND.DIALOG_CHOICE",
 		"QUALITY_FANGEND.CHAT_BOUND",
 		"QUALITY_FANGEND.CHAT_RESISTED",
 		"QUALITY_FANGEND.CHAT_MISSGUNST_LINE",

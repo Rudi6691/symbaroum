@@ -107,6 +107,16 @@
       <input type="checkbox" id="freeattack" unchecked>
     </div>
   {{/if}}
+  {{!-- Master-Bind v1.3 (B1, Rudolfs Abwahl-Entscheidung 29.11.): Fangend-
+       Waffen bieten die Abwahl-Checkbox je Angriff, Default angewaehlt
+       (RAW-Automatik); abgewaehlt = weder Fessel-Probe noch Zu-Boden-
+       Wurf-Karte (Rider-Gate in item.js). --}}
+  {{#if askFangendChoice}}
+    <div class="m-roll-check">
+      <label for="fangendchoice">{{localize "QUALITY_FANGEND.DIALOG_CHOICE"}}</label>
+      <input type="checkbox" id="fangendchoice" checked>
+    </div>
+  {{/if}}
   {{#if askImpeding}}
   <div class="m-roll-check">
     <label>{{localize "DIALOG.IMPEDING"}}</label>
