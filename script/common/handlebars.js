@@ -51,6 +51,9 @@ function preloadHandlebarsTemplates() {
     'systems/symbaroum/template/sheet/modern/player-modern.hbs',
     'systems/symbaroum/template/sheet/modern/sidebar.hbs',
     'systems/symbaroum/template/sheet/modern/tab/combat.hbs',
+    // EFFEKTE-TAB v1 (30.11.): 6. Reiter-Partial - gleiche Pflicht-
+    // Registrierung (Foundry registriert Partials NICHT automatisch).
+    'systems/symbaroum/template/sheet/modern/tab/effects.hbs',
     'systems/symbaroum/template/sheet/modern/tab/powers.hbs',
     'systems/symbaroum/template/sheet/modern/tab/gear.hbs',
     'systems/symbaroum/template/sheet/modern/tab/bio.hbs',

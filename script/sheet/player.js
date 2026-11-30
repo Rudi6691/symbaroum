@@ -7,6 +7,10 @@ import { getEncumbranceData, formatGE } from '../common/encumbrance.js';
 // A6 Blatt-Überarbeitung: alternative (modernisierte) Ansicht - Design-Settings
 // (GM-Dialog) und die individuelle Nutzer-Präferenz (User-Flag, welt-weit).
 import { closeOpenRollDialogs, getModernSheetEffectiveDesign, getModernSheetUserStyle, renderAllActorSheets } from '../common/modernSheetConfig.js';
+// EFFEKTE-TAB v1 (Rudolfs Baufreigabe 30.11.): pure Kontext-Bau des 6.
+// Rail-Reiters (Familien-Erkennung, kuratierte Key-Value-Labels, generischer
+// flagData-Fallback) - ohne Foundry-Zugriff, getestet in der Unit-Suite.
+import { buildEffectsContext } from '../common/effectsTab.js';
 // A38 Währungssystem: Anzeige-Aufteilung des Orteg-Basiswerts für die Stammleiste
 import { allocateFromBase, getDenominations, getItemPriceBase, formatCurrency } from '../common/currency.js';
 // Behältersystem (Projekt "Behälter" v1): Struktur, Summen, Ein-/Auslagern, Geld
@@ -1092,6 +1096,14 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			favorites,
 			hasFavorites: favorites.length > 0,
 			combat,
+			/* EFFEKTE-TAB v1: Zeilen/Stati aus den LIVE-ActiveEffects (A39-
+			   Lernweis: Kontext-Klon friert Derived-Daten ein, deshalb hier
+			   direkt am Dokument); Entfernen nur mit Editier- UND Besitz-
+			   Recht - die Zeilen werden sonst reine Anzeige. */
+			effects: buildEffectsContext(this.actor.effects, {
+				localize: (key) => game.i18n.localize(key),
+				canRemove: !!(this.isEditable && this.actor.isOwner),
+			}),
 		};
 	}
 
@@ -1281,6 +1293,22 @@ export class PlayerSheet extends SymbaroumActorSheet {
 				initial: this.actor.isOwner ? 'combat' : 'bio',
 			});
 			this.modernTabs.bind(element);
+		}
+
+		/* EFFEKTE-TAB v1 (Rudolfs Baufreigabe 30.11.): Entfernen-Button je
+		   Zeile ruft removeCondition(statusId) - der deleteActiveEffect-Haken
+		   räumt die Begleitdaten (Marker, Chat-Verweise) mit; das rohe
+		   Löschen des ActiveEffect wäre an der Engine vorbei. ApplicationV2-
+		   Vorsicht (Lernweis): Element-Daten über ev.target.closest lesen. */
+		const effectRemoveBtns = element.querySelectorAll('[data-effect-remove]');
+		for (const btn of effectRemoveBtns) {
+			btn.addEventListener('click', async (ev) => {
+				ev.preventDefault();
+				const removeBtn = ev.target.closest?.('[data-effect-remove]');
+				const statusId = removeBtn?.dataset?.effectRemove;
+				if (!statusId) return;
+				await this.actor.removeCondition(statusId);
+			});
 		}
 
 		/* Traditionen v1: Traditions-Filter im modernen Kräfte-Tab -

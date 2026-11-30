@@ -1,0 +1,163 @@
+/**
+ * EFFEKTE-TAB v1 (Rudolfs Baufreigabe 30.11.2026, Konzept: 20-Backlog/
+ * Effekte-Tab.md): Kontext-Bau fuer den 6. Rail-Reiter der modernen
+ * Blatter.
+ *
+ * Design-Entscheidungen der Designrunde (30.11.):
+ *  - Anzeige + Entfernen: der Tab listet die aktiven Engine-Effekte des
+ *    Aktors und bietet GM/Besitzern einen Entfernen-Button, der im Sheet
+ *    (player.js) ACTOR.removeCondition(statusId) aufruft - NIE das rohe
+ *    Loeschen des ActiveEffect (removeCondition laesst den deleteActiveEffect-
+ *    Haken die Begleitdaten raeumen; das rohe Effect.delete umgeht ihn).
+ *  - KEINE Foundry-Daueranzeige: engine-managed Conditions haben bewusst
+ *    KEIN Core-duration-Objekt (Elixiere-v1.4.1-Falle: V14-Core markiert
+ *    {value,units}-Dauer als expired und supprimiert das Symbol). Alle
+ *    Restdaten (Rundenzaehler etc.) stammen ausschliesslich aus
+ *    flags.symbaroum.flagData - genau das zeigt der m-hint unter der Liste.
+ *  - Kuratiert + generisch: bekannte flagData-Familien und -Schluessel
+ *    bekommen sprechende Labels (Gebunden/Aufrechterhalten/Rundenschaden/
+ *    Bonus, Restlaufzeit, Urheber, Kraft), unbekannte PRIMITIVE Schluessel
+ *    fallen generisch auf Key-Value zurueck; Objekte/Arrays und reine
+ *    Id-Schluessel (Token-/Actor-Referenzen) werden ausgesiebt.
+ *
+ * Das Modul ist absichtlich PURE (kein Foundry-Zugriff): player.js
+ * injiziert localize und die Effekt-Liste - dadurch ist alles hier
+ * ohne Laufzeit testbar (tests/unit/effects-tab.spec.mjs).
+ */
+
+/** Familien-Schluessel (bestimmen Chip-Farbe: m-st-{family}). */
+export const EFFECT_FAMILY = Object.freeze({
+	BOUND: 'bound',
+	MAINTAIN: 'maintain',
+	DOT: 'dot',
+	BONUS: 'bonus',
+	OTHER: 'other',
+});
+
+/** flagData-Schluessel, die nie generisch als Key-Value durchgereicht werden.
+ *  - Objekt-Schluessel werden kuratiert (mm2Bind/dot/conditionData) oder sind
+ *    reine Engine-Interna (attributeChanges als Array, mm-Registry-Marker).
+ *  - Id-Schluessel sind interne Referenzen (Token-/Actor-Uuids) - fuer
+ *    Spieler unsichtbarer Ballast, kein Anzeige-Info-Gehalt. */
+const GENERIC_SKIP = new Set([
+	'mm2Bind', 'dot', 'conditionData', 'attributeChanges',
+	'tokenId', 'actorId', 'casterId', 'caster', 'creatureActorId',
+	'attackerTokenId', 'attackerActorId',
+	/* kuratiert (buildEffectKv) - nicht nochmal generisch: */
+	'durationRounds', 'turnEndRounds', 'ability',
+	/* reine Engine-Marker ohne Anzeige-Info: */
+	'maintained', 'turnEnd', 'skipFirstTurnEnd',
+]);
+
+/** Kuratierte Key-Value-Schluessel -> i18n-Label-Schluessel. */
+const KV_KEYS = Object.freeze({
+	durationRounds: 'MODERN.EFFECTS_KV_ROUNDS',
+	turnEndRounds: 'MODERN.EFFECTS_KV_ROUNDS',
+});
+
+const firstStatusId = (statuses) => {
+	if (!statuses) return null;
+	const first = typeof statuses?.[Symbol.iterator] === 'function' ? [...statuses][0] : undefined;
+	return first ? String(first) : null;
+};
+
+const readFlagData = (effect) => {
+	if (typeof effect?.getFlag === 'function') return effect.getFlag('symbaroum', 'flagData') ?? null;
+	return effect?.flagData ?? null;
+};
+
+const isActive = (effect) => !(effect?.isSuppressed === true || effect?.isExpired === true || effect?.duration?.expired === true);
+
+/** Familien-Erkennung (kuratiert): Bindung > Aufrechterhalten > Rundenschaden > Bonus > Rest. */
+export function detectEffectFamily(flagData) {
+	if (flagData?.mm2Bind) return EFFECT_FAMILY.BOUND;
+	if (flagData?.maintained === true) return EFFECT_FAMILY.MAINTAIN;
+	if (flagData?.dot || flagData?.conditionData?.poison) return EFFECT_FAMILY.DOT;
+	if (flagData?.attrSymbol || flagData?.attributeName || flagData?.attributeChanges) return EFFECT_FAMILY.BONUS;
+	return EFFECT_FAMILY.OTHER;
+}
+
+/** Kuratierte Key-Value-Paare eines Effekts (Restlaufzeit, Rundenschaden, Kraft). */
+export function buildEffectKv(flagData, localize) {
+	const kv = [];
+	if (!flagData) return kv;
+	const rounds = flagData.durationRounds ?? flagData.turnEndRounds;
+	if (Number.isFinite(Number(rounds))) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_ROUNDS'), v: localize('MODERN.EFFECTS_ROUNDS_VALUE').replace('{count}', String(Number(rounds))) });
+	}
+	const dot = flagData.dot ?? flagData.conditionData?.poison;
+	if (dot) {
+		const formula = String(dot.formula ?? dot.fixedDamage ?? '').trim();
+		const stacks = Number(dot.stacks ?? 1);
+		const value = formula ? (stacks > 1 ? `${formula} x ${stacks}` : formula) : (stacks > 1 ? `x ${stacks}` : '');
+		if (value) kv.push({ k: localize('MODERN.EFFECTS_KV_DAMAGE'), v: value });
+	}
+	if (flagData.ability) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_ABILITY'), v: String(flagData.ability) });
+	}
+	return kv;
+}
+
+/** Generischer Fallback: unbekannte PRIMITIVE Schluessel als Key-Value
+ *  (Objekte/Arrays und GENERIC_SKIP fallen durch - bewusst, s.o.). */
+export function buildGenericKv(flagData) {
+	const kv = [];
+	if (!flagData || typeof flagData !== 'object') return kv;
+	for (const [key, value] of Object.entries(flagData)) {
+		if (GENERIC_SKIP.has(key)) continue;
+		if (value === null || value === undefined || value === '') continue;
+		if (typeof value === 'object') continue;
+		kv.push({ k: key, v: String(value) });
+	}
+	return kv;
+}
+
+/** Eine Zeile des Effekte-Tabs (alles fuer das Template vorbereitet,
+ *  Handlebars bekommt nur Plain Objects - A39-Lernweis). */
+export function buildEffectRow(effect, localize) {
+	const flagData = readFlagData(effect);
+	const statusId = firstStatusId(effect?.statuses);
+	const family = detectEffectFamily(flagData);
+	const kv = [...buildEffectKv(flagData, localize), ...buildGenericKv(flagData)];
+	const subParts = [];
+	if (flagData?.mm2Bind?.sourceLabel) subParts.push(`${localize('MODERN.EFFECTS_KV_SOURCE')}: ${flagData.mm2Bind.sourceLabel}`);
+	if (flagData?.casterName) subParts.push(`${localize('MODERN.EFFECTS_KV_CASTER')}: ${flagData.casterName}`);
+	return {
+		id: effect?.id ?? effect?._id ?? '',
+		name: effect?.name ?? '',
+		img: effect?.img ?? '',
+		family,
+		familyLabel: localize(`MODERN.EFFECTS_FAMILY_${family.toUpperCase()}`),
+		sub: subParts.join(' \u00b7 '),
+		kv,
+		statusId,
+	};
+}
+
+/**
+ * Gesamtkontext des Effekte-Tabs.
+ * @param {Iterable} effects  AktiveEffekt-Dokumente des Aktors (foundry-
+ *                            Collection oder Array; duck-getippt gelesen).
+ * @param {object} options    { localize(key), canRemove(boolean) }
+ *   canRemove liegt beim Aufrufer (player.js): isEditable && actor.isOwner.
+ *   Ohne Recht werden Zeilen reiner Anzeige (removable bleibt false) -
+ *   der Tab selbst ist in limitedView eh nicht erreichbar.
+ */
+export function buildEffectsContext(effects, options = {}) {
+	const localize = options.localize ?? ((key) => key);
+	const canRemove = options.canRemove === true;
+	const rows = [];
+	for (const effect of effects ?? []) {
+		if (!isActive(effect)) continue;
+		const row = buildEffectRow(effect, localize);
+		if (!row.statusId && !readFlagData(effect)) continue; // reine Item-Transfer-Effekte ohne Engine-Anteil: kein Tab-Eintrag (v1)
+		row.removable = !!(canRemove && row.statusId);
+		rows.push(row);
+	}
+	return {
+		rows,
+		count: rows.length,
+		maintainCount: rows.filter((r) => r.family === EFFECT_FAMILY.MAINTAIN).length,
+		boundCount: rows.filter((r) => r.family === EFFECT_FAMILY.BOUND).length,
+	};
+}

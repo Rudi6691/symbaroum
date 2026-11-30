@@ -16,6 +16,13 @@
         <div class="tab" data-group="modern" data-tab="combat">
             {{> systems/symbaroum/template/sheet/modern/tab/combat.hbs}}
         </div>
+        {{!-- EFFEKTE-TAB v1 (Rudolfs Baufreigabe 30.11.): 6. Reiter an
+            Position 2 nach Kampf - aktive Engine-Effekte mit kuratierten
+            Richdaten (tab/effects.hbs); Reihenfolge combat, effects, powers,
+            gear, bio, notes. Im limitedView-Block (Beobachter: nur Bio). --}}
+        <div class="tab" data-group="modern" data-tab="effects">
+            {{> systems/symbaroum/template/sheet/modern/tab/effects.hbs}}
+        </div>
         <div class="tab" data-group="modern" data-tab="powers">
             {{> systems/symbaroum/template/sheet/modern/tab/powers.hbs}}
         </div>
@@ -36,6 +43,10 @@
     <nav class="modern-rail tabs" data-group="modern" data-tooltip-direction="LEFT">
         {{#unless modern.limitedView}}
         <button type="button" class="modern-rail-btn" data-tab="combat" data-tooltip="{{localize 'MODERN.TAB_COMBAT'}}"><i class="{{modern.tabIcons.combat}}"></i></button>
+        {{!-- Effekte-Reiter: FESTES Icon (Designrunde 30.11., bewusst kein
+            Design-Dialog-Feld - der GM-Design-Dialog bleibt unberuehrt) plus
+            Abzeichen mit der Anzahl aktiver Effekte (0 = unsichtbar). --}}
+        <button type="button" class="modern-rail-btn" data-tab="effects" data-tooltip="{{localize 'MODERN.TAB_EFFECTS'}}"><i class="fas fa-person-rays"></i>{{#if modern.effects.count}}<span class="modern-rail-badge">{{modern.effects.count}}</span>{{/if}}</button>
         <button type="button" class="modern-rail-btn" data-tab="powers" data-tooltip="{{localize 'MODERN.TAB_POWERS'}}"><i class="{{modern.tabIcons.powers}}"></i></button>
         <button type="button" class="modern-rail-btn" data-tab="gear" data-tooltip="{{localize 'MODERN.TAB_GEAR'}}"><i class="{{modern.tabIcons.gear}}"></i></button>
         {{/unless}}

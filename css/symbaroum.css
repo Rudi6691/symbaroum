@@ -6779,6 +6779,158 @@ dialog.symb-dialog.chain-confirm:not(.modern-dialog) footer button {
   color: var(--m-muted) !important;
 }
 
+/* ---------- EFFEKTE-TAB v1 (Rudolfs Baufreigabe 30.11.) --------------------
+   6. Reiter des modernen Blatts (Position 2, nach Kampf): Kopf-Chips im
+   m-chip-Stil des Kampf-Tabs (Anzahl Effekte / Aufrechterhalten / Gebunden),
+   dann EINE m-box mit den Zeilen aktiver Engine-Effekte. Zeilenstruktur
+   wiederverwendet m-inv-row-Bildgroesse (m-item-img) und m-st-Chips; neu
+   sind nur die Familien-Farbungen (m-st-bound/maintain/dot/bonus), die
+   kuratierten Key-Value-Chips, der Entfernen-Button und das Rail-Abzeichen
+   (Zaehler am Effekte-Reiter, 0 = unsichtbar). Kein Foundry-Dauer-Rahmen:
+   Restlaufzeiten kommen aus flagData (m-hint unter der Liste). */
+.symbaroum.sheet.actor .modern-root .m-eff-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 0.3rem 0;
+  border-bottom: 0.0625rem solid var(--m-line);
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-row:last-child {
+  border-bottom: none;
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-line1 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--m-ink);
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-sub {
+  font-size: 0.62rem;
+  color: var(--m-muted);
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-kv {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  margin-top: 0.05rem;
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-kv .kv {
+  font-size: 0.62rem;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  background: var(--m-panel2);
+  border: 0.0625rem solid var(--m-line);
+  color: var(--m-ink);
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-kv .kv b {
+  color: var(--m-muted);
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+
+/* Familien-Farbungen auf dem m-st-Chip-Geruest (v1-Designrunde):
+   Gebunden = Warn, Aufrechterhalten = Info, Rundenschaden = Kritisch,
+   Bonus = Gut, Sonstiger = unverrauschte Grundoptik. */
+.symbaroum.sheet.actor .modern-root .m-st.m-st-bound {
+  color: var(--m-warn);
+  border-color: var(--m-warn);
+}
+
+.symbaroum.sheet.actor .modern-root .m-st.m-st-maintain {
+  color: var(--m-info);
+  border-color: var(--m-info);
+}
+
+.symbaroum.sheet.actor .modern-root .m-st.m-st-dot {
+  color: var(--m-bad);
+  border-color: var(--m-bad);
+}
+
+.symbaroum.sheet.actor .modern-root .m-st.m-st-bonus {
+  color: var(--m-good);
+  border-color: var(--m-good);
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-remove {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 0.3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--m-panel2);
+  border: 0.0625rem solid var(--m-line);
+  color: var(--m-muted);
+  cursor: pointer;
+  font-size: 0.7rem;
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-remove:hover {
+  color: var(--m-bad);
+  border-color: var(--m-bad);
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 1.4rem 0.5rem;
+  color: var(--m-muted);
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-empty i {
+  font-size: 1.4rem;
+  opacity: 0.7;
+}
+
+.symbaroum.sheet.actor .modern-root .m-eff-hinthold {
+  padding: 0 0.5rem 0.4rem;
+}
+
+/* Zaehler-Abzeichen am Effekte-Reiter der Rail (Designrunde 30.11.,
+   bestaetigt): absolute Ecke oben rechts am 2.1rem-Button, unterdrueckt
+   bei 0 (Template rendert das Span nur bei count > 0). */
+.symbaroum.sheet.actor .modern-root .modern-rail-btn {
+  position: relative;
+}
+
+.symbaroum.sheet.actor .modern-root .modern-rail-btn .modern-rail-badge {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.35rem;
+  font-size: 0.55rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.12rem 0.24rem;
+  border-radius: 0.6rem;
+  background: var(--m-bad);
+  border: 0.0625rem solid var(--m-bg);
+  color: #fff;
+}
+
 /* ---------- Favoriten-Stern ------------------------------------------------
    A6v5 (Testrunde 4): zwei Anläufe über den FontAwesome-Stern scheiterten
    (fa-regular fehlt im V14-Font-Bundle, A6v3; der text-stroke-Trick auf dem

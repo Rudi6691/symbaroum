@@ -1,0 +1,71 @@
+{{!-- EFFEKTE-TAB v1 (Rudolfs Baufreigabe 30.11.2026): 6. Reiter der
+    modernen Blatter, Position 2 nach Kampf (player-modern.hbs). Zeigt die
+    aktiven Engine-Effekte des Aktors mit kuratierten Richdaten (Restlaufzeit,
+    Rundenschaden, Kraft, Fessel-/Urheberquelle) und generischem flagData-
+    Fallback; Entfernen laeuft im Sheet ueber removeCondition (Begleitdaten-
+    Mitteilung ueber den deleteActiveEffect-Haken), NIE rohes Effect.delete.
+    Rundenzahler und Restdaten stammen ausschliesslich aus flagData - KEINE
+    Foundry-Daueranzeige (Elixiere-v1.4.1-Lernweis: V14-Core supprimiert
+    {value,units}-Dauer als expired). Der Tab liegt im limitedView-Block
+    des Wurzel-Templates (Beobachter sehen nur Biographie).
+    Zeilendaten: script/common/effectsTab.js (pure, getestet), Kontext:
+    player.js _prepareModernContext. --}}
+<div class="m-effects">
+    <div class="m-chips">
+        <div class="m-chip">
+            <div class="v">{{modern.effects.count}}</div>
+            <div class="l">{{localize "MODERN.EFFECTS_CHIP_COUNT"}}</div>
+        </div>
+        <div class="m-chip">
+            <div class="v">{{modern.effects.maintainCount}}</div>
+            <div class="l">{{localize "MODERN.EFFECTS_CHIP_MAINTAIN"}}</div>
+        </div>
+        <div class="m-chip">
+            <div class="v">{{modern.effects.boundCount}}</div>
+            <div class="l">{{localize "MODERN.EFFECTS_CHIP_BOUND"}}</div>
+        </div>
+    </div>
+
+    <div class="m-box">
+        <div class="m-box-h">
+            <span>{{localize "MODERN.EFFECTS_BOX_TITLE"}}</span>
+            <span class="m-eff-count">{{modern.effects.count}}</span>
+        </div>
+        {{#if modern.effects.rows.length}}
+        <div class="m-box-b">
+            {{#each modern.effects.rows}}
+            <div class="m-eff-row">
+                <div class="m-item-img m-eff-img" style="background-image: url('{{img}}');"></div>
+                <div class="m-eff-main">
+                    <div class="m-eff-line1">
+                        <span class="m-eff-name">{{name}}</span>
+                        <span class="m-st m-st-{{family}}">{{familyLabel}}</span>
+                    </div>
+                    {{#if sub}}
+                    <div class="m-eff-sub">{{sub}}</div>
+                    {{/if}}
+                    {{#if kv.length}}
+                    <div class="m-eff-kv">
+                        {{#each kv}}<span class="kv"><b>{{k}}</b>{{v}}</span>{{/each}}
+                    </div>
+                    {{/if}}
+                </div>
+                {{#if removable}}
+                <button type="button" class="m-eff-remove" data-effect-remove="{{statusId}}" data-tooltip="{{localize "MODERN.EFFECTS_REMOVE_TIP"}}"><i class="fas fa-xmark"></i></button>
+                {{/if}}
+            </div>
+            {{/each}}
+        </div>
+        <div class="m-eff-hinthold">
+            <div class="m-hint">{{localize "MODERN.EFFECTS_HINT"}}</div>
+        </div>
+        {{else}}
+        <div class="m-box-b">
+            <div class="m-eff-empty">
+                <i class="fas fa-person-rays"></i>
+                <div>{{localize "MODERN.EFFECTS_EMPTY"}}</div>
+            </div>
+        </div>
+        {{/if}}
+    </div>
+</div>
