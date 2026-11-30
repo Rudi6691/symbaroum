@@ -1913,3 +1913,27 @@ export function markScripted(item) {
 	);
 	return;
 }
+
+/* Effekte-Tab v1.5.1 (Rudolfs Hymnen-Befund, Fix 2): Reine Summierung
+   der attributeChanges-Eintraege je Attribut. Der Revert-Haken
+   (hooks.js, deleteActiveEffect) buchte bis v1.5 bei MEHREREN
+   Eintraegen auf demselben Attribut nur EINEN zurueck: jede
+   Schleifen-Iteration schrieb ihren Wert unter demselben Schluessel
+   ins Update-Objekt und ueberschrieb die vorherige Zeile, weil beide
+   vom unveranderten Ausgangs-temporaryMod rechneten (Hymnen-Doppel-
+   Anwendung: Ruecknahme nur -1 statt -2, ein Rest von +1 blieb
+   dauerhaft und unsichtbar im Aktor liegen - derselbe Fehler trifft
+   auch die legale Elixier-Stapelung, wenn beide Dosen dasselbe
+   Attribut schieben). Der Haken summiert jetzt je Attribut und zieht
+   den Gesamtwert EINMAL ab. Die Funktion ist bewusst rein
+   (Name -> Summe als Map), damit die Summen-Logik ohne Foundry-
+   Laufzeit getestet werden kann. */
+export function sumAttributeChangeEntries(entries) {
+	const sums = new Map();
+	if (!Array.isArray(entries)) return sums;
+	for (const entry of entries) {
+		if (!entry || typeof entry.name !== "string") continue;
+		sums.set(entry.name, (sums.get(entry.name) ?? 0) + Number(entry.value ?? 0));
+	}
+	return sums;
+}

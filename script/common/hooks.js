@@ -11,7 +11,7 @@ import { SymbaroumConfig } from './symbaroumConfig.js';
 import { ModernSheetConfig, MODERN_SHEET_DEFAULT_DESIGN, isModernDialogActive, modernDialogClasses } from './modernSheetConfig.js';
 import { enrichTextEditors } from './enricher.js';
 
-import { SymbaroumActor } from './actor.js';
+import { SymbaroumActor, sumAttributeChangeEntries } from './actor.js';
 import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog, bindFrameGmActions, bindFramePostWurfCard } from './item.js';
 // A28 Stufe 1: the round/DoT engine attaches its damage rolls to the tick card
 import { createRollData, getAttributeValue, getOwnerPlayer, createModifyTokenChatButton } from './roll.js';
@@ -1479,10 +1479,17 @@ Hooks.on('deleteActiveEffect', async (effect) => {
 	const actor = effect.parent;
 	if (!actor?.system?.attributes) return;
 	const updateData = {};
-	for (const change of fd.attributeChanges) {
-		const attr = actor.system.attributes?.[change.name];
+	/* Effekte-Tab v1.5.1 (Rudolfs Hymnen-Befund, Fix 2): Bei MEHREREN
+	   Eintraegen auf demselben Attribut (Doppel-Anwendung einer Karte
+	   oder legale Elixier-Stapelung) ueberschrieben sich die Abzuege
+	   bisher gegenseitig - nur EIN Eintrag wurde zurueckgebucht, der
+	   Rest blieb unsichtbar im temporaryMod liegen. Die Deltas werden
+	   deshalb jetzt je Attribut aufsummiert (sumAttributeChangeEntries,
+	   actor.js) und der Gesamtwert EINMAL abgezogen. */
+	for (const [name, total] of sumAttributeChangeEntries(fd.attributeChanges)) {
+		const attr = actor.system.attributes?.[name];
 		if (!attr) continue;
-		updateData[`system.attributes.${change.name}.temporaryMod`] = attr.temporaryMod - Number(change.value ?? 0);
+		updateData[`system.attributes.${name}.temporaryMod`] = attr.temporaryMod - total;
 	}
 	if (!foundry.utils.isEmpty(updateData)) {
 		await actor.update(updateData);
@@ -2131,14 +2138,51 @@ async function applyDeadOverlay(actor) {
 	await actor.toggleStatusEffect('dead', { active: true, overlay: true });
 }
 
+/* Effekte-Tab v1.5.1 (Rudolfs Hymnen-Befund, Fix 1): Verbrauchs-Guard
+   fuer GM-Anwenden-Karten. Bis v1.5 liess sich die Karte im Chat-Log
+   beliebig oft ausfuehren: Der Klick-Handler lief komplett async, das
+   Loeschen der Karte stand erst am ENDE - ein Doppelklick im Async-
+   Fenster (oder ein Klick waehrend der Loesch-Roundtrip laeuft)
+   fuehrte die AKTIONEN der Karte ein zweites Mal aus. Bei Hymnen
+   verdoppelte das den Saenger-Bonus (attrSymbol-Merge in addCondition
+   + zweite temporaryMod-Buchung). Der Guard folgt dem decided-Muster
+   der Freigabe-Karte (v1.3): erster Klick setzt das Verbrauchs-Flag
+   gmApplyConsumed an der Chat-Nachricht (Datenbank, gilt damit auch
+   auf weiteren GM-Clients), jeder weitere Klick laeuft ins Leere,
+   und beim Rendern einer verbrauchten Karte erscheint der Button
+   deaktiviert. Der lokale in-flight-Marker schliesst zusaetzlich das
+   sub-Sekunden-Fenster zwischen zwei Klicks desselben Clients, bevor
+   das Datenbank-Flag zurueckgeschrieben ist. Bewusst NICHT erfasst:
+   die Widerstands-Karte (resistRoll) ist eine eigene Karten-Klasse
+   ohne Effekt-Anwendung und bleibt unberuehrt. */
+const gmApplyInFlight = new Set();
+
 /*Hook for the chatMessage that contain a button for the GM to apply status icons or damage to a token.*/
 Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 	const flagDataArray = await chatItem.getFlag(game.system.id, 'applyEffects');
 
 	if (flagDataArray && game.user.isGM) {
+		const gmApplyConsumed = await chatItem.getFlag(game.system.id, 'gmApplyConsumed');
 		const listenArea = html.querySelectorAll('#applyEffect');
 		for (const s of listenArea) {
+			/* v1.5.1: verbrauchte Karte ohne Listener rendern (Button
+			   deaktiviert), der Klick waere ein No-Op */
+			if (gmApplyConsumed === true) {
+				s.setAttribute('disabled', '');
+				continue;
+			}
 			s.addEventListener('click', async () => {
+				/* v1.5.1 Verbrauchs-Guard: synchroner in-flight-Gate
+				   gegen den Doppelklick im Async-Fenster, danach das
+				   decided-Muster (v1.3): Flag frisch holen, setzen,
+				   dann erst die Aktionen ausfuehren */
+				if (gmApplyInFlight.has(chatItem.id)) return;
+				gmApplyInFlight.add(chatItem.id);
+				if ((await chatItem.getFlag(game.system.id, 'gmApplyConsumed')) === true) {
+					gmApplyInFlight.delete(chatItem.id);
+					return;
+				}
+				await chatItem.setFlag(game.system.id, 'gmApplyConsumed', true);
 				console.log('Applying effects');
 				for (let flagData of flagDataArray) {
 					if (!flagData.tokenId && !flagData.actorId) {
@@ -2397,6 +2441,7 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 				}
 				await chatItem.unsetFlag(game.system.id, 'applyEffects');
 				await chatItem.delete();
+				gmApplyInFlight.delete(chatItem.id);
 				return;
 			});
 		}
