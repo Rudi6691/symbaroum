@@ -806,7 +806,11 @@ async function musicianResult(rollData, functionStuff) {
   await standardPowerResult(rollData, functionStuff);
   if (calmedEffect) {
     await createModifyTokenChatButton([
-      { tokenId: functionStuff.targetData.tokenId, addEffect: foundry.utils.duplicate(calmedEffect) },
+      /* Effekte-Tab v1.5 (Paket 1, B8): Quelle (Segen-Kraftname) +
+         Urheber (Musikant) an der Beruhigt-Zeile - der Tab zeigt
+         "Quelle: Musikant . Urheber: <Name>" statt eines nackten
+         Statussymbols ohne Bezug. */
+      { tokenId: functionStuff.targetData.tokenId, addEffect: foundry.utils.duplicate(calmedEffect), conditionData: { sourceLabel: functionStuff.abilityName, casterName: functionStuff.actingCharName } },
     ]);
   }
 }

@@ -6341,7 +6341,11 @@ async function banishingSealChainResult(rollData, functionStuff) {
       // core status 'fear' (V14 id, German "Verängstigt" via SYMBAROUM.STATUS_FEAR);
       // dual access like actor.js addCondition - .find over the array, then the id key
       const fearEffect = CONFIG.statusEffects.find((e) => e.id === "fear") ?? CONFIG.statusEffects["fear"];
-      await createModifyTokenChatButton(fleeing.map((tokenId) => ({ tokenId: tokenId, addEffect: foundry.utils.duplicate(fearEffect) })));
+      /* Effekte-Tab v1.5 (Paket 1, B8): Quelle (Kraftname) + Urheber
+         (Wirkender) reiten im conditionData mit - der Tab zeigt an der
+         Veraengstigt-Zeile "Quelle: Bannsiegel . Urheber: <Name>" statt
+         einer nackten Statuszeile ohne Bezug. */
+      await createModifyTokenChatButton(fleeing.map((tokenId) => ({ tokenId: tokenId, addEffect: foundry.utils.duplicate(fearEffect), conditionData: { sourceLabel: functionStuff.abilityName, casterName: functionStuff.actingCharName } })));
       ui.notifications.info(game.i18n.localize("POWER_BANISHINGSEAL.CHAT_FLEEING_INFO"));
     }
   } finally {
@@ -8354,7 +8358,9 @@ async function symbolZoneResult(rollData, functionStuff) {
   }
   if (ref === "banishingseal" && fleeing.length > 0) {
     const fearEffect = CONFIG.statusEffects.find((e) => e.id === "fear") ?? CONFIG.statusEffects["fear"];
-    await createModifyTokenChatButton(fleeing.map((tokenId) => ({ tokenId: tokenId, addEffect: foundry.utils.duplicate(fearEffect) })));
+    /* Effekte-Tab v1.5 (Paket 1, B8): Quelle + Urheber an der Veraengstigt-
+       Zeile (Zonen-Maintain-Pfad, gleiche Konvention wie die Kette). */
+    await createModifyTokenChatButton(fleeing.map((tokenId) => ({ tokenId: tokenId, addEffect: foundry.utils.duplicate(fearEffect), conditionData: { sourceLabel: functionStuff.abilityName, casterName: functionStuff.actingCharName } })));
     ui.notifications.info(game.i18n.localize("POWER_BANISHINGSEAL.CHAT_FLEEING_INFO"));
   }
 }
@@ -10680,6 +10686,14 @@ export function mm2WebEntangleGmActions(tokenDoc, meta, regionId) {
       attr: game.i18n.localize("TRAIT_MM2.LIBERATE_ATTR_WEB"),
     };
   }
+  /* Effekte-Tab v1.5 (Paket 1 "Quelle & Urheber", B2): Quelle (Netz-
+     Merkmals-Label) + Urheber (Kreaturname aus dem Zonen-/Geschoss-
+     Meta) reiten flach im conditionData mit - der GM-Anwenden-Handler
+     legt sie auf den Effekt, der Tab zeigt am bind UND an der
+     Missgunst "Quelle: Netz . Urheber: <Kreatur>" statt nackter
+     Zeilen ohne Bezug (Rudolfs Befund der v1.4-Testrunde). */
+  conditionData.sourceLabel = traitsLabel;
+  if (meta?.creatureName) conditionData.casterName = meta.creatureName;
   actions.push({
     tokenId: tokenDoc?.id,
     addEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "bind")),
@@ -10689,7 +10703,9 @@ export function mm2WebEntangleGmActions(tokenDoc, meta, regionId) {
   actions.push({
     tokenId: tokenDoc?.id,
     addEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "missgunst")),
-    conditionData: regionId ? { mm2WebZone: { regionId } } : {},
+    conditionData: regionId
+      ? { mm2WebZone: { regionId }, sourceLabel: traitsLabel, ...(meta?.creatureName ? { casterName: meta.creatureName } : {}) }
+      : { sourceLabel: traitsLabel, ...(meta?.creatureName ? { casterName: meta.creatureName } : {}) },
     label: `${traitsLabel}: ${game.i18n.format("TRAIT_WEB.CHAT_MISSGUNST_LINE", { targetname: victimName })}`,
   });
   return actions;

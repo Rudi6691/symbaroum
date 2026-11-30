@@ -616,6 +616,8 @@ export async function useSelfElixir(item) {
 						effectDuration: rounds,
 						conditionData: {
 							dot: { label: 'ELIXIR.DOT_HEAL', formula: healPerRound, resource: 'heal', damageType: 'healing', separateRoll: false },
+							/* Effekte-Tab v1.5 (Paket 1, B3): Quelle = Elixiernamen */
+							sourceLabel: item.name,
 						},
 					});
 				}
@@ -632,6 +634,8 @@ export async function useSelfElixir(item) {
 						effectDuration: rounds,
 						conditionData: {
 							dot: { label: 'ELIXIR.DOT_CORRUPTION', formula: corruptionPerRound, resource: 'corruption', separateRoll: false },
+							/* Effekte-Tab v1.5 (Paket 1, B3): Quelle = Elixiernamen */
+							sourceLabel: item.name,
 						},
 					});
 				}
@@ -669,6 +673,8 @@ export async function useSelfElixir(item) {
 			if (conditionId === 'dazed') {
 				conditionData.dazedPenalty = getDazedPenaltyForLevel(getAlchemyLevel(item));
 			}
+			/* Effekte-Tab v1.5 (Paket 1, B3): Quelle = Elixiernamen */
+			conditionData.sourceLabel = item.name;
 			flagDataArray.push({
 				actorId: targetActor.id,
 				addEffect: effect,
@@ -696,6 +702,10 @@ export async function useSelfElixir(item) {
 				conditionData: {
 					attrSymbol: true,
 					attributeChanges: attributeChanges.map((c) => ({ name: c.attr, value: c.value })),
+					/* Effekte-Tab v1.5 (Paket 1, B3): Quelle = Elixiernamen
+					   (Rudolfs Wunsch "Quelle: Wildpfriem" an der
+					   Eigenschaftsverschiebungs-Zeile) */
+					sourceLabel: item.name,
 				},
 			});
 			lines.push(L('ELIXIR.CHAT_ATTR_SYMBOL'));
@@ -885,6 +895,8 @@ async function applyThrownEffectsOnHit(item, token, eff, rolls, flagDataArray, t
 					effectDuration: rounds,
 					conditionData: {
 						dot: { label: 'CONDITION.ACID', formula: damagePerRound, resource: 'toughness', damageType: 'acid', separateRoll: false },
+						/* Effekte-Tab v1.5 (Paket 1, B3): Quelle = Elixiernamen */
+						sourceLabel: item.name,
 					},
 				});
 			}
@@ -933,6 +945,8 @@ async function applyThrownEffectsOnHit(item, token, eff, rolls, flagDataArray, t
 			if (conditionId === 'dazed') {
 				conditionData.dazedPenalty = getDazedPenaltyForLevel(getAlchemyLevel(item));
 			}
+			/* Effekte-Tab v1.5 (Paket 1, B3): Quelle = Elixiernamen */
+			conditionData.sourceLabel = item.name;
 			flagDataArray.push({ tokenId: token.id, addEffect: effect, turnEnd: true, effectDuration: rounds, conditionData });
 			lines.push(F('ELIXIR.CHAT_TARGET_CONDITION', { target: targetName, condition: conditionName(effect), rounds }));
 		}

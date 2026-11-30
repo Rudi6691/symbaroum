@@ -420,3 +420,99 @@ describe("Effekte-Tab v1.3: statische Anker des Freigabe-Flows", () => {
 		expect(hooksJs).toContain("removeCondition(fresh.statusId)");
 	});
 });
+
+describe("Effekte-Tab v1.5 (Paket 1 Quelle & Urheber): generisches sourceLabel", () => {
+	const resolveAttribute = (ref) => (ref === "resolute" ? "Willenskraft" : ref);
+	/* Reale Form nach dem Merge des GM-Anwenden-Handlers (hooks.js):
+	   das sourceLabel der Anwenden-Aktion liegt FLACH auf dem Effekt
+	   (wie casterName), NICHT in mm2Bind. */
+
+	it("v1.5: sourceLabel laeuft als Quelle-Subline, NICHT als generischer Chip", () => {
+		const flagData = { sourceLabel: "Wildpfriem", attrSymbol: true, attributeChanges: [{ name: "resolute", value: 1 }] };
+		/* Kein roher "sourceLabel"-Chip (GENERIC_SKIP, Muster casterName). */
+		const generic = buildGenericKv(flagData);
+		expect(generic.map((e) => e.k)).not.toContain("sourceLabel");
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Attribut-Symbol", statuses: ["elixirattr"], flagData })],
+			{ localize: localizeDe, canRemove: false, resolveAttribute },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.BONUS);
+		/* Rudolfs Wunsch aus der v1.4-Testrunde: "Quelle: Wildpfriem". */
+		expect(row.sub).toContain(`${deLang["MODERN.EFFECTS_KV_SOURCE"]}: Wildpfriem`);
+		expect(row.kv.map((e) => e.v)).not.toContain("Wildpfriem");
+	});
+
+	it("v1.5: Netz-bind - Quelle (Merkmal) und Urheber (Kreatur) in der Subline", () => {
+		/* Form nach mm2WebEntangleGmActions + Merge: mm2Bind ohne
+		   sourceLabel (Name-Suffix "Gebunden (Netz)" bleibt Registry-
+		   Sache), Quelle + Urheber flach. */
+		const flagData = { mm2Bind: { source: "web" }, sourceLabel: "Netz", casterName: "Netzspinner" };
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Gebunden (Netz)", statuses: ["bind"], flagData })],
+			{ localize: localizeDe, canRemove: true },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.BOUND);
+		expect(row.sub).toContain(`${deLang["MODERN.EFFECTS_KV_SOURCE"]}: Netz`);
+		expect(row.sub).toContain(`${deLang["MODERN.EFFECTS_KV_CASTER"]}: Netzspinner`);
+	});
+
+	it("v1.5: Netz-Missgunst (ohne Zone) - Bezug zu Merkmal und Kreatur statt nackter Zeile", () => {
+		/* Nicht-Zonen-Fall (Geschoss-Missgunst): keine mm2WebZone-
+		   Referenz, nur Quelle + Urheber. */
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Missgunst", statuses: ["missgunst"], flagData: { sourceLabel: "Netz", casterName: "Netzspinner" } })],
+			{ localize: localizeDe, canRemove: true },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.OTHER);
+		expect(row.sub).toContain("Netz");
+		expect(row.sub).toContain("Netzspinner");
+	});
+
+	it("v1.5: Subline-Reihenfolge Quelle -> Urheber -> Snapshot (Belt v1.2/v1.4 bleibt)", () => {
+		const flagData = { sourceLabel: "Anathema", casterName: "Sybara", resolute: 15 };
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Verwirrt", statuses: ["confused"], flagData })],
+			{ localize: localizeDe, canRemove: false, resolveAttribute },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const sub = ctx.rows[0].sub;
+		expect(sub.indexOf("Anathema")).toBeLessThan(sub.indexOf("Sybara"));
+		expect(sub.indexOf("Sybara")).toBeLessThan(sub.indexOf("Willenskraft 15"));
+		/* mm2Bind.sourceLabel-Zweig (v1.2-Belt, Erdfessel) unveraendert:
+		   gleiche Quelle-Subline ueber den Fessel-Zweig. */
+		const bindCtx = buildEffectsContext(
+			[makeEffect({ name: "Erdfessel", statuses: ["bind"], flagData: { mm2Bind: { sourceLabel: "Erdfessel" }, casterName: "Sybara" } })],
+			{ localize: localizeDe, canRemove: true },
+		);
+		expect(bindCtx.rows[0].sub).toContain(`${deLang["MODERN.EFFECTS_KV_SOURCE"]}: Erdfessel`);
+	});
+
+	it("v1.5: Anlegestellen schicken sourceLabel mit (statische Anker der Push-Sites)", () => {
+		const elixirsJs = readFileSync(repoPath("script", "common", "elixirs.js"), "utf8");
+		const itemJs = readFileSync(repoPath("script", "common", "item.js"), "utf8");
+		const boonJs = readFileSync(repoPath("script", "common", "boon.js"), "utf8");
+		const rollJs = readFileSync(repoPath("script", "common", "roll.js"), "utf8");
+		/* B3: alle Elixier-Pushes (Heil/Regression-DoT, Conditions,
+		   Attributsymbol, Saeure, Wurf-Conditions) tragen den Elixiernamen:
+		   4 Objekt-Literale + 2 Zuweisungs-Formen (Condition-Loops). */
+		expect(elixirsJs.match(/sourceLabel: item\.name/g)?.length ?? 0).toBe(4);
+		expect(elixirsJs.match(/conditionData\.sourceLabel = item\.name/g)?.length ?? 0).toBe(2);
+		/* B2: Netz - Merkmals-Label als Quelle, Kreaturname als Urheber
+		   an bind (Zuweisung) UND missgunst (Zonen-/Nicht-Zonen-Fall,
+		   je Objekt-Literal). */
+		expect(itemJs).toContain("conditionData.sourceLabel = traitsLabel");
+		expect(itemJs.match(/sourceLabel: traitsLabel/g)?.length ?? 0).toBe(2);
+		/* B8: Angst (Bannsigel-Kette + Zonen-Maintain) mit Kraft +
+		   Wirkendem, Beruhigt mit Segen + Musikant. */
+		expect(itemJs.match(/sourceLabel: functionStuff\.abilityName, casterName: functionStuff\.actingCharName/g)?.length ?? 0).toBe(2);
+		expect(boonJs).toContain("sourceLabel: functionStuff.abilityName");
+		/* B8: Epileptisch-Last als Quelle beider Anfall-Symbole. */
+		expect(rollJs).toContain("BURDEN_LABEL.EPILEPTIC");
+	});
+});

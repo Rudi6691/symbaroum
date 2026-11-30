@@ -33,6 +33,19 @@
  *    Eigenschafts-Chip) und flagData.resolute (A24-Maintain-Snapshot =
  *    Urheber-Willenskraft bei Wirkungsbeginn, als Subline-Datum hinter
  *    dem Urheber statt als roher Chip "resolute 15").
+ *  - v1.5 (Paket 1 "Quelle & Urheber", Rudolfs Baufreigabe 30.11.):
+ *    GENERISCHES Quell-Label - Anlegestellen aller Kategorien
+ *    (Elixiere, Merkmale, Kraefte, Segen, Lasten) schicken ein
+ *    sourceLabel im conditionData-Bereich der Anwenden-Aktion mit, der
+ *    GM-Anwenden-Handler (hooks.js) merge-t es wie dot/turnEndRounds
+ *    flach auf den Effekt - der Tab zeigt es als "Quelle: X"-Subline
+ *    (parallel zum mm2Bind.sourceLabel-Zweig, Subline-Reihenfolge
+ *    Quelle -> Urheber -> Snapshot). Rudolfs Entscheidungen:
+ *    Variante a (Zeilen bleiben einzeln, KEIN Merge), Netz bekommt
+ *    Quelle (Merkmal) + Urheber (Kreatur) an bind UND missgunst,
+ *    Elixiere tragen den Elixiernamen, Angst/Beruhigt/Laehmung/
+ *    Erschoepfung die Kraft-/Last-Bezeichnung. Maintain-Kraefte mit
+ *    Kraft-Chip + Urheber senden KEIN sourceLabel (keine Dublette).
  *
  * Das Modul ist absichtlich PURE (kein Foundry-Zugriff): player.js
  * injiziert localize und die Effekt-Liste - dadurch ist alles hier
@@ -74,6 +87,9 @@ const GENERIC_SKIP = new Set([
 	'casterName', 'casterResolute',
 	/* v1.4: Maintain-Snapshot, laeuft in der Urheber-Subline (buildEffectRow): */
 	'resolute',
+	/* v1.5: generisches Quell-Label (Paket 1) - laeuft als "Quelle: X"-
+	 * Subline in buildEffectRow, nicht als roher generischer Chip: */
+	'sourceLabel',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
 ]);
@@ -182,6 +198,14 @@ export function buildEffectRow(effect, localize, resolvers = {}) {
 	const kv = [...buildEffectKv(flagData, localize, resolvers), ...buildGenericKv(flagData)];
 	const subParts = [];
 	if (flagData?.mm2Bind?.sourceLabel) subParts.push(`${localize('MODERN.EFFECTS_KV_SOURCE')}: ${flagData.mm2Bind.sourceLabel}`);
+	/* v1.5 (Paket 1 "Quelle & Urheber"): generisches Quell-Label -
+	 * Anlegestellen (Elixiere, Netz-Merkmal, Angst, Beruhigt, Epileptisch)
+	 * schicken es im conditionData-Bereich der Anwenden-Aktion mit; der
+	 * GM-Anwenden-Handler legt es flach auf den Effekt. Parallel zum
+	 * mm2Bind.sourceLabel-Zweig, gleiche Subline-Reihenfolge: Quelle ->
+	 * Urheber -> Snapshot. Maintain-Kraefte mit Kraft-Chip senden es
+	 * bewusst NICHT (keine Dublette zum Kraft-Chip, Rudolfs Deutung). */
+	if (flagData?.sourceLabel) subParts.push(`${localize('MODERN.EFFECTS_KV_SOURCE')}: ${flagData.sourceLabel}`);
 	if (flagData?.casterName) subParts.push(`${localize('MODERN.EFFECTS_KV_CASTER')}: ${flagData.casterName}`);
 	/* v1.4: flagData.resolute ist der A24-Maintain-Snapshot (Urheber-
 	 * Willenskraft bei Wirkungsbeginn, Rudolfs Testrunde v1.3 Punkt 4) -

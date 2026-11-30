@@ -566,9 +566,15 @@ async function triggerEpilepticFit(actor) {
   });
   const paralysisEffect = foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === 'paralysis'));
   const exhaustionEffect = foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === 'epilepsy'));
+  /* Effekte-Tab v1.5 (Paket 1, B8): Quelle beider Anfall-Symbole ist die
+     Last selbst - der Tab zeigt "Quelle: Epileptisch" statt nackter
+     Statuszeilen. Die Erschoepfung bekommt damit ERSTMALS ein
+     conditionData-Feld (reine Anzeige-Daten: ohne turnEnd/dot bleibt
+     das Symbol permanent, die Engine-Pfade lesen es nicht). */
+  const burdenLabel = game.i18n.localize('BURDEN_LABEL.EPILEPTIC');
   await createModifyTokenChatButton([
-    { actorId: actor.id, addEffect: paralysisEffect, turnEnd: true, effectDuration: rounds, conditionData: {} },
-    { actorId: actor.id, addEffect: exhaustionEffect },
+    { actorId: actor.id, addEffect: paralysisEffect, turnEnd: true, effectDuration: rounds, conditionData: { sourceLabel: burdenLabel } },
+    { actorId: actor.id, addEffect: exhaustionEffect, conditionData: { sourceLabel: burdenLabel } },
   ]);
 }
 
