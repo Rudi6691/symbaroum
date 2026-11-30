@@ -26,6 +26,13 @@
  *    kuratierte Eigenschaftszeile, level als Stufe; casterName bleibt
  *    Subline-only (Urheber), der Rohschluessel faellt aus dem generischen
  *    Fallback raus.
+ *  - v1.4 (Rudolfs Testrunde v1.3, Punkte 3+4): attributeName/
+ *    attributeChange lagen NIE auf Effekten (nur auf der fluechtigen
+ *    GM-Anwenden-Karte) - die ECHTEN Daten sind flagData.attributeChanges
+ *    (Hymnen-+1-Verschiebungen als Array, je Eintrag ein kuratierter
+ *    Eigenschafts-Chip) und flagData.resolute (A24-Maintain-Snapshot =
+ *    Urheber-Willenskraft bei Wirkungsbeginn, als Subline-Datum hinter
+ *    dem Urheber statt als roher Chip "resolute 15").
  *
  * Das Modul ist absichtlich PURE (kein Foundry-Zugriff): player.js
  * injiziert localize und die Effekt-Liste - dadurch ist alles hier
@@ -43,14 +50,19 @@ export const EFFECT_FAMILY = Object.freeze({
 
 /** flagData-Schluessel, die nie generisch als Key-Value durchgereicht werden.
  *  - Objekt-Schluessel werden kuratiert (mm2Bind/dot/conditionData) oder sind
- *    reine Engine-Interna (attributeChanges als Array, mm-Registry-Marker).
+ *    reine Engine-Interna (mm-Registry-Marker).
  *  - Id-Schluessel sind interne Referenzen (Token-/Actor-Uuids) - fuer
  *    Spieler unsichtbarer Ballast, kein Anzeige-Info-Gehalt.
  *  - v1.3 (Rudolfs Testrunde 1, Punkt 3): casterName/casterResolute sind
  *    Urheber-Daten (die Subline zeigt den Urheber sauber) bzw. Engine-
  *    Zahlen; attributeName/attributeChange/attrSymbol/level/abilityRef
  *    werden KURATIERT (Eigenschaft/Stufe/Kraft mit i18n-Aufloesung) und
- *    laufen nicht nochmal generisch durch. */
+ *    laufen nicht nochmal generisch durch.
+ *  - v1.4 (Rudolfs Testrunde v1.3, Punkte 3+4): attributeChanges (ARRAY,
+ *    die echten Hymnen-Verschiebungen auf dem EFFEKT) wird kuratiert
+ *    (Eigenschafts-Chips je Eintrag); 'resolute' ist der A24-Maintain-
+ *    Snapshot (Urheber-Willenskraft bei Wirkungsbeginn) und laeuft als
+ *    Urheber-Subline-Datum, nicht als roher generischer Chip. */
 const GENERIC_SKIP = new Set([
 	'mm2Bind', 'dot', 'conditionData', 'attributeChanges',
 	'tokenId', 'actorId', 'casterId', 'caster', 'creatureActorId',
@@ -60,6 +72,8 @@ const GENERIC_SKIP = new Set([
 	/* v1.3: kuratiert bzw. Urheber-/Engine-Daten, nicht generisch: */
 	'abilityRef', 'attributeName', 'attributeChange', 'attrSymbol', 'level',
 	'casterName', 'casterResolute',
+	/* v1.4: Maintain-Snapshot, laeuft in der Urheber-Subline (buildEffectRow): */
+	'resolute',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
 ]);
@@ -97,7 +111,10 @@ export function detectEffectFamily(flagData) {
  *  injizierte i18n-Aufloeser (player.js: config-Map -> Label-Key ->
  *  localize; Fallback roher Ref) - das Modul bleibt dadurch PURE und
  *  ohne Foundry-Zugriff testbar (v1.3, Rudolfs Testrunde-Punkt 3:
- *  Engine-Refs wie "shapeshift"/"resolute" duerfen nie roh erscheinen). */
+ *  Engine-Refs wie "shapeshift"/"resolute" duerfen nie roh erscheinen).
+ *  v1.4: das attributeChanges-ARRAY (die echte Hymnen-Form auf dem
+ *  Effekt) wird je Eintrag kuratiert - Name via resolveAttribute,
+ *  +n/(-n)-Suffix analog dem attributeName-Zweig. */
 export function buildEffectKv(flagData, localize, resolvers = {}) {
 	const resolveAbility = resolvers.resolveAbility ?? ((ref) => ref);
 	const resolveAttribute = resolvers.resolveAttribute ?? ((ref) => ref);
@@ -122,6 +139,19 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 		const suffix = flagData.attributeChange === undefined || !Number.isFinite(change) ? '' : (change > 0 ? ` (+${change})` : change < 0 ? ` (${change})` : '');
 		kv.push({ k: localize('MODERN.EFFECTS_KV_ATTRIBUTE'), v: `${resolveAttribute(String(flagData.attributeName))}${suffix}` });
 	}
+	/* v1.4: die ECHTEN Hymnen-Verschiebungen liegen als Array auf dem
+	 * Effekt (attributeChanges: [{name:'resolute',value:1},...]) - je
+	 * Eintrag ein kuratierter Eigenschafts-Chip, analog attributeName. */
+	if (Array.isArray(flagData.attributeChanges)) {
+		for (const changeEntry of flagData.attributeChanges) {
+			if (!changeEntry || typeof changeEntry !== 'object') continue;
+			const name = String(changeEntry.name ?? '').trim();
+			if (!name) continue;
+			const value = Number(changeEntry.value);
+			const suffix = changeEntry.value === undefined || !Number.isFinite(value) ? '' : (value > 0 ? ` (+${value})` : value < 0 ? ` (${value})` : '');
+			kv.push({ k: localize('MODERN.EFFECTS_KV_ATTRIBUTE'), v: `${resolveAttribute(name)}${suffix}` });
+		}
+	}
 	if (Number.isFinite(Number(flagData.level))) {
 		kv.push({ k: localize('MODERN.EFFECTS_KV_LEVEL'), v: String(Number(flagData.level)) });
 	}
@@ -145,6 +175,7 @@ export function buildGenericKv(flagData) {
 /** Eine Zeile des Effekte-Tabs (alles fuer das Template vorbereitet,
  *  Handlebars bekommt nur Plain Objects - A39-Lernweis). */
 export function buildEffectRow(effect, localize, resolvers = {}) {
+	const resolveAttribute = resolvers.resolveAttribute ?? ((ref) => ref);
 	const flagData = readFlagData(effect);
 	const statusId = firstStatusId(effect?.statuses);
 	const family = detectEffectFamily(flagData);
@@ -152,6 +183,13 @@ export function buildEffectRow(effect, localize, resolvers = {}) {
 	const subParts = [];
 	if (flagData?.mm2Bind?.sourceLabel) subParts.push(`${localize('MODERN.EFFECTS_KV_SOURCE')}: ${flagData.mm2Bind.sourceLabel}`);
 	if (flagData?.casterName) subParts.push(`${localize('MODERN.EFFECTS_KV_CASTER')}: ${flagData.casterName}`);
+	/* v1.4: flagData.resolute ist der A24-Maintain-Snapshot (Urheber-
+	 * Willenskraft bei Wirkungsbeginn, Rudolfs Testrunde v1.3 Punkt 4) -
+	 * als kuratiertes Subline-Datum hinter dem Urheber, NICHT als roher
+	 * generischer Chip ("resolute 15"). */
+	if (flagData?.resolute !== undefined && Number.isFinite(Number(flagData.resolute))) {
+		subParts.push(`${resolveAttribute('resolute')} ${Number(flagData.resolute)}`);
+	}
 	return {
 		id: effect?.id ?? effect?._id ?? '',
 		name: effect?.name ?? '',

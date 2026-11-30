@@ -254,6 +254,89 @@ describe("Effekte-Tab: Zeilen und Kontext", () => {
 	});
 });
 
+describe("Effekte-Tab v1.4: echte Hymnen-/Symbol-flagData (Rudolfs Testrunde v1.3, Punkte 3+4)", () => {
+	const resolveAttribute = (ref) => (ref === "resolute" ? "Willenskraft" : ref === "quick" ? "Gewandtheit" : ref);
+	/* Reale Form des Hymnen-Symbols auf dem EFFEKT: Die GM-Anwenden-Karte
+	   (hooks.js) merge-t conditionData zu genau diesen Schluesseln -
+	   attributeName/attributeChange liegen NIE auf dem Effekt (nur auf
+	   der fluechtigen Karte, die temporaryMod setzt). */
+	const hymnFlagData = {
+		caster: "actor-id-1",
+		ability: "combathymn",
+		resolute: 15,
+		casterName: "Sybara",
+		maintained: true,
+		attrSymbol: true,
+		attributeChanges: [{ name: "resolute", value: 1 }],
+	};
+
+	it("v1.4: attributeChanges-Array wird je Eintrag kuratiert (Eigenschafts-Chip mit +n/(-n)-Suffix)", () => {
+		const kv = buildEffectKv(hymnFlagData, localizeDe, { resolveAttribute });
+		const attrChips = kv.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ATTRIBUTE"]);
+		expect(attrChips).toHaveLength(1);
+		expect(attrChips[0].v).toBe("Willenskraft (+1)");
+		/* Mehrere Eintraege = ein Chip je Eintrag, Array-Reihenfolge bleibt. */
+		const multi = buildEffectKv(
+			{ attributeChanges: [{ name: "resolute", value: 1 }, { name: "quick", value: -1 }] },
+			localizeDe,
+			{ resolveAttribute },
+		);
+		const chips = multi.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ATTRIBUTE"]);
+		expect(chips).toHaveLength(2);
+		expect(chips[0].v).toBe("Willenskraft (+1)");
+		expect(chips[1].v).toBe("Gewandtheit (-1)");
+		/* Ohne Resolver (Default Identity): roher Ref, nie "undefined". */
+		expect(buildEffectKv({ attributeChanges: [{ name: "resolute", value: 1 }] }, localizeDe)[0].v).toBe("resolute (+1)");
+	});
+
+	it("v1.4: resolute-Snapshot faellt aus dem generischen Fallback und laeuft in die Urheber-Subline", () => {
+		/* Kein roher "resolute"-Chip mehr (Rudolfs Befund: "resolute 15"). */
+		const generic = buildGenericKv(hymnFlagData);
+		expect(generic.map((e) => e.k)).not.toContain("resolute");
+		expect(generic).toHaveLength(0);
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Kampfhymne (aktiv)", statuses: ["blessed"], flagData: hymnFlagData })],
+			{ localize: localizeDe, canRemove: false, resolveAttribute },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.MAINTAIN);
+		/* Snapshot hinter dem Urheber: "Urheber: Sybara · Willenskraft 15". */
+		expect(row.sub).toContain("Willenskraft 15");
+		expect(row.sub.indexOf("Sybara")).toBeLessThan(row.sub.indexOf("Willenskraft 15"));
+		/* Der Snapshot ist kein Key-Value-Chip der Zeile. */
+		expect(row.kv.map((e) => e.v)).not.toContain("15");
+	});
+
+	it("v1.4: Zeilen-Integration des Symbols ohne maintained-Flag - Familie Bonus, Chip + Snapshot-Subline", () => {
+		/* Symbol nach Gesangsende (setSymbolMarkersUnmaintained raeumt das
+		   maintained-Flag) oder Elixier-Weg: attrSymbol + attributeChanges
+		   schlagen auf BONUS durch - Rudolfs Frage "Familie bleibt Bonus?":
+		   Ja, unveraendert. */
+		const flagData = { ...hymnFlagData, maintained: undefined };
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Kampfhymne (Symbol)", statuses: ["blessed"], flagData })],
+			{ localize: localizeDe, canRemove: false, resolveAttribute },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.BONUS);
+		expect(row.sub).toContain("Willenskraft 15");
+		const attrChips = row.kv.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ATTRIBUTE"]);
+		expect(attrChips).toHaveLength(1);
+		expect(attrChips[0].v).toBe("Willenskraft (+1)");
+	});
+
+	it("v1.4: nicht-numerischer resolute-Wert erzeugt KEINE Subline-Zeile (nur endliche Snapshots)", () => {
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Kampfhymne (kaputt)", statuses: ["blessed"], flagData: { ...hymnFlagData, resolute: "keinezahl" } })],
+			{ localize: localizeDe, canRemove: false, resolveAttribute },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		expect(ctx.rows[0].sub).not.toContain("keinezahl");
+	});
+});
+
 describe("Effekte-Tab: i18n-Keys (de/en-Paritaet der Platzhalter)", () => {
 	it("alle Tab-Keys existieren in de UND en; Runden-Platzhalter identisch", () => {
 		const keys = [
