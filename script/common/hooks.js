@@ -1726,6 +1726,37 @@ async function a29AbortMaintainPower(actor, abilityRef) {
 			content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.format('POWER_HYMN.CHAT_END_POWER', { powername: powerLabel })}</h4><div class="finalTxt"><p>${game.i18n.format('POWER_THORN_CLOAK.CHAT_RESULT_DEACTIVATE', { actorname: actor.name })}</p></div></div></div>`,
 		});
 	}
+
+	/* Master-Bind v1.6 (Rudolfs Freigabe 30.11., Fragezeile der v1.5.1-
+	   Testrunde): generische kleine Ende-Karte fuer ALLE "stillen"
+	   Maintain-Abbrueche - jede Kraft OHNE eigenen Ende-Karten-Zweig
+	   dokumentiert ihr Ende jetzt wie Sphaere/Glyph/Dornenmantel (Titel
+	   = Kraftname, Hymnen-Abbruch-Zeile, bestehende i18n-Keys, keine
+	   neuen). Deckt Schlingranken/Erdfessel (Anlass der Frage) ebenso
+	   ab wie Fluch, Willen beugen, Verwirrung, Leiden, Auren und jede
+	   kuenftige Maintain-Kraft; der Konzentrations-Abbruch (verfehlte
+	   Probe oder "Alle beenden" in endAllMaintainedPowers) ruft dieselbe
+	   Maschine und postet die Karte damit automatisch. Kraefte mit
+	   EIGENER Karte bleiben ausgeschlossen (KEINE Doppelkarten):
+	   Sturmpfeil (sein deleteActiveEffect-Hook postet bereits),
+	   Druidenglyphe, die Symbolzonen-Kraefte, die Hymnen, Sphaere und
+	   Dornenmantel. Der Kraftname kommt wie im A29-Erinnerungs-Dialog
+	   aus dem Ability-Item (item.name mit Referenz-Fallback). */
+	const hasOwnEndCard =
+		abilityRef === 'stormarrow' ||
+		abilityRef === 'drainingglyph' ||
+		abilityRef === 'sphere' ||
+		abilityRef === 'thorncloak' ||
+		(game.symbaroum.config.HYMN_REFERENCES ?? []).includes(abilityRef) ||
+		(game.symbaroum.config.SYMBOL_ZONE_POWERS ?? []).includes(abilityRef);
+	if (!hasOwnEndCard) {
+		const powerLabel = game.symbaroum.htmlEscape(abilityItem?.name ?? abilityRef);
+		await ChatMessage.create({
+			user: game.user.id,
+			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+			content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.format('POWER_HYMN.CHAT_END_POWER', { powername: powerLabel })}</h4><div class="finalTxt"><p>${game.i18n.format('POWER_HYMN.CHAT_END_ABORTED', { actorname: actor.name, powername: powerLabel })}</p></div></div></div>`,
+		});
+	}
 }
 
 /* Hymnen-Paket 1.5 (Konzentration, GRW Vault-Karte "Konzentration",
