@@ -19,6 +19,13 @@
  *    Bonus, Restlaufzeit, Urheber, Kraft), unbekannte PRIMITIVE Schluessel
  *    fallen generisch auf Key-Value zurueck; Objekte/Arrays und reine
  *    Id-Schluessel (Token-/Actor-Referenzen) werden ausgesiebt.
+ *  - v1.3 (Rudolfs Testrunde 1, Punkt 3): Kraft-/Attribut-Refs werden
+ *    UEBER INJIZIERTE RESOLVER lokalisiert (player.js loest via config-
+ *    Map + i18n auf; Fallback roher Ref) - "shapeshift" oder "resolute"
+ *    erscheinen nie roh; attributeName/attributeChange laufen als
+ *    kuratierte Eigenschaftszeile, level als Stufe; casterName bleibt
+ *    Subline-only (Urheber), der Rohschluessel faellt aus dem generischen
+ *    Fallback raus.
  *
  * Das Modul ist absichtlich PURE (kein Foundry-Zugriff): player.js
  * injiziert localize und die Effekt-Liste - dadurch ist alles hier
@@ -38,13 +45,21 @@ export const EFFECT_FAMILY = Object.freeze({
  *  - Objekt-Schluessel werden kuratiert (mm2Bind/dot/conditionData) oder sind
  *    reine Engine-Interna (attributeChanges als Array, mm-Registry-Marker).
  *  - Id-Schluessel sind interne Referenzen (Token-/Actor-Uuids) - fuer
- *    Spieler unsichtbarer Ballast, kein Anzeige-Info-Gehalt. */
+ *    Spieler unsichtbarer Ballast, kein Anzeige-Info-Gehalt.
+ *  - v1.3 (Rudolfs Testrunde 1, Punkt 3): casterName/casterResolute sind
+ *    Urheber-Daten (die Subline zeigt den Urheber sauber) bzw. Engine-
+ *    Zahlen; attributeName/attributeChange/attrSymbol/level/abilityRef
+ *    werden KURATIERT (Eigenschaft/Stufe/Kraft mit i18n-Aufloesung) und
+ *    laufen nicht nochmal generisch durch. */
 const GENERIC_SKIP = new Set([
 	'mm2Bind', 'dot', 'conditionData', 'attributeChanges',
 	'tokenId', 'actorId', 'casterId', 'caster', 'creatureActorId',
 	'attackerTokenId', 'attackerActorId',
 	/* kuratiert (buildEffectKv) - nicht nochmal generisch: */
 	'durationRounds', 'turnEndRounds', 'ability',
+	/* v1.3: kuratiert bzw. Urheber-/Engine-Daten, nicht generisch: */
+	'abilityRef', 'attributeName', 'attributeChange', 'attrSymbol', 'level',
+	'casterName', 'casterResolute',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
 ]);
@@ -77,8 +92,15 @@ export function detectEffectFamily(flagData) {
 	return EFFECT_FAMILY.OTHER;
 }
 
-/** Kuratierte Key-Value-Paare eines Effekts (Restlaufzeit, Rundenschaden, Kraft). */
-export function buildEffectKv(flagData, localize) {
+/** Kuratierte Key-Value-Paare eines Effekts (Restlaufzeit, Rundenschaden,
+ *  Kraft, Eigenschaft, Stufe). resolveAbility/resolveAttribute sind
+ *  injizierte i18n-Aufloeser (player.js: config-Map -> Label-Key ->
+ *  localize; Fallback roher Ref) - das Modul bleibt dadurch PURE und
+ *  ohne Foundry-Zugriff testbar (v1.3, Rudolfs Testrunde-Punkt 3:
+ *  Engine-Refs wie "shapeshift"/"resolute" duerfen nie roh erscheinen). */
+export function buildEffectKv(flagData, localize, resolvers = {}) {
+	const resolveAbility = resolvers.resolveAbility ?? ((ref) => ref);
+	const resolveAttribute = resolvers.resolveAttribute ?? ((ref) => ref);
 	const kv = [];
 	if (!flagData) return kv;
 	const rounds = flagData.durationRounds ?? flagData.turnEndRounds;
@@ -92,8 +114,16 @@ export function buildEffectKv(flagData, localize) {
 		const value = formula ? (stacks > 1 ? `${formula} x ${stacks}` : formula) : (stacks > 1 ? `x ${stacks}` : '');
 		if (value) kv.push({ k: localize('MODERN.EFFECTS_KV_DAMAGE'), v: value });
 	}
-	if (flagData.ability) {
-		kv.push({ k: localize('MODERN.EFFECTS_KV_ABILITY'), v: String(flagData.ability) });
+	if (flagData.ability || flagData.abilityRef) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_ABILITY'), v: resolveAbility(String(flagData.ability ?? flagData.abilityRef)) });
+	}
+	if (flagData.attributeName) {
+		const change = Number(flagData.attributeChange);
+		const suffix = flagData.attributeChange === undefined || !Number.isFinite(change) ? '' : (change > 0 ? ` (+${change})` : change < 0 ? ` (${change})` : '');
+		kv.push({ k: localize('MODERN.EFFECTS_KV_ATTRIBUTE'), v: `${resolveAttribute(String(flagData.attributeName))}${suffix}` });
+	}
+	if (Number.isFinite(Number(flagData.level))) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_LEVEL'), v: String(Number(flagData.level)) });
 	}
 	return kv;
 }
@@ -114,11 +144,11 @@ export function buildGenericKv(flagData) {
 
 /** Eine Zeile des Effekte-Tabs (alles fuer das Template vorbereitet,
  *  Handlebars bekommt nur Plain Objects - A39-Lernweis). */
-export function buildEffectRow(effect, localize) {
+export function buildEffectRow(effect, localize, resolvers = {}) {
 	const flagData = readFlagData(effect);
 	const statusId = firstStatusId(effect?.statuses);
 	const family = detectEffectFamily(flagData);
-	const kv = [...buildEffectKv(flagData, localize), ...buildGenericKv(flagData)];
+	const kv = [...buildEffectKv(flagData, localize, resolvers), ...buildGenericKv(flagData)];
 	const subParts = [];
 	if (flagData?.mm2Bind?.sourceLabel) subParts.push(`${localize('MODERN.EFFECTS_KV_SOURCE')}: ${flagData.mm2Bind.sourceLabel}`);
 	if (flagData?.casterName) subParts.push(`${localize('MODERN.EFFECTS_KV_CASTER')}: ${flagData.casterName}`);
@@ -138,18 +168,22 @@ export function buildEffectRow(effect, localize) {
  * Gesamtkontext des Effekte-Tabs.
  * @param {Iterable} effects  AktiveEffekt-Dokumente des Aktors (foundry-
  *                            Collection oder Array; duck-getippt gelesen).
- * @param {object} options    { localize(key), canRemove(boolean) }
+ * @param {object} options    { localize(key), canRemove(boolean),
+ *                             resolveAbility(ref), resolveAttribute(ref) }
  *   canRemove liegt beim Aufrufer (player.js): isEditable && actor.isOwner.
+ *   resolveAbility/resolveAttribute (v1.3) werden an die Zeilen/Zellen
+ *   durchgereicht und kuratieren Kraft-/Attribut-Refs per i18n.
  *   Ohne Recht werden Zeilen reiner Anzeige (removable bleibt false) -
  *   der Tab selbst ist in limitedView eh nicht erreichbar.
  */
 export function buildEffectsContext(effects, options = {}) {
 	const localize = options.localize ?? ((key) => key);
 	const canRemove = options.canRemove === true;
+	const resolvers = { resolveAbility: options.resolveAbility, resolveAttribute: options.resolveAttribute };
 	const rows = [];
 	for (const effect of effects ?? []) {
 		if (!isActive(effect)) continue;
-		const row = buildEffectRow(effect, localize);
+		const row = buildEffectRow(effect, localize, resolvers);
 		if (!row.statusId && !readFlagData(effect)) continue; // reine Item-Transfer-Effekte ohne Engine-Anteil: kein Tab-Eintrag (v1)
 		row.removable = !!(canRemove && row.statusId);
 		rows.push(row);

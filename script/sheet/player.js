@@ -1086,10 +1086,27 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			/* EFFEKTE-TAB v1: Zeilen/Stati aus den LIVE-ActiveEffects (A39-
 			   Lernweis: Kontext-Klon friert Derived-Daten ein, deshalb hier
 			   direkt am Dokument); Entfernen nur mit Editier- UND Besitz-
-			   Recht - die Zeilen werden sonst reine Anzeige. */
+			   Recht - die Zeilen werden sonst reine Anzeige.
+			   v1.3 (Rudolfs Testrunde 1, Punkt 3): Kraft-/Attribut-Refs
+			   werden HIER aufgeloest (config-Map -> i18n-Key -> localize,
+			   Fallback roher Ref) und als Resolver in den puren Kontext-
+			   Bau injiziert - Engine-Refs wie "shapeshift"/"resolute"
+			   erscheinen nie roh in den Chips. */
 			effects: buildEffectsContext(this.actor.effects, {
 				localize: (key) => game.i18n.localize(key),
 				canRemove: !!(this.isEditable && this.actor.isOwner),
+				resolveAbility: (ref) => {
+					const key = game.symbaroum.config?.powersList?.[ref] ?? game.symbaroum.config?.abilitiesList?.[ref] ?? game.symbaroum.config?.traitsList?.[ref] ?? null;
+					if (!key) return ref;
+					const label = game.i18n.localize(key);
+					return label && label !== key ? label : ref;
+				},
+				resolveAttribute: (ref) => {
+					const key = game.symbaroum.config?.attributeLabels?.[ref] ?? null;
+					if (!key) return ref;
+					const label = game.i18n.localize(key);
+					return label && label !== key ? label : ref;
+				},
 			}),
 		};
 	}
@@ -1286,7 +1303,12 @@ export class PlayerSheet extends SymbaroumActorSheet {
 		   Zeile ruft removeCondition(statusId) - der deleteActiveEffect-Haken
 		   räumt die Begleitdaten (Marker, Chat-Verweise) mit; das rohe
 		   Löschen des ActiveEffect wäre an der Engine vorbei. ApplicationV2-
-		   Vorsicht (Lernweis): Element-Daten über ev.target.closest lesen. */
+		   Vorsicht (Lernweis): Element-Daten über ev.target.closest lesen.
+		   v1.3 (Rudolfs Testrunde 1, Punkt 3): Spieler-Entfernen nur mit
+		   SL-Freigabe (Freigabe-Karte per Whisper an alle GMs, Entscheidung
+		   in hooks.js am GM-Client), AUSNAHME: Effekte, deren Urheber-Aktor
+		   dem Spieler gehört, darf er direkt selbst abräumen. Ohne
+		   Online-SL wird die Anfrage blockiert (Rudolfs Klärantwort). */
 		const effectRemoveBtns = element.querySelectorAll('[data-effect-remove]');
 		for (const btn of effectRemoveBtns) {
 			btn.addEventListener('click', async (ev) => {
@@ -1294,7 +1316,44 @@ export class PlayerSheet extends SymbaroumActorSheet {
 				const removeBtn = ev.target.closest?.('[data-effect-remove]');
 				const statusId = removeBtn?.dataset?.effectRemove;
 				if (!statusId) return;
-				await this.actor.removeCondition(statusId);
+				/* SL entfernt direkt (wie v1). */
+				if (game.user.isGM) {
+					await this.actor.removeCondition(statusId);
+					return;
+				}
+				const effect = [...this.actor.effects].find((e) => [...(e.statuses ?? [])].includes(statusId));
+				const flagData = effect?.getFlag?.(game.system.id, 'flagData') ?? null;
+				/* Ausnahme: Effekt vom eigenen Charakter gewirkt - der
+				   Spieler ist Besitzer des Urhebers und darf selbst. */
+				const casterActor = flagData?.caster ? (game.actors.get(flagData.caster) ?? null) : null;
+				if (casterActor?.isOwner) {
+					await this.actor.removeCondition(statusId);
+					return;
+				}
+				/* Kein SL online: blockieren (Rudolfs Klärantwort zur
+				   Designrunde - Anfragen dürfen nicht unbemerkt verpuffen). */
+				if (!game.users.some((u) => u.active && u.isGM)) {
+					ui.notifications.warn(game.i18n.localize('MODERN.EFFECTS_REMOVE_NO_GM'));
+					return;
+				}
+				/* Freigabe-Karte an alle GMs (Muster: Konzentrations-/MM1-
+				   Anfragekarten). Der GM entscheidet am GM-Client (hooks.js):
+				   Ja = removeCondition dort, Nein = Whisper-Absage an den
+				   Antragsteller, dann Karte löschen. */
+				const format = (key, data) => game.i18n.format(key, data);
+				const chatData = {
+					speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize('DIALOG.SYSTEM_MESSAGE') }),
+					whisper: ChatMessage.getWhisperRecipients('GM'),
+					content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.localize('MODERN.EFFECTS_REMOVE_REQ_TITLE')}</h4><h4>${format('MODERN.EFFECTS_REMOVE_REQ_LINE', { playername: game.user.name, effectname: effect?.name ?? statusId, actorname: this.actor.name ?? '' })}</h4><p><button class="eff-remove-approve"><i class="fas fa-check"></i> ${game.i18n.localize('MODERN.EFFECTS_REMOVE_APPROVE')}</button> <button class="eff-remove-deny"><i class="fas fa-xmark"></i> ${game.i18n.localize('MODERN.EFFECTS_REMOVE_DENY')}</button></p></div></div>`,
+				};
+				chatData[`flags.${game.system.id}.effectsRemoveRequest`] = {
+					actorId: this.actor.id,
+					statusId,
+					requesterUserId: game.user.id,
+					effectName: effect?.name ?? statusId,
+					actorName: this.actor.name ?? '',
+				};
+				await ChatMessage.create(chatData);
 			});
 		}
 

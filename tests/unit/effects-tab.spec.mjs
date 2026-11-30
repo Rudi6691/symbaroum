@@ -18,6 +18,15 @@
  *    ebenfalls nicht (v1: nur Engine-Effekte).
  *  - i18n: alle vom Modul und Template referenzierten Keys existieren
  *    in de UND en mit identischen Platzhaltern (Paritaetsstil der Suite).
+ *
+ * v1.3 (Rudolfs Testrunde 1, Punkt 3): Kraft-/Attribut-Localization ueber
+ * injizierte Resolver (Engine-Refs wie "shapeshift"/"resolute" erscheinen
+ * nie roh; Fallback roher Ref bei unbekanntem Ref); attributeName/
+ * attributeChange als kuratierte Eigenschaftszeile, level als Stufe;
+ * casterName & Co. fallen aus dem generischen Fallback; Hintzeile ist aus
+ * dem Template ENTFERNT (Key EFFECTS_HINT geloescht); Spieler-Entfernen
+ * nur mit SL-Freigabe (Ausnahme: eigener Urheber-Aktor), Anker des
+ * Freigabe-Flows in player.js/hooks.js statisch verifiziert.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -89,6 +98,40 @@ describe("Effekte-Tab: kuratierte Key-Value-Labels", () => {
 		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_ABILITY"]);
 		expect(kv[0].v).toBe("Bardische Hymne");
 	});
+
+	it("v1.3: abilityRef wird ueber injizierten Resolver lokalisiert (Ref -> Label)", () => {
+		const resolveAbility = (ref) => (ref === "combathymn" ? "Kampfhymne" : ref);
+		const kv = buildEffectKv({ abilityRef: "combathymn" }, localizeDe, { resolveAbility });
+		expect(kv).toHaveLength(1);
+		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_ABILITY"]);
+		expect(kv[0].v).toBe("Kampfhymne");
+	});
+
+	it("v1.3: unbekannter abilityRef faellt auf den rohen Ref zurueck (kein undefined/leer)", () => {
+		const kv = buildEffectKv({ abilityRef: "unbekannteskraftref" }, localizeDe, { resolveAbility: (ref) => ref });
+		expect(kv).toHaveLength(1);
+		expect(kv[0].v).toBe("unbekannteskraftref");
+	});
+
+	it("v1.3: attributeName/attributeChange => kuratierte Eigenschaftszeile mit Suffix", () => {
+		const resolveAttribute = (ref) => (ref === "resolute" ? "Willenskraft" : ref);
+		const kv = buildEffectKv({ attributeName: "resolute", attributeChange: 1 }, localizeDe, { resolveAttribute });
+		expect(kv).toHaveLength(1);
+		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_ATTRIBUTE"]);
+		expect(kv[0].v).toBe("Willenskraft (+1)");
+		/* Negative Aenderung: Suffix mit Minus; Aenderung 0 ohne Suffix. */
+		expect(buildEffectKv({ attributeName: "resolute", attributeChange: -1 }, localizeDe, { resolveAttribute })[0].v).toBe("Willenskraft (-1)");
+		expect(buildEffectKv({ attributeName: "resolute", attributeChange: 0 }, localizeDe, { resolveAttribute })[0].v).toBe("Willenskraft");
+		/* Ohne Resolver (Default Identity): roher Ref, nie "undefined". */
+		expect(buildEffectKv({ attributeName: "resolute" }, localizeDe)[0].v).toBe("resolute");
+	});
+
+	it("v1.3: level => Stufen-Chip mit Zahl", () => {
+		const kv = buildEffectKv({ level: 2 }, localizeDe);
+		expect(kv).toHaveLength(1);
+		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_LEVEL"]);
+		expect(kv[0].v).toBe("2");
+	});
 });
 
 describe("Effekte-Tab: generischer flagData-Fallback", () => {
@@ -117,6 +160,36 @@ describe("Effekte-Tab: generischer flagData-Fallback", () => {
 
 	it("leere/null-Werte erscheinen nicht", () => {
 		expect(buildGenericKv({ empty: "", nul: null, undef: undefined, zero: 0 })).toHaveLength(1);
+	});
+
+	it("v1.3: kuratierte/Urheber-Schluessel erscheinen NICHT generisch (keine Dubletten, kein castername)", () => {
+		const kv = buildGenericKv({
+			abilityRef: "combathymn",
+			attributeName: "resolute",
+			attributeChange: 1,
+			attrSymbol: true,
+			level: 2,
+			casterName: "Sybara",
+			casterResolute: 13,
+			customNote: "Segen",
+		});
+		expect(kv).toHaveLength(1);
+		expect(kv[0].k).toBe("customNote");
+	});
+
+	it("v1.3: buildEffectRow reicht Resolver durch (Kraft-Chip lokalisiert, casterName nur Subline)", () => {
+		const resolveAbility = (ref) => (ref === "combathymn" ? "Kampfhymne" : ref);
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Kampfhymne (aktiv)", statuses: ["blessed"], flagData: { abilityRef: "combathymn", casterName: "Sybara", durationRounds: 3 } })],
+			{ localize: localizeDe, canRemove: false, resolveAbility },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const kvKeys = ctx.rows[0].kv.map((e) => e.k);
+		expect(kvKeys).toContain(deLang["MODERN.EFFECTS_KV_ABILITY"]);
+		expect(ctx.rows[0].kv.find((e) => e.k === deLang["MODERN.EFFECTS_KV_ABILITY"]).v).toBe("Kampfhymne");
+		/* casterName NICHT als generischer Chip, sondern in der Subline. */
+		expect(kvKeys).not.toContain("casterName");
+		expect(ctx.rows[0].sub).toContain("Sybara");
 	});
 });
 
@@ -191,7 +264,6 @@ describe("Effekte-Tab: i18n-Keys (de/en-Paritaet der Platzhalter)", () => {
 			"MODERN.EFFECTS_BOX_TITLE",
 			"MODERN.EFFECTS_EMPTY",
 			"MODERN.EFFECTS_REMOVE_TIP",
-			"MODERN.EFFECTS_HINT",
 			"MODERN.EFFECTS_FAMILY_BOUND",
 			"MODERN.EFFECTS_FAMILY_MAINTAIN",
 			"MODERN.EFFECTS_FAMILY_DOT",
@@ -203,6 +275,15 @@ describe("Effekte-Tab: i18n-Keys (de/en-Paritaet der Platzhalter)", () => {
 			"MODERN.EFFECTS_KV_ABILITY",
 			"MODERN.EFFECTS_KV_CASTER",
 			"MODERN.EFFECTS_KV_SOURCE",
+			/* v1.3: kuratierte Eigenschaft/Stufe + Freigabe-Flow. */
+			"MODERN.EFFECTS_KV_ATTRIBUTE",
+			"MODERN.EFFECTS_KV_LEVEL",
+			"MODERN.EFFECTS_REMOVE_REQ_TITLE",
+			"MODERN.EFFECTS_REMOVE_REQ_LINE",
+			"MODERN.EFFECTS_REMOVE_APPROVE",
+			"MODERN.EFFECTS_REMOVE_DENY",
+			"MODERN.EFFECTS_REMOVE_DENIED",
+			"MODERN.EFFECTS_REMOVE_NO_GM",
 		];
 		for (const key of keys) {
 			expect(deLang[key]).toBeDefined();
@@ -210,5 +291,49 @@ describe("Effekte-Tab: i18n-Keys (de/en-Paritaet der Platzhalter)", () => {
 		}
 		const ph = (template) => new Set([...String(template).matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
 		expect(ph(deLang["MODERN.EFFECTS_ROUNDS_VALUE"])).toStrictEqual(ph(enLang["MODERN.EFFECTS_ROUNDS_VALUE"]));
+		/* v1.3: Anfrage-/Absagetext mit identischen Platzhaltern je Sprache. */
+		expect(ph(deLang["MODERN.EFFECTS_REMOVE_REQ_LINE"])).toStrictEqual(ph(enLang["MODERN.EFFECTS_REMOVE_REQ_LINE"]));
+		expect(ph(deLang["MODERN.EFFECTS_REMOVE_DENIED"])).toStrictEqual(ph(enLang["MODERN.EFFECTS_REMOVE_DENIED"]));
+	});
+
+	it("v1.3: geloeschter Hint-Key existiert nirgends mehr (Template und Sprachen)", () => {
+		expect(deLang["MODERN.EFFECTS_HINT"]).toBeUndefined();
+		expect(enLang["MODERN.EFFECTS_HINT"]).toBeUndefined();
+	});
+});
+
+describe("Effekte-Tab v1.3: statische Anker des Freigabe-Flows", () => {
+	const effectsHbs = readFileSync(repoPath("template", "sheet", "modern", "tab", "effects.hbs"), "utf8");
+	const playerJs = readFileSync(repoPath("script", "sheet", "player.js"), "utf8");
+	const hooksJs = readFileSync(repoPath("script", "common", "hooks.js"), "utf8");
+
+	it("effects.hbs: Hintzeile (m-hint/EFFECTS_HINT) entfernt, kuratierte Chips bleiben", () => {
+		expect(effectsHbs).not.toContain("m-hint");
+		expect(effectsHbs).not.toContain("EFFECTS_HINT");
+		expect(effectsHbs).toContain("m-eff-kv");
+	});
+
+	it("player.js: Resolver injiziert (Kraft/Attribut nie roh) + Entfernen-Flow mit GM-Direktpfad", () => {
+		/* Kontext: Resolver haengen am buildEffectsContext-Aufruf. */
+		expect(playerJs).toContain("resolveAbility");
+		expect(playerJs).toContain("resolveAttribute");
+		expect(playerJs).toContain("powersList");
+		expect(playerJs).toContain("attributeLabels");
+		/* Entfernen: SL direkt, Ausnahme eigener Urheber, kein SL online =
+		   blockieren, sonst Freigabe-Karte. */
+		expect(playerJs).toContain("if (game.user.isGM)");
+		expect(playerJs).toContain("casterActor?.isOwner");
+		expect(playerJs).toContain("MODERN.EFFECTS_REMOVE_NO_GM");
+		expect(playerJs).toContain("effectsRemoveRequest");
+		expect(playerJs).toContain("getWhisperRecipients('GM')");
+	});
+
+	it("hooks.js: GM-Entscheidung mit Doppelklick-Guard und Absage-Whisper", () => {
+		expect(hooksJs).toContain("effectsRemoveRequest");
+		expect(hooksJs).toContain("eff-remove-approve");
+		expect(hooksJs).toContain("eff-remove-deny");
+		expect(hooksJs).toContain("MODERN.EFFECTS_REMOVE_DENIED");
+		expect(hooksJs).toContain("decided: true");
+		expect(hooksJs).toContain("removeCondition(fresh.statusId)");
 	});
 });

@@ -8,6 +8,10 @@
     Foundry-Daueranzeige (Elixiere-v1.4.1-Lernweis: V14-Core supprimiert
     {value,units}-Dauer als expired). Der Tab liegt im limitedView-Block
     des Wurzel-Templates (Beobachter sehen nur Biographie).
+    v1.3 (Rudolfs Testrunde 1, Punkt 3): Hinweiszeile zu Rundenzaehler und
+    Restdaten ENTFERNT - die kuratierten Chips (Restlaufzeit, Urheber, Kraft,
+    Eigenschaft, Stufe) tragen die Info nun selbst; die Lernweis-Doku lebt
+    im Quellcode-Kommentar (effectsTab.js).
     Zeilendaten: script/common/effectsTab.js (pure, getestet), Kontext:
     player.js _prepareModernContext. --}}
 <div class="m-effects">
@@ -55,9 +59,6 @@
                 {{/if}}
             </div>
             {{/each}}
-        </div>
-        <div class="m-eff-hinthold">
-            <div class="m-hint">{{localize "MODERN.EFFECTS_HINT"}}</div>
         </div>
         {{else}}
         <div class="m-box-b">

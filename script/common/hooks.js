@@ -2835,6 +2835,49 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 		}
 	}
 	/* ================================================================
+	 * EFFEKTE-TAB v1.3 (Rudolfs Testrunde 1, Punkt 3, Freigabe
+	 * 30.11.2026): Freigabe-Karte fuer Spieler-Entfernen. Ein Spieler
+	 * ohne SL-Recht darf einen Effekt nur abraeumen, wenn er den
+	 * Urheber-Aktor besitzt (Ausnahme im player.js-Listener) - sonst
+	 * erzeugt sein Entfernen-Klick diese Karte (Whisper an alle GMs,
+	 * Flag effectsRemoveRequest). Der GM entscheidet HIER am GM-
+	 * Client: Ja = removeCondition am Aktor (deleteActiveEffect-Haken
+	 * raeumt Begleitdaten), Nein = Whisper-Absage an den Antragsteller;
+	 * danach verschwindet die Karte. Doppelklick-Schutz: decided-Flag
+	 * (frisch geholt, nicht aus dem Render-Kontext - zwei GMs koennen
+	 * dieselbe Karte offen haben).
+	 * ================================================================ */
+	const effectsRemoveRequest = await chatItem.getFlag(game.system.id, 'effectsRemoveRequest');
+	if (effectsRemoveRequest) {
+		const decide = async (approved) => {
+			if (!game.user.isGM) return;
+			const fresh = await chatItem.getFlag(game.system.id, 'effectsRemoveRequest');
+			if (!fresh || fresh.decided) return;
+			await chatItem.setFlag(game.system.id, 'effectsRemoveRequest', { ...fresh, decided: true });
+			if (approved) {
+				const actor = game.actors.get(fresh.actorId) ?? canvas.tokens?.placeables?.find((t) => t.actor?.id === fresh.actorId)?.actor ?? null;
+				if (actor) await actor.removeCondition(fresh.statusId);
+			} else {
+				await ChatMessage.create({
+					speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize('DIALOG.SYSTEM_MESSAGE') }),
+					whisper: [fresh.requesterUserId],
+					content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('MODERN.EFFECTS_REMOVE_DENIED', { effectname: fresh.effectName ?? fresh.statusId })}</p></div></div></div>`,
+				});
+			}
+			await chatItem.delete();
+		};
+		for (const s of html.querySelectorAll('.eff-remove-approve')) {
+			s.addEventListener('click', async () => {
+				await decide(true);
+			});
+		}
+		for (const s of html.querySelectorAll('.eff-remove-deny')) {
+			s.addEventListener('click', async () => {
+				await decide(false);
+			});
+		}
+	}
+	/* ================================================================
 	 * MM-Paket 2 v1 (Rudolfs Baufreigabe 24.11.2026, Konzept Rev. 2):
 	 * Karten-Button-Handler der klickbaren Kampfkontroll-Merkmale.
 	 * Alle Proben laufen als lokale 1W20-Vergleichswuerfe auf dem

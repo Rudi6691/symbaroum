@@ -6785,9 +6785,10 @@ dialog.symb-dialog.chain-confirm:not(.modern-dialog) footer button {
    dann EINE m-box mit den Zeilen aktiver Engine-Effekte. Zeilenstruktur
    wiederverwendet m-inv-row-Bildgroesse (m-item-img) und m-st-Chips; neu
    sind nur die Familien-Farbungen (m-st-bound/maintain/dot/bonus), die
-   kuratierten Key-Value-Chips, der Entfernen-Button und das Rail-Abzeichen
+   kuratierten Key-Value-Chips, den Entfernen-Button und das Rail-Abzeichen
    (Zaehler am Effekte-Reiter, 0 = unsichtbar). Kein Foundry-Dauer-Rahmen:
-   Restlaufzeiten kommen aus flagData (m-hint unter der Liste). */
+   Restlaufzeiten kommen aus flagData (v1.3: Hintzeile entfernt, die
+   kuratierten Chips tragen die Info selbst). */
 .symbaroum.sheet.actor .modern-root .m-eff-row {
   display: flex;
   align-items: flex-start;
@@ -6904,10 +6905,6 @@ dialog.symb-dialog.chain-confirm:not(.modern-dialog) footer button {
 .symbaroum.sheet.actor .modern-root .m-eff-empty i {
   font-size: 1.4rem;
   opacity: 0.7;
-}
-
-.symbaroum.sheet.actor .modern-root .m-eff-hinthold {
-  padding: 0 0.5rem 0.4rem;
 }
 
 /* Zaehler-Abzeichen am Effekte-Reiter der Rail (Designrunde 30.11.,
