@@ -10424,6 +10424,23 @@ async function mm2WebZonePlace(functionStuff) {
   }
 }
 
+/* MASTER-BIND v1.5 (Rudolfs Baufreigabe 30.11.2026): Andock-Entscheidung
+   fuer angedockte Maintain-Fesseln. Eine aktiv aufrechterhaltene Kraft mit
+   bindSources-Eintrag (dockedMaintain) bekommt an FRISCHEN Anwendungen
+   (standardPowerResult, aktiv aufrechterhaltene Symbole) Quellen-Daten:
+   mm2Bind.source = Faehigkeits-Referenz, mm2Bind.sourceLabel = Zauberer-
+   name (Rudolfs Suffix-Entscheidung: konkrete Quelle wie bei Fangend der
+   Waffenname). Die Effekt-ID muss zur Registry-Condition passen (Erdfessel:
+   bind; Schlingranken: eigene entanglingvines-Condition), alle weiteren
+   Maintain-Kraefte (Fluch, Verwirrung, Dornenmantel ...) bleiben ohne
+   mm2Bind. Reine Andockung: Befreiung laeuft weiter in der Maintain-Kette,
+   keine Verhaltensaenderung; keine retroaktive Umbenennung (R1-Praezedenz). */
+export function mm2BindDockFlag(abilityRef, effectId, actingCharName) {
+  const cfg = game.symbaroum.config?.bindSources?.[abilityRef];
+  if (cfg?.dockedMaintain !== true || cfg.conditionId !== effectId) return {};
+  return { mm2Bind: { source: abilityRef, ...(actingCharName ? { sourceLabel: actingCharName } : {}) } };
+}
+
 /* ==================================================================
    MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026, 4-Ent-
    scheidungs-Runde + Quellen-Suffix): zentraler Fessel-Rahmen, analog
@@ -17174,6 +17191,10 @@ export async function standardPowerResult(rollData, functionStuff) {
             ? { maintained: true }
             : {}),
           ...(functionStuff.ability?.reference === "markoftorment" && functionStuff.powerLvl.level > 1 ? { attackerFavour: true } : {}),
+          /* MASTER-BIND v1.5: angedockte Maintain-Fessel (Erdfessel bind /
+             Schlingranken entanglingvines) - Quellen-Daten am frischen
+             Anwendungs-Flag, Zauberername als Suffix-Quelle. */
+          ...mm2BindDockFlag(functionStuff.ability?.reference, effect.id, functionStuff.actingCharName),
           casterId: functionStuff.actor.id,
           abilityRef: functionStuff.ability?.reference,
           casterResolute: getAttributeValue(functionStuff.actor, "resolute"),

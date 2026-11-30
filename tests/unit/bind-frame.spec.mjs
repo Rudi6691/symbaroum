@@ -89,7 +89,7 @@ const bindFlag = (mm2Bind) => ({ mm2Bind });
 
 describe("Master-Bind: Quellen-Registry bindSources", () => {
 	it("fuehrt die bestehenden MM2-Quellen und den neuen Consumer fangend", () => {
-		expect(Object.keys(SYMBAROUM.bindSources).sort()).toEqual(["claws", "devoured", "embrace", "fangend", "web"]);
+		expect(Object.keys(SYMBAROUM.bindSources).sort()).toEqual(["claws", "devoured", "earthbinding", "embrace", "entanglingvines", "fangend", "web"]);
 	});
 
 	it("fangend: aktionsbasierter Rhythmus, ANGREIFER wuerfelt die Halte-Probe [Praezision<-Gewandtheit]", () => {

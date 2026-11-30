@@ -2158,6 +2158,13 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 							if (flagData.casterId) {
 								conditionData = { caster: flagData.casterId, ability: flagData.abilityRef, resolute: flagData.casterResolute, casterName: flagData.casterName };
 							}
+							// MASTER-BIND v1.5: Quellen-Daten der angedockten Maintain-
+							// Fessel (Schlingranken/Erdfessel) reiten wie dot/turnEnd/
+							// maintained mit - die Suffix-Mechanik in actor.js
+							// addCondition liest flagData.mm2Bind (Zauberername).
+							if (flagData.mm2Bind) {
+								conditionData = foundry.utils.mergeObject(conditionData ?? {}, { mm2Bind: flagData.mm2Bind });
+							}
 							if (flagData.dot) {
 								const engineData = { dot: flagData.dot };
 								// v1.2: dot + turnEnd (elixir path) runs on the A34 turn-end clock -

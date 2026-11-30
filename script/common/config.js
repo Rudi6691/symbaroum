@@ -2267,6 +2267,29 @@ SYMBAROUM.bindSources = {
     holdAttack: "precise",
     holdDefense: "quick",
   },
+  /* MASTER-BIND v1.5 (Rudolfs Baufreigabe 30.11.2026): Schlingranken und
+     Erdfessel docken an - REINE ANDOCKUNG (Rudolfs Entscheidung: die RAW-
+     getreue Befreiung bleibt in der Maintain-Kette, A23/A25 unberuehrt),
+     rhythm "round" wie im urspruenglichen R1-Registry-Design vorgesehen.
+     dockedMaintain markiert die Maintain-Kraft, deren frische Anwendungen
+     Quellen-Daten (mm2Bind) bekommen; der Suffix nennt die KONKRETE Quelle
+     (Zauberername, Rudolfs Suffix-Entscheidung nach Fangend-Muster), das
+     Registry-Label bleibt Fallback. Schlingranken behaelt die EIGENE
+     Condition (entanglingvines), Erdfessel setzt wie bisher bind. */
+  entanglingvines: {
+    conditionId: "entanglingvines",
+    labelKey: "POWER_LABEL.ENTANGLING_VINES",
+    rhythm: "round",
+    liberateRoller: "victim",
+    dockedMaintain: true,
+  },
+  earthbinding: {
+    conditionId: "bind",
+    labelKey: "POWER_LABEL.EARTH_BINDING",
+    rhythm: "round",
+    liberateRoller: "victim",
+    dockedMaintain: true,
+  },
 };
 /* MM-Paket 2 v1.2 Cross-Flag-Waffen (Konzept Runde 3, Teil A - Commit 1,
    Rudolfs Freigabe 25.11.2026): Merkmale als ADDITIVE Waffen. Die
