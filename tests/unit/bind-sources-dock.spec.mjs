@@ -13,7 +13,9 @@
  *  - (2) QUELLEN-SUFFIX MIT ZAUBERERNAME: mm2BindDockFlag() in item.js
  *    haengt an FRISCHEN Anwendungen der angedockten Kraefte Quellen-Daten
  *    (mm2Bind.source + sourceLabel = Zauberername, Muster Fangend mit
- *    Waffenname); hooks.js reitet mm2Bind wie dot/turnEnd/maintained in
+ *    Waffenname) im Aktiv-Maintain-Push (v1.5.1-Fix: v1.5 dockte noch im
+ *    addTargetEffect-Block, den die angedockten Kraefte nie erreichen);
+ *    hooks.js reitet mm2Bind wie dot/turnEnd/maintained in
  *    die Condition, actor.js addCondition baut den Suffix (Registry-Label
  *    als Fallback). KEINE retroaktive Umbenennung (R1-Praezedenz).
  *  - (3) ABGRENZUNG: alle weiteren Maintain-Kraefte (Fluch, Willen beugen,
@@ -176,9 +178,21 @@ describe("Master-Bind v1.5: Quellen-Suffix der angedockten Fesseln", () => {
 /* -------------------------------------------- */
 
 describe("Master-Bind v1.5: statische Anker", () => {
-	it("item.js ruft mm2BindDockFlag an der Maintain-Push-Stelle", () => {
+	it("item.js ruft mm2BindDockFlag IM Aktiv-Maintain-Push (v1.5.1-Fix)", () => {
 		const src = readFileSync(repoPath("script", "common", "item.js"), "utf8");
-		expect(src.includes("...mm2BindDockFlag(functionStuff.ability?.reference, effect.id, functionStuff.actingCharName),")).toBe(true);
+		const call = "...mm2BindDockFlag(functionStuff.ability?.reference, effect.id, functionStuff.actingCharName),";
+		// Aufruf sitzt ZWISCHEN der aktiv-Maintain-Block-Bedingung und dem
+		// naechsten removeEffect-Block (v1.5.1-Fix: Erdfessel und Schlingranken
+		// legen ihre frischen Anwendungen NUR hier ab, nicht im addTargetEffect-Block)
+		const pushStart = src.indexOf("!functionStuff.isMaintained && functionStuff.activelyMaintainedTargetEffect.length > 0");
+		expect(pushStart).toBeGreaterThan(-1);
+		const callIdx = src.indexOf(call, pushStart);
+		expect(callIdx).toBeGreaterThan(pushStart);
+		const pushEnd = src.indexOf("removeEffect", pushStart);
+		expect(pushEnd).toBeGreaterThan(callIdx);
+		const addStart = src.indexOf("functionStuff.addTargetEffect.length > 0");
+		expect(addStart).toBeGreaterThan(-1);
+		expect(src.slice(addStart, pushStart).includes(call)).toBe(false);
 	});
 
 	it("hooks.js reitet mm2Bind in die Condition (wie dot/turnEnd/maintained)", () => {

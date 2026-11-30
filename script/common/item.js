@@ -17191,10 +17191,6 @@ export async function standardPowerResult(rollData, functionStuff) {
             ? { maintained: true }
             : {}),
           ...(functionStuff.ability?.reference === "markoftorment" && functionStuff.powerLvl.level > 1 ? { attackerFavour: true } : {}),
-          /* MASTER-BIND v1.5: angedockte Maintain-Fessel (Erdfessel bind /
-             Schlingranken entanglingvines) - Quellen-Daten am frischen
-             Anwendungs-Flag, Zauberername als Suffix-Quelle. */
-          ...mm2BindDockFlag(functionStuff.ability?.reference, effect.id, functionStuff.actingCharName),
           casterId: functionStuff.actor.id,
           abilityRef: functionStuff.ability?.reference,
           casterResolute: getAttributeValue(functionStuff.actor, "resolute"),
@@ -17256,6 +17252,14 @@ export async function standardPowerResult(rollData, functionStuff) {
             ? { maintained: true }
             : {}),
           ...(functionStuff.ability?.reference === "markoftorment" && functionStuff.powerLvl.level > 1 ? { attackerFavour: true } : {}),
+          /* MASTER-BIND v1.5.1: angedockte Maintain-Fessel (Erdfessel bind /
+             Schlingranken entanglingvines) - Quellen-Daten am frischen
+             Anwendungs-Flag, Zauberername als Suffix-Quelle. v1.5 dockte
+             im addTargetEffect-Block, den diese Kraefte nie erreichen
+             (Testrunde Punkte 8+9 ohne Suffix); v1.5.1 versetzt den Dock
+             in den Aktiv-Maintain-Push, wo beide ihre frischen Anwendungen
+             ablegen. */
+          ...mm2BindDockFlag(functionStuff.ability?.reference, effect.id, functionStuff.actingCharName),
           casterId: functionStuff.actor.id,
           abilityRef: functionStuff.ability?.reference,
           casterResolute: getAttributeValue(functionStuff.actor, "resolute"),
