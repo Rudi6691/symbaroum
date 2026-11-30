@@ -30,27 +30,12 @@
     </div>
 
     <hr />
-
-    <div class="form-group">
-        <label>{{localize "MODERN.DESIGN_ICONS"}}</label>
-        <div class="form-fields icon-grid">
-            <label class="icon-field"><span class="icon-preview"><i class="{{icons.combat}}"></i></span><input type="text" name="icons.combat" value="{{icons.combat}}" data-dtype="String" /></label>
-            <label class="icon-field"><span class="icon-preview"><i class="{{icons.powers}}"></i></span><input type="text" name="icons.powers" value="{{icons.powers}}" data-dtype="String" /></label>
-            <label class="icon-field"><span class="icon-preview"><i class="{{icons.gear}}"></i></span><input type="text" name="icons.gear" value="{{icons.gear}}" data-dtype="String" /></label>
-            <label class="icon-field"><span class="icon-preview"><i class="{{icons.bio}}"></i></span><input type="text" name="icons.bio" value="{{icons.bio}}" data-dtype="String" /></label>
-            <label class="icon-field"><span class="icon-preview"><i class="{{icons.notes}}"></i></span><input type="text" name="icons.notes" value="{{icons.notes}}" data-dtype="String" /></label>
-        </div>
-        <p class="notes">{{localize "MODERN.DESIGN_ICONS_HINT"}}</p>
-        <ul class="notes">
-            <li>{{localize "MODERN.DESIGN_ICON_COMBAT"}}: <code>{{icons.combat}}</code></li>
-            <li>{{localize "MODERN.DESIGN_ICON_POWERS"}}: <code>{{icons.powers}}</code></li>
-            <li>{{localize "MODERN.DESIGN_ICON_GEAR"}}: <code>{{icons.gear}}</code></li>
-            <li>{{localize "MODERN.DESIGN_ICON_BIO"}}: <code>{{icons.bio}}</code></li>
-            <li>{{localize "MODERN.DESIGN_ICON_NOTES"}}: <code>{{icons.notes}}</code></li>
-        </ul>
-    </div>
-
-    <hr />
+    {{!-- FESTE TAB-ICONS (30.11., Rudolfs Entscheidung in der Effekte-Tab-
+        Designrunde): der Icon-Block des Design-Dialogs ist entfallen - die
+        Rail-Icons stehen als Konstante in MODERN_TAB_ICONS
+        (script/common/modernSheetConfig.js) und sind nicht mehr pro Welt
+        konfigurierbar. Alt-Designs mit gespeicherten icons-Schluesseln
+        werden beim Lesen ignoriert. --}}
     <div class="form-group buttons-save">
         <button type="submit" data-action="submit"><b>{{localize "SYMBAROUM.OPTIONAL_SUBMIT_BUTTON"}}</b></button>
         <button type="button" data-action="resetDefaults"><b>{{localize "MODERN.DESIGN_RESET"}}</b></button>

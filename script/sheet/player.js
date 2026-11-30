@@ -1067,7 +1067,10 @@ export class PlayerSheet extends SymbaroumActorSheet {
 
 		return {
 			theme: design.theme === 'classic' ? 'classic' : 'dark',
-			tabIcons: { ...design.icons },
+			/* FESTE TAB-ICONS (30.11., Rudolfs Entscheidung): die Rail-Icons
+			   stehen als Literale im Template (player-modern.hbs), Quelle
+			   der Konstante ist MODERN_TAB_ICONS in modernSheetConfig.js -
+			   tabIcons ist aus dem Blattkontext entfallen. */
 			showShadow: !!(game.user.isGM || this.actor.isOwner),
 			/* Kosmetik v1 (Rudolfs Wunsch): eingeschränkte Ansicht für Nutzer
 			   mit limitierten oder Beobachter-Rechten (LIMITED/OBSERVER).

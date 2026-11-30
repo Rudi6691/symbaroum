@@ -5,9 +5,13 @@
  *  - Welt-Settings-Block "Alternative Spieler- und Monsterblätter" (nur GM):
  *    Aktivierungs-Checkbox (Default AUS) + Taste "Designeinstellungen…".
  *  - Der Designeinstellungs-Dialog (GM, registerMenu): Farbwelt (dunkel/klassisch),
- *    Belastungsvariante (Halbrund-Gauge / Segmentring), Tab-Icons
- *    (Foundry Font Awesome free/solid) und die Standard-Ansicht für alle Nutzer.
- *  - Individuelle Präferenz pro Nutzer (klassisch/modern), welt-weit gespeichert:
+ *    Belastungsvariante (Halbrund-Gauge / Segmentring) und die Standard-
+ *    Ansicht fuer alle Nutzer. Die TAB-ICONS sind seit dem 30.11.2026 FEST
+ *    (Rudolfs Entscheidung: die Spieler haben sich an die Icons gewoehnt) -
+ *    MODERN_TAB_ICONS unten ist die einzige Icon-Quelle, der Dialog hat kein
+ *    Icon-Feld mehr, und in Welt-Designs gespeicherte Alt-Icons werden
+ *    ignoriert (bleiben harmlos liegen, kein Zwangs-Cleanup noetig).
+ *  - Individuelle Praeferenz pro Nutzer (klassisch/modern), welt-weit gespeichert:
  *    User-Flags (game.user.setFlag) - Foundry erlaubt Nicht-GM-Nutzern keine
  *    Schreibzugriffe auf Welt-Settings, User-Flags sind genauso welt-persistiert
  *    und pro Nutzer schreibbar (browser-unabhängig).
@@ -25,14 +29,21 @@ export const MODERN_SHEET_DEFAULT_DESIGN = {
 	theme: 'dark',
 	gauge: 'half',
 	defaultStyle: 'classic',
-	icons: {
-		combat: 'fas fa-hand-fist',
-		powers: 'fas fa-wand-magic-sparkles',
-		gear: 'fas fa-bag-shopping',
-		bio: 'fas fa-book-open',
-		notes: 'fas fa-feather-pointed',
-	},
 };
+
+/** FESTE Tab-Icons der modernen Rail (30.11.2026, Rudolfs Entscheidung in
+ *  der Effekte-Tab-Designrunde: die konfigurierbaren Welt-Design-Icons
+ *  werden stillgelegt - die Spieler haben sich an diese Icons gewoehnt).
+ *  Einzige Icon-Quelle fuer player-modern.hbs; der GM-Design-Dialog hat
+ *  seitdem kein Icon-Feld mehr. */
+export const MODERN_TAB_ICONS = Object.freeze({
+	combat: 'fas fa-hand-fist',
+	effects: 'fas fa-person-rays',
+	powers: 'fas fa-wand-magic-sparkles',
+	gear: 'fas fa-bag-shopping',
+	bio: 'fas fa-book-open',
+	notes: 'fas fa-feather-pointed',
+});
 
 /**
  * Wirksamkeits-Gesamtstand des Designs (gespeichert + Defaults gemischt).
@@ -46,12 +57,11 @@ export function getModernSheetDesign() {
 		stored = {};
 	}
 	const design = foundry.utils.mergeObject(foundry.utils.deepClone(MODERN_SHEET_DEFAULT_DESIGN), stored);
-	// Robustheit gegen leere/icon-only Einträge aus dem Dialog
-	for (const key of Object.keys(MODERN_SHEET_DEFAULT_DESIGN.icons)) {
-		if (typeof design.icons?.[key] !== 'string' || !design.icons[key].trim()) {
-			design.icons[key] = MODERN_SHEET_DEFAULT_DESIGN.icons[key];
-		}
-	}
+	// Feste Icons (30.11.): ein liegender 'icons'-Schluessel aus Alt-Welt-
+	// Designs wird aktiv entfernt (MODERN_TAB_ICONS ist die einzige Icon-
+	// Quelle); im Welt-Setting selbst bleibt er unangetastet liegen und
+	// stoert niemanden.
+	delete design.icons;
 	if (design.theme !== 'classic') design.theme = 'dark';
 	if (design.gauge !== 'ring') design.gauge = 'half';
 	if (design.defaultStyle !== 'modern') design.defaultStyle = 'classic';
@@ -256,28 +266,16 @@ export class ModernSheetConfig extends HandlebarsApplicationMixin(Application) {
 			theme: design.theme,
 			gauge: design.gauge,
 			defaultStyle: design.defaultStyle,
-			icons: design.icons,
 		};
 	}
 
 	static async #submitHandler(event, form, formData) {
 		event.preventDefault();
 		const formFields = foundry.utils.expandObject(formData.object);
-		const clean = (value, fallback) => {
-			const text = String(value ?? '').trim();
-			return text || fallback;
-		};
 		await game.settings.set('symbaroum', 'modernSheetDesign', {
 			theme: formFields.theme === 'classic' ? 'classic' : 'dark',
 			gauge: formFields.gauge === 'ring' ? 'ring' : 'half',
 			defaultStyle: formFields.defaultStyle === 'modern' ? 'modern' : 'classic',
-			icons: {
-				combat: clean(formFields.icons?.combat, MODERN_SHEET_DEFAULT_DESIGN.icons.combat),
-				powers: clean(formFields.icons?.powers, MODERN_SHEET_DEFAULT_DESIGN.icons.powers),
-				gear: clean(formFields.icons?.gear, MODERN_SHEET_DEFAULT_DESIGN.icons.gear),
-				bio: clean(formFields.icons?.bio, MODERN_SHEET_DEFAULT_DESIGN.icons.bio),
-				notes: clean(formFields.icons?.notes, MODERN_SHEET_DEFAULT_DESIGN.icons.notes),
-			},
 		});
 		closeOpenRollDialogs();
 		renderAllActorSheets();

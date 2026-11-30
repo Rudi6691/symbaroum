@@ -42,17 +42,17 @@
 
     <nav class="modern-rail tabs" data-group="modern" data-tooltip-direction="LEFT">
         {{#unless modern.limitedView}}
-        <button type="button" class="modern-rail-btn" data-tab="combat" data-tooltip="{{localize 'MODERN.TAB_COMBAT'}}"><i class="{{modern.tabIcons.combat}}"></i></button>
+        <button type="button" class="modern-rail-btn" data-tab="combat" data-tooltip="{{localize 'MODERN.TAB_COMBAT'}}"><i class="fas fa-hand-fist"></i></button>
         {{!-- Effekte-Reiter: FESTES Icon (Designrunde 30.11., bewusst kein
             Design-Dialog-Feld - der GM-Design-Dialog bleibt unberuehrt) plus
             Abzeichen mit der Anzahl aktiver Effekte (0 = unsichtbar). --}}
         <button type="button" class="modern-rail-btn" data-tab="effects" data-tooltip="{{localize 'MODERN.TAB_EFFECTS'}}"><i class="fas fa-person-rays"></i>{{#if modern.effects.count}}<span class="modern-rail-badge">{{modern.effects.count}}</span>{{/if}}</button>
-        <button type="button" class="modern-rail-btn" data-tab="powers" data-tooltip="{{localize 'MODERN.TAB_POWERS'}}"><i class="{{modern.tabIcons.powers}}"></i></button>
-        <button type="button" class="modern-rail-btn" data-tab="gear" data-tooltip="{{localize 'MODERN.TAB_GEAR'}}"><i class="{{modern.tabIcons.gear}}"></i></button>
+        <button type="button" class="modern-rail-btn" data-tab="powers" data-tooltip="{{localize 'MODERN.TAB_POWERS'}}"><i class="fas fa-wand-magic-sparkles"></i></button>
+        <button type="button" class="modern-rail-btn" data-tab="gear" data-tooltip="{{localize 'MODERN.TAB_GEAR'}}"><i class="fas fa-bag-shopping"></i></button>
         {{/unless}}
-        <button type="button" class="modern-rail-btn" data-tab="bio" data-tooltip="{{localize 'MODERN.TAB_BIO'}}"><i class="{{modern.tabIcons.bio}}"></i></button>
+        <button type="button" class="modern-rail-btn" data-tab="bio" data-tooltip="{{localize 'MODERN.TAB_BIO'}}"><i class="fas fa-book-open"></i></button>
         {{#unless modern.limitedView}}
-        <button type="button" class="modern-rail-btn" data-tab="notes" data-tooltip="{{localize 'MODERN.TAB_NOTES'}}"><i class="{{modern.tabIcons.notes}}"></i></button>
+        <button type="button" class="modern-rail-btn" data-tab="notes" data-tooltip="{{localize 'MODERN.TAB_NOTES'}}"><i class="fas fa-feather-pointed"></i></button>
         {{/unless}}
     </nav>
 </div>
