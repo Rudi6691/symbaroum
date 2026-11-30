@@ -21,14 +21,9 @@
         </div>
     </div>
 
-    <div class="form-group">
-        <label>{{localize "MODERN.DESIGN_DEFAULT_STYLE"}}</label>
-        <div class="form-fields radio">
-            <label class="checkbox"><input type="radio" name="defaultStyle" value="classic" {{#ife defaultStyle 'classic'}}checked{{/ife}} /> {{localize "MODERN.DESIGN_STYLE_CLASSIC"}}</label>
-            <label class="checkbox"><input type="radio" name="defaultStyle" value="modern" {{#ife defaultStyle 'modern'}}checked{{/ife}} /> {{localize "MODERN.DESIGN_STYLE_MODERN"}}</label>
-        </div>
-    </div>
-
+    {{!-- STILLLEGUNG KLASSISCHE ANSICHT, STUFE 1 (30.11.): der Block
+        "Standard-Ansicht fuer alle Nutzer" ist entfallen - die modernisierte
+        Ansicht ist die einzige; defaultStyle wird nicht mehr gepflegt. --}}
     <hr />
     {{!-- FESTE TAB-ICONS (30.11., Rudolfs Entscheidung in der Effekte-Tab-
         Designrunde): der Icon-Block des Design-Dialogs ist entfallen - die

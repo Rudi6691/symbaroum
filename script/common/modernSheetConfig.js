@@ -24,11 +24,13 @@
  */
 const { HandlebarsApplicationMixin, Application } = foundry.applications.api;
 
-/** Standard-Design der alternativen Blätter (Rudolfs Mockup-Defaults). */
+/** Standard-Design der alternativen Blätter (Rudolfs Mockup-Defaults).
+ *  Stilllegung klassische Ansicht, Stufe 1 (30.11.): 'defaultStyle' ist mit
+ *  der Ansichts-Wahl entfallen - der Dialog bietet nur noch Farbwelt und
+ *  Belastungsvariante an. */
 export const MODERN_SHEET_DEFAULT_DESIGN = {
 	theme: 'dark',
 	gauge: 'half',
-	defaultStyle: 'classic',
 };
 
 /** FESTE Tab-Icons der modernen Rail (30.11.2026, Rudolfs Entscheidung in
@@ -47,7 +49,7 @@ export const MODERN_TAB_ICONS = Object.freeze({
 
 /**
  * Wirksamkeits-Gesamtstand des Designs (gespeichert + Defaults gemischt).
- * @returns {{theme: string, gauge: string, defaultStyle: string, icons: object}}
+ * @returns {{theme: string, gauge: string}}
  */
 export function getModernSheetDesign() {
 	let stored = {};
@@ -62,21 +64,27 @@ export function getModernSheetDesign() {
 	// Quelle); im Welt-Setting selbst bleibt er unangetastet liegen und
 	// stoert niemanden.
 	delete design.icons;
+	// Stilllegung klassische Ansicht, Stufe 1 (30.11.): der 'defaultStyle'-
+	// Schluessel ist mit der Ansichts-Wahl entfallen; liegende Alt-Werte
+	// werden beim Lesen entfernt (im Setting selbst bleibt alles liegen).
+	delete design.defaultStyle;
 	if (design.theme !== 'classic') design.theme = 'dark';
 	if (design.gauge !== 'ring') design.gauge = 'half';
-	if (design.defaultStyle !== 'modern') design.defaultStyle = 'classic';
 	return design;
 }
 
 /**
- * Ansicht des aktuellen Nutzers (klassisch/modern). Reihenfolge:
- * User-Flag (individuell) > Design-Default (GM) > klassisch.
- * @returns {'modern'|'classic'}
+ * STILLLEGUNG KLASSISCHE ANSICHT, STUFE 1 (Rudolfs Entscheidung 30.11.2026):
+ * Die modernisierte Ansicht ist die EINZIGE Blattansicht. Diese Funktion
+ * liefert deshalb konstant 'modern' - das User-Flag 'modernSheetStyle'
+ * bleibt bei Altnutzern unberuehrt liegen, wird aber nicht mehr gelesen,
+ * und das Welt-Setting 'modernSheetEnabled' existiert nicht mehr.
+ * Rueckweg (falls spaeter doch jemand klassisch will): die Flag-Lese-Logik
+ * hier wiederherstellen und den Kopf-Button in player.js reaktivieren.
+ * @returns {'modern'}
  */
 export function getModernSheetUserStyle() {
-	const flagged = game.user.getFlag('symbaroum', 'modernSheetStyle');
-	if (flagged === 'modern' || flagged === 'classic') return flagged;
-	return getModernSheetDesign().defaultStyle;
+	return 'modern';
 }
 
 /**
@@ -96,8 +104,8 @@ export function getModernSheetUserTheme() {
 /**
  * Wirksames Design = Welt-Design mit der individuellen Farbwelt des Nutzers
  * (User-Flag > Welt-Default). Nur das theme-Feld wird überschrieben;
- * Gauge/Icons/DefaultStyle bleiben Welt-Sache.
- * @returns {{theme: string, gauge: string, defaultStyle: string, icons: object}}
+ * Gauge bleibt Welt-Sache.
+ * @returns {{theme: string, gauge: string}}
  */
 export function getModernSheetEffectiveDesign() {
 	const design = getModernSheetDesign();
@@ -108,19 +116,14 @@ export function getModernSheetEffectiveDesign() {
 
 /**
  * Automatisierungspaket 1 (28.10.): Würfeldialoge im modernen Design.
- * Aktiv, wenn dieselben Bedingungen wie für die modernen Blätter gelten:
- * Welt-Setting 'modernSheetEnabled' UND der Nutzer steht auf 'modern'
- * ( Rudolfs Entscheidung: pro User GLOBAL - auch Makro-/Chat-Würfe folgen
- * der Blatt-Ansicht des Nutzers). Gibt null zurück, wenn das klassische
- * Dialog-Design gilt.
+ * STILLLEGUNG KLASSISCHE ANSICHT, STUFE 1 (30.11.): Mit der Ansichts-Wahl
+ * entfallen Welt-Setting und User-Flag als Bedingungen - Würfel-, Makro-
+ * und Chat-Dialoge sind IMMER modern (Rudolfs Entscheidung: pro User
+ * GLOBAL, einheitlich mit dem Blatt).
  * @returns {boolean}
  */
 export function isModernDialogActive() {
-	try {
-		return !!(game.settings.get('symbaroum', 'modernSheetEnabled') && getModernSheetUserStyle() === 'modern');
-	} catch {
-		return false;
-	}
+	return true;
 }
 
 /**
@@ -265,7 +268,6 @@ export class ModernSheetConfig extends HandlebarsApplicationMixin(Application) {
 		return {
 			theme: design.theme,
 			gauge: design.gauge,
-			defaultStyle: design.defaultStyle,
 		};
 	}
 
@@ -275,7 +277,6 @@ export class ModernSheetConfig extends HandlebarsApplicationMixin(Application) {
 		await game.settings.set('symbaroum', 'modernSheetDesign', {
 			theme: formFields.theme === 'classic' ? 'classic' : 'dark',
 			gauge: formFields.gauge === 'ring' ? 'ring' : 'half',
-			defaultStyle: formFields.defaultStyle === 'modern' ? 'modern' : 'classic',
 		});
 		closeOpenRollDialogs();
 		renderAllActorSheets();

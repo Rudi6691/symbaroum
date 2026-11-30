@@ -8,7 +8,7 @@ import { SymbaroumCommsListener } from './symbcomms.js';
 import { SymbaroumMacros } from './macro.js';
 import { SymbaroumConfig } from './symbaroumConfig.js';
 // A6 Blatt-Überarbeitung: alternative (modernisierte) Blätter + Designeinstellungen
-import { ModernSheetConfig, MODERN_SHEET_DEFAULT_DESIGN, closeOpenRollDialogs, renderAllActorSheets, isModernDialogActive, modernDialogClasses } from './modernSheetConfig.js';
+import { ModernSheetConfig, MODERN_SHEET_DEFAULT_DESIGN, isModernDialogActive, modernDialogClasses } from './modernSheetConfig.js';
 import { enrichTextEditors } from './enricher.js';
 
 import { SymbaroumActor } from './actor.js';
@@ -462,31 +462,16 @@ Hooks.once('init', () => {
 		onChange: _refreshEncumbrance,
 	});
 
-	// A6 Blatt-Überarbeitung: alternativer (modernisierter) Blatt-Look für Spieler-
-	// und Monsterblätter. Rudolfs Struktur (25.10.): ein eigener Welt-Settings-Block
-	// "Alternative Spieler- und Monsterblätter" (nur GM) mit einer
-	// Aktivierungs-Checkbox (Default AUS - die klassische Ansicht bleibt Standard)
-	// und darunter der Taste "Designeinstellungen…" (registerMenu-Dialog).
-	// Die individuelle Präferenz pro Nutzer (klassisch/modern) liegt als User-Flag
-	// vor (welt-weit gespeichert, browser-unabhängig; Nicht-GM dürfen keine
-	// Welt-Settings schreiben, User-Flags schon - siehe modernSheetConfig.js).
-	game.settings.register('symbaroum', 'modernSheetEnabled', {
-		name: 'SYMBAROUM.SETTING_MODERNSHEET_ENABLED',
-		hint: 'SYMBAROUM.SETTING_MODERNSHEET_ENABLED_HINT',
-		scope: 'world',
-		type: Boolean,
-		default: false,
-		config: true,
-		restricted: true,
-		// Blätter lesen das Setting LIVE im Blattkontext (A39-Lernweis: Kontext-Klon
-		// friert Derived-Daten ein) - nach der Änderung offene Blätter neu rendern.
-		onChange: () => {
-			// Automatisierungspaket 1 v1.2: offene Würfeldialoge schließen (Design-Stand
-			// wird erst beim Neuöffnen gelesen).
-			closeOpenRollDialogs();
-			renderAllActorSheets();
-		},
-	});
+	// A6 Blatt-Überarbeitung: modernisierter Blatt-Look für Spieler- und
+	// Monsterblätter. STILLLEGUNG KLASSISCHE ANSICHT, STUFE 1 (Rudolfs
+	// Entscheidung 30.11.2026): die Aktivierungs-Checkbox
+	// 'modernSheetEnabled' ist ENTFALLEN - die modernisierte Ansicht ist die
+	// einzige und gilt ohne Bedingung (kein Setting, kein User-Flag mehr).
+	// Uebrig bleibt der Welt-Settings-Block mit der Taste
+	// "Designeinstellungen…" (registerMenu-Dialog: Farbwelt, Belastungs-
+	// variante - Icons und Standard-Ansicht sind mit den Runden vom 30.11.
+	// entfallen). In Welt-Daten liegende Alt-Werte des Settings stoeren
+	// nicht - niemand liest sie noch.
 	game.settings.register('symbaroum', 'modernSheetDesign', {
 		name: 'Modern sheet design',
 		hint: 'Design of the alternative player and monster sheets (theme, gauge, icons, default style).',

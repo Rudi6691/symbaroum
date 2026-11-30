@@ -6,7 +6,7 @@ import { symbDialog } from '../common/symbDialog.js';
 import { getEncumbranceData, formatGE } from '../common/encumbrance.js';
 // A6 Blatt-Überarbeitung: alternative (modernisierte) Ansicht - Design-Settings
 // (GM-Dialog) und die individuelle Nutzer-Präferenz (User-Flag, welt-weit).
-import { closeOpenRollDialogs, getModernSheetEffectiveDesign, getModernSheetUserStyle, renderAllActorSheets } from '../common/modernSheetConfig.js';
+import { closeOpenRollDialogs, getModernSheetEffectiveDesign, renderAllActorSheets } from '../common/modernSheetConfig.js';
 // EFFEKTE-TAB v1 (Rudolfs Baufreigabe 30.11.): pure Kontext-Bau des 6.
 // Rail-Reiters (Familien-Erkennung, kuratierte Key-Value-Labels, generischer
 // flagData-Fallback) - ohne Foundry-Zugriff, getestet in der Unit-Suite.
@@ -179,14 +179,11 @@ export class PlayerSheet extends SymbaroumActorSheet {
 				event.preventDefault();
 				await this.actor.update({ 'system.nbrOfFailedDeathRoll': 0 });
 			},
-			// A6: Umschalten zwischen klassischer und modernisierter Ansicht
-			// (Icon-Button im Blattkopf, nur sichtbar, wenn die Alternative in
-			// den Welt-Settings aktiviert ist). Schreibt das User-Flag
-			// 'modernSheetStyle' - welt-weit gespeichert, browser-unabhängig.
-			toggleModern: async function (event) {
-				event.preventDefault();
-				await this._toggleModernView();
-			},
+			// STILLLEGUNG KLASSISCHE ANSICHT, STUFE 1 (30.11.): die Aktion
+			// 'toggleModern' und der Blattkopf-Button sind entfallen - die
+			// modernisierte Ansicht ist die einzige; das User-Flag
+			// 'modernSheetStyle' bleibt bei Altnutzern liegen, wird aber
+			// nicht mehr gelesen (getModernSheetUserStyle liefert 'modern').
 			// A6v5 (Testrunde 4): Umschalten der Farbwelt (dunkel/hell) der
 			// modernen Ansicht - individuelles User-Flag 'modernSheetTheme',
 			// gewinnt über dem Welt-Default aus den Designeinstellungen.
@@ -221,32 +218,15 @@ export class PlayerSheet extends SymbaroumActorSheet {
 				{ action: 'recover', icon: 'fas fa-heart', label: 'BUTTON.RECOVER' }
 			);
 		}
-		// A6: Ansichts-Umschalter für alle Betrachter (Spieler und GM), sobald
-		// die modernisierte Ansicht in den Welt-Settings aktiviert ist.
-		if ( game.settings.get('symbaroum', 'modernSheetEnabled') ) {
-			buttons.push({ action: 'toggleModern', icon: 'fas fa-table-columns', label: 'BUTTON.TOGGLE_MODERN' });
-			// A6v5: Farbwelt-Umschalter - nur in der modernen Ansicht sinnvoll
-			// (im klassischen Zweig gibt es kein Theming), deshalb nur dann
-			// anbieten, wenn der Nutzer die moderne Ansicht tatsächlich sieht.
-			if ( getModernSheetUserStyle() === 'modern' ) {
-				buttons.push({ action: 'toggleModernTheme', icon: 'fas fa-circle-half-stroke', label: 'BUTTON.TOGGLE_MODERN_THEME' });
-			}
-		}
+		// STILLLEGUNG KLASSISCHE ANSICHT, STUFE 1 (Rudolfs Entscheidung 30.11.):
+		// Der Ansichts-Umschalter (klassisch/modern) ist entfallen - die
+		// modernisierte Ansicht ist die EINZIGE Blattansicht; das Welt-Setting
+		// 'modernSheetEnabled' gibt es nicht mehr. Der Farbwelt-Umschalter
+		// (A6v5) bleibt: dunkel/klassisch ist eine DESIGN-Frage, keine
+		// Ansicht, und der klassische TEMPLATE-Zweig bleibt als toter Pfad
+		// im Code liegen (kein Loeschen - nur Umgehen).
+		buttons.push({ action: 'toggleModernTheme', icon: 'fas fa-circle-half-stroke', label: 'BUTTON.TOGGLE_MODERN_THEME' });
 		return buttons;
-	}
-
-	/**
-	 * A6: Individuelle Ansicht (klassisch/modern) des aktuellen Nutzers
-	 * umschalten. Gespeichert als User-Flag (welt-weit persistent, pro Nutzer
-	 * schreibbar). Testrunde-2-Fund: der Umschalter wirkt auf ALLE offenen
-	 * Blätter des Nutzers (Rudolfs Wunsch "alle Blätter in der gewählten
-	 * Ansicht"), nicht nur auf dasjenige mit dem geklickten Button.
-	 */
-	async _toggleModernView() {
-		const next = getModernSheetUserStyle() === 'modern' ? 'classic' : 'modern';
-		await game.user.setFlag('symbaroum', 'modernSheetStyle', next);
-		closeOpenRollDialogs();
-		renderAllActorSheets();
 	}
 
 	/**
@@ -447,8 +427,12 @@ export class PlayerSheet extends SymbaroumActorSheet {
 		   moderne Template zeigt Eingabefelder nur bei Rechten).
 		   Die modernen Kontextdaten werden nur im modernen Zweig aufgebaut
 		   (Kosten nur zahlen, wenn die Ansicht aktiv ist). MonsterSheet erbt. */
-		const modernEnabled = !!game.settings.get('symbaroum', 'modernSheetEnabled');
-		context.renderModern = !!(modernEnabled && getModernSheetUserStyle() === 'modern');
+		/* STILLLEGUNG KLASSISCHE ANSICHT, STUFE 1 (Rudolfs Entscheidung
+		   30.11.): renderModern ist konstant true - das Welt-Setting
+		   'modernSheetEnabled' existiert nicht mehr, getModernSheetUserStyle()
+		   liefert immer 'modern'. Der klassische Template-Zweig in player.hbs
+		   bleibt als toter Pfad liegen (kein Loeschen, nur Umgehen). */
+		context.renderModern = true;
 		if (context.renderModern) {
 			/* A6v5 (Testrunde 4): wirksames Design = Welt-Design mit der
 			   individuellen Farbwelt des Nutzers (User-Flag 'modernSheetTheme'

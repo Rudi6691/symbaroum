@@ -358,8 +358,8 @@ export class SymbaroumItemSheet extends SymbaroumItemSheetBase {
 				const html = await foundry.applications.handlebars.renderTemplate('systems/symbaroum/template/sheet/tab/elixir-condition-dialog.hbs', {
 					elixir_conditions: chips,
 				});
-				const modernEnabled = !!game.settings.get('symbaroum', 'modernSheetEnabled');
-				const renderModern = !!(modernEnabled && getModernSheetUserStyle() === 'modern');
+				// Stilllegung klassische Ansicht, Stufe 1 (30.11.): immer modern.
+				const renderModern = true;
 				symbDialog({
 					title: game.i18n.localize('ELIXIR.FIELD_CONDITION'),
 					content: html,
@@ -409,8 +409,8 @@ export class SymbaroumItemSheet extends SymbaroumItemSheetBase {
 				const html = await foundry.applications.handlebars.renderTemplate('systems/symbaroum/template/sheet/tab/tradition-dialog.hbs', {
 					traditions: chips,
 				});
-				const modernEnabled = !!game.settings.get('symbaroum', 'modernSheetEnabled');
-				const renderModern = !!(modernEnabled && getModernSheetUserStyle() === 'modern');
+				// Stilllegung klassische Ansicht, Stufe 1 (30.11.): immer modern.
+				const renderModern = true;
 				symbDialog({
 					title: game.i18n.localize('TRADITION.DIALOG_TITLE'),
 					content: html,
@@ -1060,8 +1060,10 @@ export class SymbaroumItemSheet extends SymbaroumItemSheetBase {
 		   Präferenz des Nutzers (User-Flag, Fallback: Design-Default) wählt
 		   die Ansicht. Die modernen Kontextdaten werden nur im modernen Zweig
 		   aufgebaut (Kosten nur zahlen, wenn die Ansicht aktiv ist). */
-		const modernEnabled = !!game.settings.get('symbaroum', 'modernSheetEnabled');
-		context.renderModern = !!(modernEnabled && getModernSheetUserStyle() === 'modern');
+		/* Stilllegung klassische Ansicht, Stufe 1 (Rudolfs Entscheidung
+		   30.11.): die modernisierte Ansicht ist die einzige - renderModern ist
+		   konstant true, der klassische Template-Zweig bleibt toter Pfad. */
+		context.renderModern = true;
 		if (context.renderModern) {
 			context.modern = this._prepareModernItemContext(getModernSheetEffectiveDesign());
 			/* ItemSheets v2.1 (Bonus-Tab-Überarbeitung, Rudolfs Testrunde 2):
