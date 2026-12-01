@@ -41,6 +41,18 @@
  *    (accurate, reist als attackerAccurate in der Anfrage), Erdrueckende
  *    Umarmung inline + SC-Dispatcher sowie Greifklauen (strong);
  *    clawsMaster-bind bewusst OHNE Snapshot (keine Befreiungsprobe).
+ *
+ * v1.7 (Paket 3 "Chips & Dauer", Rudolfs Baufreigabe 01.12.):
+ *  - B4 CHIP-KURATIERUNG (Rudolfs Inventur-Entscheidung 5): dazed-
+ *    Penalty, attackerFavour, thorncloakArmor, stormArrow und choice
+ *    (Sphaere, via resolveAttribute) bekommen kuratierte Labels;
+ *    addObject wird als reiner Engine-Schluessel ausgesiebt.
+ *  - CHIP-VERDICHTUNG: mehrfache Eigenschafts-Chips desselben
+ *    Attributs summieren anzeigeseitig zu EINEM Chip.
+ *  - B6 DAUER (Rudolfs Entscheidung 7, Option A): Effekt ohne Rest-
+ *    laufzeit bekommt einen Dauer-Chip "permanent"; Heil-Ticks (dot
+ *    resource 'heal') bekommen eine EIGENE Familien-/Chip-Bezeichnung
+ *    statt "Rundenschaden" (Familie bleibt 'dot', Farbe unveraendert).
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -108,29 +120,34 @@ describe("Effekte-Tab: kuratierte Key-Value-Labels", () => {
 
 	it("ability => Kraft-Label", () => {
 		const kv = buildEffectKv({ ability: "Bardische Hymne" }, localizeDe);
-		expect(kv).toHaveLength(1);
+		/* v1.7: ohne Restlaufzeit folgt hinten der Dauer-Chip. */
+		expect(kv).toHaveLength(2);
 		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_ABILITY"]);
 		expect(kv[0].v).toBe("Bardische Hymne");
+		expect(kv[1].k).toBe(deLang["MODERN.EFFECTS_KV_DURATION"]);
+		expect(kv[1].v).toBe(deLang["MODERN.EFFECTS_KV_PERMANENT"]);
 	});
 
 	it("v1.3: abilityRef wird ueber injizierten Resolver lokalisiert (Ref -> Label)", () => {
 		const resolveAbility = (ref) => (ref === "combathymn" ? "Kampfhymne" : ref);
 		const kv = buildEffectKv({ abilityRef: "combathymn" }, localizeDe, { resolveAbility });
-		expect(kv).toHaveLength(1);
+		/* v1.7: plus Dauer-Chip "permanent" (keine Restlaufzeit). */
+		expect(kv).toHaveLength(2);
 		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_ABILITY"]);
 		expect(kv[0].v).toBe("Kampfhymne");
 	});
 
 	it("v1.3: unbekannter abilityRef faellt auf den rohen Ref zurueck (kein undefined/leer)", () => {
 		const kv = buildEffectKv({ abilityRef: "unbekannteskraftref" }, localizeDe, { resolveAbility: (ref) => ref });
-		expect(kv).toHaveLength(1);
+		expect(kv).toHaveLength(2);
 		expect(kv[0].v).toBe("unbekannteskraftref");
 	});
 
 	it("v1.3: attributeName/attributeChange => kuratierte Eigenschaftszeile mit Suffix", () => {
 		const resolveAttribute = (ref) => (ref === "resolute" ? "Willenskraft" : ref);
 		const kv = buildEffectKv({ attributeName: "resolute", attributeChange: 1 }, localizeDe, { resolveAttribute });
-		expect(kv).toHaveLength(1);
+		/* v1.7: plus Dauer-Chip "permanent" (keine Restlaufzeit). */
+		expect(kv).toHaveLength(2);
 		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_ATTRIBUTE"]);
 		expect(kv[0].v).toBe("Willenskraft (+1)");
 		/* Negative Aenderung: Suffix mit Minus; Aenderung 0 ohne Suffix. */
@@ -142,7 +159,8 @@ describe("Effekte-Tab: kuratierte Key-Value-Labels", () => {
 
 	it("v1.3: level => Stufen-Chip mit Zahl", () => {
 		const kv = buildEffectKv({ level: 2 }, localizeDe);
-		expect(kv).toHaveLength(1);
+		/* v1.7: plus Dauer-Chip "permanent" (keine Restlaufzeit). */
+		expect(kv).toHaveLength(2);
 		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_LEVEL"]);
 		expect(kv[0].v).toBe("2");
 	});
@@ -378,6 +396,16 @@ describe("Effekte-Tab: i18n-Keys (de/en-Paritaet der Platzhalter)", () => {
 			/* v1.6 (Paket 2): Befreiungs-/Gift-Grad-Chips. */
 			"MODERN.EFFECTS_KV_LIBERATE",
 			"MODERN.EFFECTS_KV_GRADE",
+			/* v1.7 (Paket 3): B4-Marker-Chips + B6 Dauer-/Heil-Tick-Bezeichner. */
+			"MODERN.EFFECTS_FAMILY_HEAL",
+			"MODERN.EFFECTS_KV_DAZED",
+			"MODERN.EFFECTS_KV_FAVOUR",
+			"MODERN.EFFECTS_KV_THORNCLOAK",
+			"MODERN.EFFECTS_KV_STORMARROW",
+			"MODERN.EFFECTS_KV_CHOICE",
+			"MODERN.EFFECTS_KV_DURATION",
+			"MODERN.EFFECTS_KV_PERMANENT",
+			"MODERN.EFFECTS_KV_HEAL",
 			"MODERN.EFFECTS_REMOVE_REQ_TITLE",
 			"MODERN.EFFECTS_REMOVE_REQ_LINE",
 			"MODERN.EFFECTS_REMOVE_APPROVE",
@@ -684,5 +712,161 @@ describe("Effekte-Tab v1.6: statische Anker der Push-Stellen (B7/B5)", () => {
 		const hooksJs = readFileSync(repoPath("script", "common", "hooks.js"), "utf8");
 		expect(hooksJs).toContain("extraBindData: { probe: { ref: 'accurate', value: probe.attackerAccurate } },");
 		expect(hooksJs).toContain("probe: { ref: 'strong', value: probe.attackerStrong },");
+	});
+});
+
+describe("Effekte-Tab v1.7 (Paket 3): B4 kuratierte Marker-Chips", () => {
+	const resolveAttribute = (ref) => (ref === "resolute" ? "Willenskraft" : ref === "quick" ? "Gewandtheit" : ref);
+
+	it("v1.7: dazedPenalty (Nebelball) => Malus-Chip mit Minus, kein roher Chip", () => {
+		/* Reale Form nach dem conditionData-Merge (elixirs.js setzt die
+		   positive Malus-Hoehe 1/3/5 je Alchemie-Stufe). */
+		const kv = buildEffectKv({ dazedPenalty: 3 }, localizeDe);
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_DAZED"] && e.v === "-3")).toBe(true);
+		expect(buildGenericKv({ dazedPenalty: 3 }).map((e) => e.k)).not.toContain("dazedPenalty");
+	});
+
+	it("v1.7: attackerFavour/thorncloakArmor/stormArrow (Marker) => reine Label-Chips", () => {
+		/* Boolesche Marker: kuratierter Bezeichner ohne Wert (Template
+		   zeigt nur das fette Label). */
+		const favour = buildEffectKv({ attackerFavour: true }, localizeDe);
+		expect(favour.some((e) => e.k === deLang["MODERN.EFFECTS_KV_FAVOUR"] && e.v === "")).toBe(true);
+		const cloak = buildEffectKv({ thorncloakArmor: true }, localizeDe);
+		expect(cloak.some((e) => e.k === deLang["MODERN.EFFECTS_KV_THORNCLOAK"] && e.v === "")).toBe(true);
+		expect(buildGenericKv({ attackerFavour: true, thorncloakArmor: true }).map((e) => e.k)).not.toContain("attackerFavour");
+		expect(buildGenericKv({ attackerFavour: true, thorncloakArmor: true }).map((e) => e.k)).not.toContain("thorncloakArmor");
+	});
+
+	it("v1.7: Sturmpfeil-Marker (reale Form) => Label-Chip, Familie Aufrechterhalten", () => {
+		/* Reale Form des markers (item.js stormArrowApply): Bestands-
+		   flag bleibt Wahrheit, das Symbol traegt die Maintain-Tags. */
+		const flagData = { maintained: true, caster: "a1", ability: "stormarrow", stormArrow: true };
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Sturmpfeil", statuses: ["stormarrow"], flagData })],
+			{ localize: localizeDe, canRemove: true },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.MAINTAIN);
+		expect(row.kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_STORMARROW"] && e.v === "")).toBe(true);
+		expect(row.kv.map((e) => e.k)).not.toContain("stormArrow");
+	});
+
+	it("v1.7: choice (Sphaere) => Attribut-Chip via resolveAttribute, kein roher Ref", () => {
+		/* Reale Form des Sphaere-Markers (item.js): choice ist der
+		   gewaehlte Angriffs-Attributs-Ref ('resolute'/'quick'). */
+		const flagData = { level: 3, choice: "resolute", maintained: true, caster: "a1", ability: "sphere" };
+		const kv = buildEffectKv(flagData, localizeDe, { resolveAttribute });
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_CHOICE"] && e.v === "Willenskraft")).toBe(true);
+		expect(kv.some((e) => e.v === "resolute")).toBe(false);
+		expect(buildEffectKv({ choice: "quick" }, localizeDe, { resolveAttribute }).some((e) => e.v === "Gewandtheit")).toBe(true);
+		expect(buildGenericKv(flagData).map((e) => e.k)).not.toContain("choice");
+	});
+
+	it("v1.7: addObject (reiner Engine-Schluessel) wird ausgesiebt", () => {
+		/* addObject ist die Item-Anlage der Hymnen (blessedshield/
+		   thorncloakarmor) - kein Anzeige-Info-Gehalt, Dornenmantel-
+		   Bezug laeuft ueber thorncloakArmor (Rudolfs Deutung). */
+		expect(buildGenericKv({ addObject: "thorncloakarmor", protection: "1d6" }).map((e) => e.k)).toEqual(["protection"]);
+		expect(buildEffectKv({ addObject: "blessedshield" }, localizeDe).some((e) => e.k === "addObject")).toBe(false);
+	});
+});
+
+describe("Effekte-Tab v1.7 (Paket 3): Chip-Verdichtung gleicher Eigenschaften", () => {
+	const resolveAttribute = (ref) => (ref === "strong" ? "Staerke" : ref === "resolute" ? "Willenskraft" : ref === "quick" ? "Gewandtheit" : ref);
+
+	it("v1.7: gleiche Eigenschaft im attributeChanges-Array summiert zu EINEM Chip", () => {
+		/* 2 Wildpfriem-Dosen-Stapelung in einem Effekt: "Staerke +4"
+		   statt 2x "Staerke (+2)" (Raeumung summiert seit v1.5.1, die
+		   Anzeige folgt - Rudolfs Inventur-Entscheidung). */
+		const kv = buildEffectKv({ attributeChanges: [{ name: "strong", value: 2 }, { name: "strong", value: 2 }] }, localizeDe, { resolveAttribute });
+		const chips = kv.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ATTRIBUTE"]);
+		expect(chips).toHaveLength(1);
+		expect(chips[0].v).toBe("Staerke (+4)");
+	});
+
+	it("v1.7: verschiedene Eigenschaften bleiben eigene Chips, Reihenfolge = erstes Auftreten", () => {
+		const kv = buildEffectKv(
+			{ attributeChanges: [{ name: "resolute", value: 1 }, { name: "quick", value: -1 }, { name: "resolute", value: 1 }] },
+			localizeDe,
+			{ resolveAttribute },
+		);
+		const chips = kv.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ATTRIBUTE"]);
+		expect(chips).toHaveLength(2);
+		expect(chips[0].v).toBe("Willenskraft (+2)");
+		expect(chips[1].v).toBe("Gewandtheit (-1)");
+	});
+
+	it("v1.7: attributeName-Paar und attributeChanges-Array summieren gemeinsam", () => {
+		const kv = buildEffectKv(
+			{ attributeName: "strong", attributeChange: 2, attributeChanges: [{ name: "strong", value: 2 }] },
+			localizeDe,
+			{ resolveAttribute },
+		);
+		const chips = kv.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ATTRIBUTE"]);
+		expect(chips).toHaveLength(1);
+		expect(chips[0].v).toBe("Staerke (+4)");
+	});
+
+	it("v1.7: Eintrag ohne endlichen Wert traegt 0 bei, Summe 0 bleibt ohne Suffix", () => {
+		const noValue = buildEffectKv({ attributeChanges: [{ name: "strong" }, { name: "strong", value: 2 }] }, localizeDe, { resolveAttribute });
+		expect(noValue.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ATTRIBUTE"])[0].v).toBe("Staerke (+2)");
+		const zeroSum = buildEffectKv({ attributeChanges: [{ name: "strong", value: 2 }, { name: "strong", value: -2 }] }, localizeDe, { resolveAttribute });
+		expect(zeroSum.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ATTRIBUTE"])[0].v).toBe("Staerke");
+	});
+});
+
+describe("Effekte-Tab v1.7 (Paket 3): B6 Dauer-Chip und Heil-Ticks", () => {
+	it("v1.7: Effekt ohne Restlaufzeit => Dauer-Chip 'permanent' als LETZTER kuratierter Chip", () => {
+		const kv = buildEffectKv({ level: 2 }, localizeDe);
+		expect(kv[kv.length - 1].k).toBe(deLang["MODERN.EFFECTS_KV_DURATION"]);
+		expect(kv[kv.length - 1].v).toBe(deLang["MODERN.EFFECTS_KV_PERMANENT"]);
+		/* Effekt MIT Restlaufzeit behaelt den Restlaufzeit-Chip und
+		   bekommt KEINEN Dauer-Chip (Rudolfs Entscheidung 7, Option A). */
+		const withRounds = buildEffectKv({ durationRounds: 3 }, localizeDe);
+		expect(withRounds).toHaveLength(1);
+		expect(withRounds[0].k).toBe(deLang["MODERN.EFFECTS_KV_ROUNDS"]);
+		expect(withRounds.some((e) => e.k === deLang["MODERN.EFFECTS_KV_DURATION"])).toBe(false);
+	});
+
+	it("v1.7: Heil-Tick (dot resource 'heal', A35-Regeneration) => eigene Familien-/Chip-Bezeichnung", () => {
+		/* Reale Form (hooks.js A35): dot.label + resource 'heal', keine
+		   durationRounds (tickt fuer immer am Zugbeginn des Traegers). */
+		const regenFlagData = { dot: { label: "TRAIT_LABEL.REGENERATION", resource: "heal", formula: "1d4", separateRoll: false } };
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Regeneration", statuses: ["regeneration"], flagData: regenFlagData })],
+			{ localize: localizeDe, canRemove: true },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		/* Familie bleibt 'dot' (Chip-Farbe), nur die Bezeichner wechseln. */
+		expect(row.family).toBe(EFFECT_FAMILY.DOT);
+		expect(row.familyLabel).toBe(deLang["MODERN.EFFECTS_FAMILY_HEAL"]);
+		expect(row.kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_HEAL"] && e.v === "1d4")).toBe(true);
+		expect(row.kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_DAMAGE"])).toBe(false);
+		/* Dauer-Chip: Heil-Tick ohne Restlaufzeit ist 'permanent'. */
+		expect(row.kv[row.kv.length - 1].k).toBe(deLang["MODERN.EFFECTS_KV_DURATION"]);
+	});
+
+	it("v1.7: Elixier-Heil-DoT (reale Form) mit Stapelung => Heil-Chip mit x n", () => {
+		/* Reale Form (elixirs.js): label + formula + resource 'heal',
+		   damageType 'healing'; Stapelung wie beim Schaden. */
+		const kv = buildEffectKv(
+			{ dot: { label: "ELIXIR.DOT_HEAL", formula: "1d6", resource: "heal", damageType: "healing", separateRoll: false, stacks: 2 } },
+			localizeDe,
+		);
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_HEAL"] && e.v === "1d6 x 2")).toBe(true);
+	});
+
+	it("v1.7: Schadens-DoT bleibt unveraendert (Rundenschaden-Familie und -Chip)", () => {
+		const poisonFlagData = { conditionData: { poison: { formula: "1d4", rounds: 3 } } };
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Gift", statuses: ["poison"], flagData: poisonFlagData })],
+			{ localize: localizeDe },
+		);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.DOT);
+		expect(row.familyLabel).toBe(deLang["MODERN.EFFECTS_FAMILY_DOT"]);
+		expect(row.kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_DAMAGE"] && e.v === "1d4")).toBe(true);
 	});
 });

@@ -60,6 +60,25 @@
  *    kuratierter "Befreiung"-Chip sichtbar (Attributs-Notation +
  *    Zielwert, z. B. "Befreiung: Staerke<-Scharfsinn 13"), poisoncoat
  *    als "Gift-Grad"-Chip (Grad der aktiven Beschichtung).
+ *  - v1.7 (Paket 3 "Chips & Dauer", Rudolfs Baufreigabe 01.12.):
+ *    B4 CHIP-KURATIERUNG (Rudolfs Inventur-Entscheidung 5): die rohen
+ *    Engine-Marker dazedPenalty (Elixier Nebelball, Malus-Hoehe),
+ *    attackerFavour (Zeichen der Pein), thorncloakArmor (Dornenmantel-
+ *    Verbuendeter), stormArrow (Sturmpfeil-Marker) und choice (Sphaere,
+ *    Attribut-Aufloesung via resolveAttribute) bekommen kuratierte
+ *    Labels; addObject ist reiner Engine-Schluessel (Item-Anlage) und
+ *    wird ausgesiebt - der Dornenmantel-Bezug laeuft ueber
+ *    thorncloakArmor. CHIP-VERDICHTUNG: mehrfache Eigenschafts-Chips
+ *    desselben Attributs (attributeChanges-Array plus attributeName/
+ *    attributeChange-Paar) summieren anzeigeseitig zu EINEM Chip ("Staerke +4" statt 2x "+2") - die
+ *    Raeumung summiert die Wirk-Daten seit v1.5.1, die Anzeige folgt
+ *    jetzt (reine Anzeige-Frage, Entfernen-Flow unberuehrt).
+ *    B6 DAUER (Rudolfs Inventur-Entscheidung 7, Option A): Effekt ohne
+ *    Restlaufzeit bekommt einen Dauer-Chip "permanent"; Heil-Ticks
+ *    (dot resource 'heal', z. B. A35-Regeneration) bekommen eine EIGENE
+ *    Familien-/Chip-Bezeichnung statt "Rundenschaden" - die Familie
+ *    bleibt 'dot' (Chip-Farbe unveraendert), nur die Bezeichner
+ *    wechseln.
  *
  * Das Modul ist absichtlich PURE (kein Foundry-Zugriff): player.js
  * injiziert localize und die Effekt-Liste - dadurch ist alles hier
@@ -110,6 +129,13 @@ const GENERIC_SKIP = new Set([
 	 * = Gift-Grad-Chip) - Objekte fallen im generischen Fallback
 	 * ohnehin durch, die explizite Nennung dokumentiert die Kuratierung. */
 	'probe', 'mm2Liberate', 'poisoncoat',
+	/* v1.7 (Paket 3 "Chips & Dauer", B4): die Marker-Schluessel werden
+	 * in buildEffectKv KURATIERT (eigene Labels, s. dort); addObject
+	 * ist reiner Engine-Schluessel der Item-Anlage (blessedshield/
+	 * thorncloakarmor) ohne Anzeige-Info-Gehalt - der Dornenmantel-
+	 * Bezug laeuft ueber thorncloakArmor. */
+	'dazedPenalty', 'attackerFavour', 'thorncloakArmor', 'stormArrow',
+	'choice', 'addObject',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
 ]);
@@ -165,28 +191,48 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 		const formula = String(dot.formula ?? dot.fixedDamage ?? '').trim();
 		const stacks = Number(dot.stacks ?? 1);
 		const value = formula ? (stacks > 1 ? `${formula} x ${stacks}` : formula) : (stacks > 1 ? `x ${stacks}` : '');
-		if (value) kv.push({ k: localize('MODERN.EFFECTS_KV_DAMAGE'), v: value });
+		/* v1.7 (Paket 3, B6): dot.resource 'heal' ist ein Heil-Tick
+		 * (z. B. A35-Regeneration, Elixiere) - EIGENE Chip-Bezeichnung
+		 * statt "Rundenschaden" (Rudolfs Entscheidung 7); die Familie
+		 * bleibt 'dot' (Chip-Farbe), nur der Bezeichner wechselt. */
+		if (value) kv.push({ k: localize(dot.resource === 'heal' ? 'MODERN.EFFECTS_KV_HEAL' : 'MODERN.EFFECTS_KV_DAMAGE'), v: value });
 	}
 	if (flagData.ability || flagData.abilityRef) {
 		kv.push({ k: localize('MODERN.EFFECTS_KV_ABILITY'), v: resolveAbility(String(flagData.ability ?? flagData.abilityRef)) });
 	}
+	/* v1.7 (Paket 3, B4 CHIP-VERDICHTUNG): attributeName/attributeChange
+	 * und das attributeChanges-Array (v1.4: die ECHTEN Hymnen-/
+	 * Elixier-Verschiebungen auf dem Effekt, je Eintrag {name, value})
+	 * werden gemeinsam eingesammelt - gleiche Eigenschaft summiert
+	 * ANZEIGESEITIG zu EINEM Chip ("Staerke +4" statt 2x "+2"); die
+	 * Raeumung summiert die Wirk-Daten seit v1.5.1, die Anzeige folgt
+	 * jetzt (Rudolfs Inventur-Entscheidung: Wildpfriem-Rohstapelung
+	 * ist kein Bug, Verdichtung ist reine Anzeige-Frage). Eintraege
+	 * ohne endlichen Wert tragen 0 bei, Summe 0 bleibt ohne Suffix
+	 * (wie Einzelwert 0); Reihenfolge = erstes Auftreten. */
+	const attrSums = new Map();
+	const collectAttr = (rawName, rawValue, hasValue) => {
+		const name = String(rawName ?? '').trim();
+		if (!name) return;
+		const agg = attrSums.get(name) ?? { sum: 0, hasValue: false };
+		if (hasValue) {
+			agg.sum += Number(rawValue);
+			agg.hasValue = true;
+		}
+		attrSums.set(name, agg);
+	};
 	if (flagData.attributeName) {
-		const change = Number(flagData.attributeChange);
-		const suffix = flagData.attributeChange === undefined || !Number.isFinite(change) ? '' : (change > 0 ? ` (+${change})` : change < 0 ? ` (${change})` : '');
-		kv.push({ k: localize('MODERN.EFFECTS_KV_ATTRIBUTE'), v: `${resolveAttribute(String(flagData.attributeName))}${suffix}` });
+		collectAttr(flagData.attributeName, flagData.attributeChange, flagData.attributeChange !== undefined && Number.isFinite(Number(flagData.attributeChange)));
 	}
-	/* v1.4: die ECHTEN Hymnen-Verschiebungen liegen als Array auf dem
-	 * Effekt (attributeChanges: [{name:'resolute',value:1},...]) - je
-	 * Eintrag ein kuratierter Eigenschafts-Chip, analog attributeName. */
 	if (Array.isArray(flagData.attributeChanges)) {
 		for (const changeEntry of flagData.attributeChanges) {
 			if (!changeEntry || typeof changeEntry !== 'object') continue;
-			const name = String(changeEntry.name ?? '').trim();
-			if (!name) continue;
-			const value = Number(changeEntry.value);
-			const suffix = changeEntry.value === undefined || !Number.isFinite(value) ? '' : (value > 0 ? ` (+${value})` : value < 0 ? ` (${value})` : '');
-			kv.push({ k: localize('MODERN.EFFECTS_KV_ATTRIBUTE'), v: `${resolveAttribute(name)}${suffix}` });
+			collectAttr(changeEntry.name, changeEntry.value, changeEntry.value !== undefined && Number.isFinite(Number(changeEntry.value)));
 		}
+	}
+	for (const [attrName, attrAgg] of attrSums) {
+		const suffix = !attrAgg.hasValue ? '' : (attrAgg.sum > 0 ? ` (+${attrAgg.sum})` : attrAgg.sum < 0 ? ` (${attrAgg.sum})` : '');
+		kv.push({ k: localize('MODERN.EFFECTS_KV_ATTRIBUTE'), v: `${resolveAttribute(attrName)}${suffix}` });
 	}
 	if (Number.isFinite(Number(flagData.level))) {
 		kv.push({ k: localize('MODERN.EFFECTS_KV_LEVEL'), v: String(Number(flagData.level)) });
@@ -206,6 +252,38 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 	 * Objektdaten (Rudolfs Entscheidung 6: BEIDE anzeigen). */
 	if (flagData.poisoncoat && Number.isFinite(Number(flagData.poisoncoat.grade))) {
 		kv.push({ k: localize('MODERN.EFFECTS_KV_GRADE'), v: String(Number(flagData.poisoncoat.grade)) });
+	}
+	/* v1.7 (Paket 3, B4 CHIP-KURATIERUNG - Rudolfs Inventur-Entscheidung
+	 * 5, 2. Antwortrunde): die bislang rohen Engine-Marker bekommen
+	 * kuratierte Labels. Boolesche Marker sind reine Label-Chips (leerer
+	 * Wert, das Template zeigt nur den fetten Bezeichner). */
+	if (Number.isFinite(Number(flagData.dazedPenalty))) {
+		const dazed = Number(flagData.dazedPenalty);
+		kv.push({ k: localize('MODERN.EFFECTS_KV_DAZED'), v: dazed > 0 ? `-${dazed}` : String(dazed) });
+	}
+	if (flagData.attackerFavour === true) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_FAVOUR'), v: '' });
+	}
+	if (flagData.thorncloakArmor === true) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_THORNCLOAK'), v: '' });
+	}
+	if (flagData.stormArrow === true) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_STORMARROW'), v: '' });
+	}
+	/* choice (Sphaere-Marker): gewaehltes Angriffs-Attribut, Aufloesung
+	 * via resolveAttribute - der rohe Ref ("resolute"/"quick") erscheint
+	 * nie (v1.3-Prinzip). */
+	if (typeof flagData.choice === 'string' && flagData.choice.trim()) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_CHOICE'), v: resolveAttribute(String(flagData.choice).trim()) });
+	}
+	/* v1.7 (Paket 3, B6 DAUER - Rudolfs Inventur-Entscheidung 7, Option
+	 * A): Effekt OHNE Restlaufzeit bekommt einen Dauer-Chip "permanent"
+	 * statt gar keiner Laufzeit-Angabe; bewusst LETZTER kuratierter
+	 * Chip (Restlaufzeit bleibt erster, bestehende Reihenfolge steht).
+	 * Effekte MIT durationRounds/turnEndRounds behalten den Restlauf-
+	 * zeit-Chip und bekommen keinen Dauer-Chip. */
+	if (!Number.isFinite(Number(rounds))) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_DURATION'), v: localize('MODERN.EFFECTS_KV_PERMANENT') });
 	}
 	return kv;
 }
@@ -260,12 +338,18 @@ export function buildEffectRow(effect, localize, resolvers = {}) {
 	if (flagData?.probe?.ref && Number.isFinite(Number(flagData.probe.value))) {
 		subParts.push(`${resolveAttribute(String(flagData.probe.ref))} ${Number(flagData.probe.value)}`);
 	}
+	/* v1.7 (Paket 3, B6): Heil-Ticks (dot resource 'heal', z. B.
+	 * A35-Regeneration) zeigen statt "Rundenschaden" die EIGENE
+	 * Familien-Bezeichnung - die Familie bleibt 'dot' (Chip-Farbe
+	 * unveraendert), nur das Label wechselt (Rudolfs Entscheidung 7). */
+	const rowDot = flagData?.dot ?? flagData?.conditionData?.poison;
+	const isHealTick = !!rowDot && rowDot.resource === 'heal';
 	return {
 		id: effect?.id ?? effect?._id ?? '',
 		name: effect?.name ?? '',
 		img: effect?.img ?? '',
 		family,
-		familyLabel: localize(`MODERN.EFFECTS_FAMILY_${family.toUpperCase()}`),
+		familyLabel: isHealTick ? localize('MODERN.EFFECTS_FAMILY_HEAL') : localize(`MODERN.EFFECTS_FAMILY_${family.toUpperCase()}`),
 		sub: subParts.join(' \u00b7 '),
 		kv,
 		statusId,
