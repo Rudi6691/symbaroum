@@ -10566,6 +10566,10 @@ export async function fangendQualityRider(functionStuff, damageTot, targetDies, 
         label: qualityLabel,
         target: getAttributeValue(victimActor, "quick") + (10 - getAttributeValue(attacker, "accurate")),
         holdTarget: getAttributeValue(attacker, "accurate") + (10 - getAttributeValue(victimActor, "quick")),
+        /* Effekte-Tab v1.6 (Paket 2, B7): Widerstands-Snapshot (Praezision
+           des Angreifers zum Angriffszeitpunkt) reist in der Anfrage mit -
+           der hooks.js-Dispatcher legt ihn im bind-ConditionData ab. */
+        attackerAccurate: getAttributeValue(attacker, "accurate"),
         isMelee: weapon?.isMelee ?? weapon?.system?.isMelee ?? false,
         weaponName: weapon.name,
         attackerName: attacker.name,
@@ -10606,6 +10610,13 @@ export async function fangendQualityRider(functionStuff, damageTot, targetDies, 
           attr: game.i18n.localize("QUALITY_FANGEND.LIBERATE_ATTR"),
           attackerName: attacker.name,
           attackerActorId: attacker.id,
+        },
+        /* Effekte-Tab v1.6 (Paket 2, B7): Widerstands-Snapshot - die
+           ZU UEBERWINDENDE Eigenschaft des Wirkers (Praezision des
+           Angreifers, v1.2-Opfer-Modell quick + 10 - accurate) bei
+           Wirkungsbeginn; der Tab zeigt sie hinter dem Urheber. */
+        extraBindData: {
+          probe: { ref: "accurate", value: getAttributeValue(attacker, "accurate") },
         },
         missgunstLine,
         labelLine: `${qualityLabel}: ${boundLine}`,
@@ -10694,6 +10705,13 @@ export function mm2WebEntangleGmActions(tokenDoc, meta, regionId) {
      Zeilen ohne Bezug (Rudolfs Befund der v1.4-Testrunde). */
   conditionData.sourceLabel = traitsLabel;
   if (meta?.creatureName) conditionData.casterName = meta.creatureName;
+  /* Effekte-Tab v1.6 (Paket 2, B7): Widerstands-Snapshot - die ZU
+     UEBERWINDENDE Eigenschaft des Wirkers ist bei Netz beidemal die
+     Scharfsinn der Kreatur (Verfangen [GW<-SF] UND Befreiung [ST<-SF],
+     creatureSF aus dem Anwendemeta); reist an bind UND Missgunst mit
+     (Rudolfs Befund: beide Zeilen zeigen den Widerstands-Bezug). */
+  const webProbeSnapshot = { probe: { ref: "cunning", value: creatureSF } };
+  Object.assign(conditionData, webProbeSnapshot);
   actions.push({
     tokenId: tokenDoc?.id,
     addEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "bind")),
@@ -10704,8 +10722,8 @@ export function mm2WebEntangleGmActions(tokenDoc, meta, regionId) {
     tokenId: tokenDoc?.id,
     addEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "missgunst")),
     conditionData: regionId
-      ? { mm2WebZone: { regionId }, sourceLabel: traitsLabel, ...(meta?.creatureName ? { casterName: meta.creatureName } : {}) }
-      : { sourceLabel: traitsLabel, ...(meta?.creatureName ? { casterName: meta.creatureName } : {}) },
+      ? { mm2WebZone: { regionId }, sourceLabel: traitsLabel, ...(meta?.creatureName ? { casterName: meta.creatureName } : {}), ...webProbeSnapshot }
+      : { sourceLabel: traitsLabel, ...(meta?.creatureName ? { casterName: meta.creatureName } : {}), ...webProbeSnapshot },
     label: `${traitsLabel}: ${game.i18n.format("TRAIT_WEB.CHAT_MISSGUNST_LINE", { targetname: victimName })}`,
   });
   return actions;
@@ -11472,6 +11490,10 @@ async function mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData,
             victimName: victim.name,
             griffDamage,
             liberateTarget: getAttributeValue(victim.actor, "strong") + (10 - getAttributeValue(attacker, "strong")),
+            /* Effekte-Tab v1.6 (Paket 2, B7): Widerstands-Snapshot
+               (Staerke des Angreifers) reist in der Anfrage mit - der
+               hooks.js-Dispatcher legt ihn im bind-ConditionData ab. */
+            attackerStrong: getAttributeValue(attacker, "strong"),
             sourceTokenId: functionStuff.tokenId,
           });
           lines.push(bindLabelLine(traitLabel, "TRAIT_MM2.CHAT_PROBE_PENDING", { targetname: victim.name }));
@@ -11497,6 +11519,10 @@ async function mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData,
                   source: "embrace",
                   attr: game.i18n.localize("TRAIT_MM2.LIBERATE_ATTR_STRONG"),
                 },
+                /* Effekte-Tab v1.6 (Paket 2, B7): Widerstands-Snapshot -
+                   zu ueberwinden ist die STAERKE des Angreifers
+                   (Befreiung [ST<-ST], Muster A24-Snapshot). */
+                probe: { ref: "strong", value: getAttributeValue(attacker, "strong") },
               },
               dot: {
                 label: "TRAIT_CRUSHINGEMBRACE.CHAT_DOT_LABEL",
@@ -11695,6 +11721,12 @@ async function mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData,
                     source: "claws",
                     attr: game.i18n.localize("TRAIT_MM2.LIBERATE_ATTR_STRONG"),
                   },
+                  /* Effekte-Tab v1.6 (Paket 2, B7): Widerstands-Snapshot -
+                     zu ueberwinden ist die STAERKE des Angreifers
+                     (Packen/Befreiung [ST<-ST]). clawsMaster-bind bleibt
+                     bewusst OHNE Snapshot (Meister-Bind hat keine
+                     Befreiungsprobe). */
+                  probe: { ref: "strong", value: getAttributeValue(attacker, "strong") },
                 },
                 label: `${traitLabel}: ${packedLine}`,
               });

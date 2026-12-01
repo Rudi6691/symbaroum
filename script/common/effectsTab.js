@@ -46,6 +46,20 @@
  *    Elixiere tragen den Elixiernamen, Angst/Beruhigt/Laehmung/
  *    Erschoepfung die Kraft-/Last-Bezeichnung. Maintain-Kraefte mit
  *    Kraft-Chip + Urheber senden KEIN sourceLabel (keine Dublette).
+ *  - v1.6 (Paket 2 "Widerstand & Befreiung", Rudolfs Baufreigabe
+ *    01.12.): B7 GENERISCHER Widerstands-Snapshot flagData.probe =
+ *    { ref, value } (Verallgemeinerung des v1.4-'resolute'-Hardcodes,
+ *    Muster A24: Snapshot der ZU UEBERWINDENDEN Eigenschaft des
+ *    Wirkers bei Wirkungsbeginn) laeuft als zusaetzliches Subline-
+ *    Datum hinter dem Urheber - Anlegestellen: Netz bind + Missgunst
+ *    (Scharfsinn = creatureSF), Fangend (Praezision des Angreifers,
+ *    v1.2-Opfer-Modell quick + 10 - accurate), Erdrueckende Umarmung
+ *    und Greifklauen (Staerke, Befreiung [ST<-ST]). Der v1.4-'resolute'-
+ *    Schluessel bleibt als Belt (identisches Bild, A24-Maintain
+ *    unveraendert). B5 OBJEKT-ANZEIGE: mm2Liberate am bind wird als
+ *    kuratierter "Befreiung"-Chip sichtbar (Attributs-Notation +
+ *    Zielwert, z. B. "Befreiung: Staerke<-Scharfsinn 13"), poisoncoat
+ *    als "Gift-Grad"-Chip (Grad der aktiven Beschichtung).
  *
  * Das Modul ist absichtlich PURE (kein Foundry-Zugriff): player.js
  * injiziert localize und die Effekt-Liste - dadurch ist alles hier
@@ -90,6 +104,12 @@ const GENERIC_SKIP = new Set([
 	/* v1.5: generisches Quell-Label (Paket 1) - laeuft als "Quelle: X"-
 	 * Subline in buildEffectRow, nicht als roher generischer Chip: */
 	'sourceLabel',
+	/* v1.6 (Paket 2 "Widerstand & Befreiung"): Widerstands-Snapshot
+	 * (B7, laeuft als Urheber-Subline-Datum) sowie die kuratierten
+	 * Objekt-Anzeigen (B5: mm2Liberate = Befreiungs-Chip, poisoncoat
+	 * = Gift-Grad-Chip) - Objekte fallen im generischen Fallback
+	 * ohnehin durch, die explizite Nennung dokumentiert die Kuratierung. */
+	'probe', 'mm2Liberate', 'poisoncoat',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
 ]);
@@ -171,6 +191,22 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 	if (Number.isFinite(Number(flagData.level))) {
 		kv.push({ k: localize('MODERN.EFFECTS_KV_LEVEL'), v: String(Number(flagData.level)) });
 	}
+	/* v1.6 (Paket 2, B5): mm2Liberate reist in der bind-Condition mit
+	 * (target/source/attr) - der Befreiungs-Zielwert wird als kuratierter
+	 * Chip sichtbar: "Befreiung" + Attributs-Notation + Zielwert (z. B.
+	 * "Staerke<-Scharfsinn 13", Rudolfs Entscheidung 6 der Inventur).
+	 * attr ist bereits ein lokalisiertes Notations-Label der Quelle. */
+	if (flagData.mm2Liberate && Number.isFinite(Number(flagData.mm2Liberate.target))) {
+		const libAttr = String(flagData.mm2Liberate.attr ?? '').trim();
+		const libValue = libAttr ? `${libAttr} ${Number(flagData.mm2Liberate.target)}` : String(Number(flagData.mm2Liberate.target));
+		kv.push({ k: localize('MODERN.EFFECTS_KV_LIBERATE'), v: libValue });
+	}
+	/* v1.6 (Paket 2, B5): poisoncoat-Objekt (Grad der aktiven Szenen-
+	 * Beschichtung, setPoisonCoat) - "Gift-Grad"-Chip statt unsichtbarer
+	 * Objektdaten (Rudolfs Entscheidung 6: BEIDE anzeigen). */
+	if (flagData.poisoncoat && Number.isFinite(Number(flagData.poisoncoat.grade))) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_GRADE'), v: String(Number(flagData.poisoncoat.grade)) });
+	}
 	return kv;
 }
 
@@ -213,6 +249,16 @@ export function buildEffectRow(effect, localize, resolvers = {}) {
 	 * generischer Chip ("resolute 15"). */
 	if (flagData?.resolute !== undefined && Number.isFinite(Number(flagData.resolute))) {
 		subParts.push(`${resolveAttribute('resolute')} ${Number(flagData.resolute)}`);
+	}
+	/* v1.6 (Paket 2, B7): generischer Widerstands-Snapshot flagData.probe
+	 * = { ref, value } - Verallgemeinerung des v1.4-'resolute'-Hardcodes
+	 * (Muster A24: die ZU UEBERWINDENDE Eigenschaft des Wirkers bei
+	 * Wirkungsbeginn). Anlegestellen schicken ihn mit (item.js/hooks.js:
+	 * Netz cunning/creatureSF, Fangend accurate/Angreifer, Umarmung und
+	 * Greifklauen strong/Angreifer); der v1.4-Belt bleibt unberuehrt
+	 * (A24-Maintain: identisches Bild). Label via resolveAttribute. */
+	if (flagData?.probe?.ref && Number.isFinite(Number(flagData.probe.value))) {
+		subParts.push(`${resolveAttribute(String(flagData.probe.ref))} ${Number(flagData.probe.value)}`);
 	}
 	return {
 		id: effect?.id ?? effect?._id ?? '',

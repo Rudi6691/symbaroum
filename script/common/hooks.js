@@ -2731,6 +2731,10 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 									source: 'embrace',
 									attr: game.i18n.localize('TRAIT_MM2.LIBERATE_ATTR_STRONG'),
 								},
+								/* Effekte-Tab v1.6 (Paket 2, B7): Widerstands-
+								   Snapshot (Staerke des Angreifers, reist seit
+								   v1.6 in der Anfrage mit) auf dem bind. */
+								probe: { ref: 'strong', value: probe.attackerStrong },
 							},
 							dot: {
 								label: 'TRAIT_CRUSHINGEMBRACE.CHAT_DOT_LABEL',
@@ -2808,6 +2812,10 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 									attackerName: probe.attackerName,
 									attackerActorId: probe.attackerActorId,
 								},
+								/* Effekte-Tab v1.6 (Paket 2, B7): Widerstands-
+								   Snapshot (Praezision des Angreifers, reist
+								   seit v1.6 in der Anfrage mit) auf dem bind. */
+								extraBindData: { probe: { ref: 'accurate', value: probe.attackerAccurate } },
 								missgunstLine: `${probe.label}: ${game.i18n.format('QUALITY_FANGEND.CHAT_MISSGUNST_LINE', { targetname: victimName })}`,
 								labelLine: `${probe.label}: ${boundLine}`,
 							})

@@ -1952,6 +1952,8 @@
   "MODERN.EFFECTS_KV_SOURCE": "Source",
   "MODERN.EFFECTS_KV_ATTRIBUTE": "Attribute",
   "MODERN.EFFECTS_KV_LEVEL": "Level",
+  "MODERN.EFFECTS_KV_LIBERATE": "Liberation",
+  "MODERN.EFFECTS_KV_GRADE": "Poison Grade",
   "MODERN.EFFECTS_REMOVE_REQ_TITLE": "Request: Remove Effect",
   "MODERN.EFFECTS_REMOVE_REQ_LINE": "{playername} wants to remove the effect “{effectname}” from {actorname}.",
   "MODERN.EFFECTS_REMOVE_APPROVE": "Allow Removal",

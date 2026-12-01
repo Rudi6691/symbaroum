@@ -27,6 +27,20 @@
  * dem Template ENTFERNT (Key EFFECTS_HINT geloescht); Spieler-Entfernen
  * nur mit SL-Freigabe (Ausnahme: eigener Urheber-Aktor), Anker des
  * Freigabe-Flows in player.js/hooks.js statisch verifiziert.
+ *
+ * v1.6 (Paket 2 "Widerstand & Befreiung", Rudolfs Baufreigabe 01.12.):
+ *  - B7 GENERISCHER Widerstands-Snapshot flagData.probe = {ref, value}
+ *    (Verallgemeinerung des v1.4-'resolute'-Hardcodes, Muster A24) als
+ *    Subline-Datum hinter dem Urheber; v1.4-Belt bleibt unberuehrt
+ *    (A24-Maintain: identisches Bild).
+ *  - B5 OBJEKT-ANZEIGE: mm2Liberate am bind als kuratierter Befreiungs-
+ *    chip (Attributs-Notation + Zielwert), poisoncoat als Gift-Grad-
+ *    chip; beide Objekte fallen aus dem generischen Fallback.
+ *  - Statische Anker aller Push-Stellen (item.js/hooks.js): Netz bind +
+ *    Missgunst (cunning/creatureSF), Fangend inline + SC-Dispatcher
+ *    (accurate, reist als attackerAccurate in der Anfrage), Erdrueckende
+ *    Umarmung inline + SC-Dispatcher sowie Greifklauen (strong);
+ *    clawsMaster-bind bewusst OHNE Snapshot (keine Befreiungsprobe).
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -361,6 +375,9 @@ describe("Effekte-Tab: i18n-Keys (de/en-Paritaet der Platzhalter)", () => {
 			/* v1.3: kuratierte Eigenschaft/Stufe + Freigabe-Flow. */
 			"MODERN.EFFECTS_KV_ATTRIBUTE",
 			"MODERN.EFFECTS_KV_LEVEL",
+			/* v1.6 (Paket 2): Befreiungs-/Gift-Grad-Chips. */
+			"MODERN.EFFECTS_KV_LIBERATE",
+			"MODERN.EFFECTS_KV_GRADE",
 			"MODERN.EFFECTS_REMOVE_REQ_TITLE",
 			"MODERN.EFFECTS_REMOVE_REQ_LINE",
 			"MODERN.EFFECTS_REMOVE_APPROVE",
@@ -514,5 +531,158 @@ describe("Effekte-Tab v1.5 (Paket 1 Quelle & Urheber): generisches sourceLabel",
 		expect(boonJs).toContain("sourceLabel: functionStuff.abilityName");
 		/* B8: Epileptisch-Last als Quelle beider Anfall-Symbole. */
 		expect(rollJs).toContain("BURDEN_LABEL.EPILEPTIC");
+	});
+});
+
+describe("Effekte-Tab v1.6 (Paket 2): B7 Widerstands-Snapshot flagData.probe", () => {
+	const resolveAttribute = (ref) =>
+		({ cunning: "Scharfsinn", accurate: "Praezision", strong: "Staerke", quick: "Gewandtheit", resolute: "Willenskraft" }[ref] ?? ref);
+
+	it("v1.6: probe laeuft als Urheber-Subline-Datum, NICHT als generischer Chip", () => {
+		/* Reale Form nach mm2WebEntangleGmActions + Merge: Netz-bind mit
+		   Quelle/Urheber aus v1.5 plus Widerstands-Snapshot (B7). */
+		const flagData = {
+			mm2Bind: { source: "web" },
+			sourceLabel: "Netz",
+			casterName: "Netzspinner",
+			probe: { ref: "cunning", value: 12 },
+		};
+		const generic = buildGenericKv(flagData);
+		expect(generic.map((e) => e.k)).not.toContain("probe");
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Gebunden (Netz)", statuses: ["bind"], flagData })],
+			{ localize: localizeDe, canRemove: true, resolveAttribute },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.BOUND);
+		expect(row.sub).toContain("Scharfsinn 12");
+		expect(row.kv.map((e) => e.v)).not.toContain("12");
+	});
+
+	it("v1.6: Subline-Reihenfolge Quelle -> Urheber -> Snapshot; v1.4-resolute-Belt unberuehrt", () => {
+		const flagData = { sourceLabel: "Anathema", casterName: "Sybara", probe: { ref: "resolute", value: 14 } };
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Verwirrt", statuses: ["confused"], flagData })],
+			{ localize: localizeDe, canRemove: false, resolveAttribute },
+		);
+		const sub = ctx.rows[0].sub;
+		expect(sub.indexOf("Anathema")).toBeLessThan(sub.indexOf("Sybara"));
+		expect(sub.indexOf("Sybara")).toBeLessThan(sub.indexOf("Willenskraft 14"));
+		/* Belt: der v1.4-Schluessel bleibt parallel lesbar (A24-Maintain
+		   zeigt identisches Bild wie v1.4, KEINE Migration). */
+		const belt = buildEffectsContext(
+			[makeEffect({ name: "Verwirrt", statuses: ["confused"], flagData: { casterName: "Sybara", resolute: 15 } })],
+			{ localize: localizeDe, canRemove: false, resolveAttribute },
+		);
+		expect(belt.rows[0].sub).toContain("Willenskraft 15");
+	});
+
+	it("v1.6: probe ohne endlichen Wert erzeugt KEINE Subline-Zeile (Guards)", () => {
+		const ctx = buildEffectsContext(
+			[
+				makeEffect({ name: "Alt-Karte", statuses: ["bind"], flagData: { mm2Bind: { source: "fangend" }, probe: { ref: "accurate" } } }),
+				makeEffect({ name: "Alt-Karte 2", statuses: ["bind"], flagData: { mm2Bind: { source: "web" }, probe: { value: 12 } } }),
+			],
+			{ localize: localizeDe, canRemove: false, resolveAttribute },
+		);
+		expect(ctx.rows).toHaveLength(2);
+		expect(ctx.rows[0].sub).not.toContain("Praezision");
+		expect(ctx.rows[1].sub).not.toContain("Praezision");
+	});
+
+	it("v1.6: Fangend-Bind - Befreiungs-Chip (mm2Liberate) + Praezision-Snapshot", () => {
+		/* Reale Form nach fangendQualityRider/bindFrameGmActions + Merge:
+		   liberate.attr ist ein lokalisiertes Notations-Label. */
+		const flagData = {
+			mm2Bind: { source: "fangend", sourceLabel: "Netzwerfer" },
+			casterName: "Jaegerin",
+			mm2Liberate: {
+				target: 13,
+				source: "fangend",
+				attr: "Praezision<-Gewandtheit",
+				attackerName: "Jaegerin",
+			},
+			probe: { ref: "accurate", value: 12 },
+		};
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Gebunden (Netzwerfer)", statuses: ["bind"], flagData })],
+			{ localize: localizeDe, canRemove: true, resolveAttribute },
+		);
+		const row = ctx.rows[0];
+		const kv = buildEffectKv(flagData, localizeDe, { resolveAttribute });
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_LIBERATE"] && e.v.includes("Praezision<-Gewandtheit 13"))).toBe(true);
+		expect(row.sub).toContain("Praezision 12");
+		/* mm2Liberate ist ein Objekt: kein roher generischer Chip. */
+		expect(row.kv.map((e) => e.k)).not.toContain("mm2Liberate");
+	});
+});
+
+describe("Effekte-Tab v1.6 (Paket 2): B5 Befreiungs- und Gift-Grad-Chips", () => {
+	const resolveAttribute = (ref) => (ref === "strong" ? "Staerke" : ref);
+
+	it("v1.6: Umarmungs-Bind zeigt Befreiungs-Chip mit Zielwert, Familie Gebunden", () => {
+		const flagData = {
+			mm2Bind: { source: "embrace" },
+			mm2Liberate: { target: 11, source: "embrace", attr: "Staerke<-Staerke" },
+			probe: { ref: "strong", value: 9 },
+		};
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Gebunden (Umarmung)", statuses: ["bind"], flagData })],
+			{ localize: localizeDe, canRemove: true, resolveAttribute },
+		);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.BOUND);
+		expect(row.kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_LIBERATE"] && e.v === "Staerke<-Staerke 11")).toBe(true);
+		expect(row.sub).toContain("Staerke 9");
+	});
+
+	it("v1.6: mm2Liberate ohne endlichen Zielwert -> KEIN Befreiungs-Chip", () => {
+		const kv = buildEffectKv({ mm2Liberate: { source: "web", attr: "Staerke<-Scharfsinn" } }, localizeDe, {});
+		expect(kv.map((e) => e.k)).not.toContain(deLang["MODERN.EFFECTS_KV_LIBERATE"]);
+	});
+
+	it("v1.6: poisoncoat zeigt Gift-Grad-Chip statt unsichtbarem Objekt", () => {
+		const flagData = { poisoncoat: { grade: 2 } };
+		const generic = buildGenericKv(flagData);
+		expect(generic.map((e) => e.k)).not.toContain("poisoncoat");
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Giftbeschichtet", statuses: ["poisoncoat"], flagData })],
+			{ localize: localizeDe, canRemove: true },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		const row = ctx.rows[0];
+		expect(row.family).toBe(EFFECT_FAMILY.OTHER);
+		expect(row.kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_GRADE"] && e.v === "2")).toBe(true);
+		expect(enLang["MODERN.EFFECTS_KV_GRADE"]).toBeDefined();
+		expect(enLang["MODERN.EFFECTS_KV_LIBERATE"]).toBeDefined();
+	});
+});
+
+describe("Effekte-Tab v1.6: statische Anker der Push-Stellen (B7/B5)", () => {
+	it("item.js: Snapshots an allen Anlegestellen (Netz, Fangend, Umarmung, Greifklauen)", () => {
+		const itemJs = readFileSync(repoPath("script", "common", "item.js"), "utf8");
+		/* Netz: bind UND Missgunst (Zonen- + Geschoss-Fall) teilen den
+		   Snapshot (Scharfsinn = creatureSF). */
+		expect(itemJs).toContain('const webProbeSnapshot = { probe: { ref: "cunning", value: creatureSF } };');
+		expect(itemJs.match(/\.\.\.webProbeSnapshot/g)?.length ?? 0).toBe(2);
+		expect(itemJs).toContain("Object.assign(conditionData, webProbeSnapshot);");
+		/* Fangend: Inline-Pfad (extraBindData) + Anfrage-Daten
+		   (attackerAccurate reist in der SC-Anfrage mit). */
+		expect(itemJs).toContain('probe: { ref: "accurate", value: getAttributeValue(attacker, "accurate") },');
+		expect(itemJs).toContain('attackerAccurate: getAttributeValue(attacker, "accurate"),');
+		/* Umarmung + Greifklauen: Staerke-Snapshot am inline-bind (2x)
+		   und attackerStrong in der SC-Anfrage der Umarmung. */
+		expect(itemJs.match(/probe: \{ ref: "strong", value: getAttributeValue\(attacker, "strong"\) \},/g)?.length ?? 0).toBe(2);
+		expect(itemJs).toContain('attackerStrong: getAttributeValue(attacker, "strong"),');
+		/* clawsMaster-Bind bleibt bewusst OHNE Snapshot (Meister-Bind
+		   hat keine Befreiungsprobe). */
+		expect(itemJs).toContain('conditionData: { mm2Bind: { source: "clawsMaster" } },');
+	});
+
+	it("hooks.js: SC-Dispatcher legen den Snapshot im bind ab (Fangend + Umarmung)", () => {
+		const hooksJs = readFileSync(repoPath("script", "common", "hooks.js"), "utf8");
+		expect(hooksJs).toContain("extraBindData: { probe: { ref: 'accurate', value: probe.attackerAccurate } },");
+		expect(hooksJs).toContain("probe: { ref: 'strong', value: probe.attackerStrong },");
 	});
 });
