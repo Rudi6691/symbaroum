@@ -53,6 +53,20 @@
  *    laufzeit bekommt einen Dauer-Chip "permanent"; Heil-Ticks (dot
  *    resource 'heal') bekommen eine EIGENE Familien-/Chip-Bezeichnung
  *    statt "Rundenschaden" (Familie bleibt 'dot', Farbe unveraendert).
+ *
+ * v1.7.1 (Sammel-Fix nach Rudolfs Testrunde v1.7, Freigabe "Ja, aber
+ * mit Ergaenzung" + Ergaenzung "Dauer Konzentration"):
+ *  - (1) RESTLAUFZEIT-FALLBACK: effectDuration als dritte Quelle (Pein-
+ *    Stun reist OHNE durationRounds; Rudolfs Befund "Dauer permanent
+ *    ist falsch, ist 1 Runde"); Elixiere behalten genau EINEN Chip,
+ *    Zaehler 1 im Singular ("1 Runde").
+ *  - (2) TIER-Label am Stufen-Chip: 1 = Novize, 2 = Adept, 3 = Meister
+ *    (en Novice/Adept/Master) ueber Bestands-Keys, Fallback Ziffer,
+ *    deckt Dornenmantel + Sphaere ab ("auch bei Sphaere").
+ *  - (3) DAUER-KASKADE (Rudolfs Ergaenzung): durch Konzentration aktiv
+ *    gehaltene Kraefte (maintained-Marker, z. B. Maintain-Kraefte)
+ *    zeigen "Dauer Konzentration"; Reihenfolge Restlaufzeit >
+ *    Konzentration > permanent.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -157,12 +171,13 @@ describe("Effekte-Tab: kuratierte Key-Value-Labels", () => {
 		expect(buildEffectKv({ attributeName: "resolute" }, localizeDe)[0].v).toBe("resolute");
 	});
 
-	it("v1.3: level => Stufen-Chip mit Zahl", () => {
+	it("v1.3: level => Stufen-Chip (v1.7.1: Tier-Label statt Ziffer)", () => {
 		const kv = buildEffectKv({ level: 2 }, localizeDe);
 		/* v1.7: plus Dauer-Chip "permanent" (keine Restlaufzeit). */
 		expect(kv).toHaveLength(2);
 		expect(kv[0].k).toBe(deLang["MODERN.EFFECTS_KV_LEVEL"]);
-		expect(kv[0].v).toBe("2");
+		/* v1.7.1 (Sammel-Fix, Punkt 2): 1/2/3 -> Novize/Adept/Meister. */
+		expect(kv[0].v).toBe(deLang["ABILITY.ADEPT"]);
 	});
 });
 
@@ -406,6 +421,13 @@ describe("Effekte-Tab: i18n-Keys (de/en-Paritaet der Platzhalter)", () => {
 			"MODERN.EFFECTS_KV_DURATION",
 			"MODERN.EFFECTS_KV_PERMANENT",
 			"MODERN.EFFECTS_KV_HEAL",
+			/* v1.7.1 (Sammel-Fix): Singular-Restlaufzeit + Konzentration
+			   + Tier-Label-Keys des Stufen-Chips (Bestands-Keys). */
+			"MODERN.EFFECTS_ROUNDS_VALUE_ONE",
+			"MODERN.EFFECTS_KV_CONCENTRATION",
+			"ABILITY.NOVICE",
+			"ABILITY.ADEPT",
+			"ABILITY.MASTER",
 			"MODERN.EFFECTS_REMOVE_REQ_TITLE",
 			"MODERN.EFFECTS_REMOVE_REQ_LINE",
 			"MODERN.EFFECTS_REMOVE_APPROVE",
@@ -419,6 +441,8 @@ describe("Effekte-Tab: i18n-Keys (de/en-Paritaet der Platzhalter)", () => {
 		}
 		const ph = (template) => new Set([...String(template).matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
 		expect(ph(deLang["MODERN.EFFECTS_ROUNDS_VALUE"])).toStrictEqual(ph(enLang["MODERN.EFFECTS_ROUNDS_VALUE"]));
+		/* v1.7.1: Singular-Variante mit identischen Platzhaltern. */
+		expect(ph(deLang["MODERN.EFFECTS_ROUNDS_VALUE_ONE"])).toStrictEqual(ph(enLang["MODERN.EFFECTS_ROUNDS_VALUE_ONE"]));
 		/* v1.3: Anfrage-/Absagetext mit identischen Platzhaltern je Sprache. */
 		expect(ph(deLang["MODERN.EFFECTS_REMOVE_REQ_LINE"])).toStrictEqual(ph(enLang["MODERN.EFFECTS_REMOVE_REQ_LINE"]));
 		expect(ph(deLang["MODERN.EFFECTS_REMOVE_DENIED"])).toStrictEqual(ph(enLang["MODERN.EFFECTS_REMOVE_DENIED"]));
@@ -868,5 +892,75 @@ describe("Effekte-Tab v1.7 (Paket 3): B6 Dauer-Chip und Heil-Ticks", () => {
 		expect(row.family).toBe(EFFECT_FAMILY.DOT);
 		expect(row.familyLabel).toBe(deLang["MODERN.EFFECTS_FAMILY_DOT"]);
 		expect(row.kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_DAMAGE"] && e.v === "1d4")).toBe(true);
+	});
+});
+describe("Effekte-Tab v1.7.1 (Sammel-Fix nach Testrunde v1.7): Restlaufzeit-Fallback, Tier-Label, Dauer-Kaskade", () => {
+	const resolveAttribute = (ref) => (ref === "resolute" ? "Willenskraft" : ref);
+
+	it("v1.7.1: Pein-Stun (reale Form: effectDuration OHNE durationRounds) => Restlaufzeit 1 Runde", () => {
+		/* Reale Form nach dem standardPowerResult-Push (item.js ~17309):
+		   effectDuration 1, attackerFavour (Adept+), OHNE durationRounds/
+		   turnEndRounds - Rudolfs Befund: ""Dauer permanent" ist falsch,
+		   ist "1 Runde"". */
+		const flagData = { effectDuration: 1, attackerFavour: true, abilityRef: "markoftorment", casterName: "Sybara" };
+		const kv = buildEffectKv(flagData, localizeDe);
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_ROUNDS"] && e.v === "1 Runde")).toBe(true);
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_DURATION"])).toBe(false);
+		/* Kein roher generischer effectDuration-Chip mehr (GENERIC_SKIP). */
+		expect(buildGenericKv(flagData).map((e) => e.k)).not.toContain("effectDuration");
+	});
+
+	it("v1.7.1: Elixiere (durationRounds UND effectDuration) behalten GENAU EINEN Restlaufzeit-Chip", () => {
+		/* Reale Elixier-Form nach dem conditionData-Merge: BEIDE Schluessel
+		   mit gleichem Wert - der Bestand gewinnt, der Fallback greift
+		   nicht (keine Doppel-Chips). */
+		const flagData = { turnEnd: true, effectDuration: 4, durationRounds: 4, conditionData: { dot: { formula: "1d4" } } };
+		const kv = buildEffectKv(flagData, localizeDe);
+		expect(kv.filter((e) => e.k === deLang["MODERN.EFFECTS_KV_ROUNDS"])).toHaveLength(1);
+		const mixed = buildEffectKv({ durationRounds: 2, effectDuration: 9 }, localizeDe);
+		expect(mixed.find((e) => e.k === deLang["MODERN.EFFECTS_KV_ROUNDS"]).v).toBe("2 Runden");
+	});
+
+	it("v1.7.1: Zaehler 1 im Singular '1 Runde', sonst Plural", () => {
+		expect(buildEffectKv({ durationRounds: 1 }, localizeDe)[0].v).toBe("1 Runde");
+		expect(buildEffectKv({ durationRounds: 3 }, localizeDe)[0].v).toBe("3 Runden");
+		expect(buildEffectKv({ effectDuration: 1 }, localizeDe)[0].v).toBe("1 Runde");
+		expect(buildEffectKv({ turnEndRounds: 1 }, localizeDe)[0].v).toBe("1 Runde");
+	});
+
+	it("v1.7.1: Maintain-Kraefte ohne Restlaufzeit => 'Dauer Konzentration' (Rudolfs Ergaenzung)", () => {
+		/* Reale Form des Sphaere-Markers: maintained + level 3 - Kraefte,
+		   die durch Konzentration aktiv gehalten werden, zeigen "Dauer
+		   Konzentration" statt "permanent". */
+		const sphere = { level: 3, choice: "resolute", maintained: true, caster: "a1", ability: "sphere" };
+		const sphereKv = buildEffectKv(sphere, localizeDe, { resolveAttribute });
+		expect(sphereKv[sphereKv.length - 1].k).toBe(deLang["MODERN.EFFECTS_KV_DURATION"]);
+		expect(sphereKv[sphereKv.length - 1].v).toBe(deLang["MODERN.EFFECTS_KV_CONCENTRATION"]);
+		/* Sturmpfeil-Marker ebenso (reale Form). */
+		const storm = buildEffectKv({ maintained: true, caster: "a1", ability: "stormarrow", stormArrow: true }, localizeDe);
+		expect(storm[storm.length - 1].v).toBe(deLang["MODERN.EFFECTS_KV_CONCENTRATION"]);
+		/* NICHT maintained => "permanent" bleibt (z. B. A35-Regeneration,
+		   Hymnen-Symbol nach Gesangsende ohne maintained-Flag). */
+		const regen = buildEffectKv({ dot: { label: "TRAIT_LABEL.REGENERATION", resource: "heal", formula: "1d4" } }, localizeDe);
+		expect(regen[regen.length - 1].v).toBe(deLang["MODERN.EFFECTS_KV_PERMANENT"]);
+		expect(enLang["MODERN.EFFECTS_KV_CONCENTRATION"]).toBe("Concentration");
+	});
+
+	it("v1.7.1: maintained MIT Restlaufzeit => Restlaufzeit gewinnt (Kaskade Restlaufzeit > Konzentration)", () => {
+		/* Pein-Stun einer maintain-faehigen Kraft: maintained + 1 Runde
+		   Laufzeit - die Restlaufzeit ist das schaerfere Datum. */
+		const kv = buildEffectKv({ maintained: true, effectDuration: 1, attackerFavour: true }, localizeDe);
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_ROUNDS"])).toBe(true);
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_DURATION"])).toBe(false);
+	});
+
+	it("v1.7.1: Stufen-Chip zeigt Tier-Label (Novize/Adept/Meister), Fallback Ziffer", () => {
+		expect(buildEffectKv({ level: 1 }, localizeDe).find((e) => e.k === deLang["MODERN.EFFECTS_KV_LEVEL"]).v).toBe(deLang["ABILITY.NOVICE"]);
+		expect(buildEffectKv({ level: 3 }, localizeDe).find((e) => e.k === deLang["MODERN.EFFECTS_KV_LEVEL"]).v).toBe(deLang["ABILITY.MASTER"]);
+		/* Rudolfs Wunsch "auch bei Sphaere": level 3 => "Meister". */
+		expect(deLang["ABILITY.MASTER"]).toBe("Meister");
+		expect(enLang["ABILITY.MASTER"]).toBe("Master");
+		/* Fallback: ungewoehnliche Werte bleiben Ziffern (kein Tier). */
+		expect(buildEffectKv({ level: 4 }, localizeDe).find((e) => e.k === deLang["MODERN.EFFECTS_KV_LEVEL"]).v).toBe("4");
 	});
 });

@@ -79,6 +79,23 @@
  *    Familien-/Chip-Bezeichnung statt "Rundenschaden" - die Familie
  *    bleibt 'dot' (Chip-Farbe unveraendert), nur die Bezeichner
  *    wechseln.
+ *  - v1.7.1 (Sammel-Fix nach Rudolfs Testrunde v1.7, Freigabe
+ *    "Ja, aber mit Ergaenzung" + Ergaenzung "Dauer Konzentration"):
+ *    (1) RESTLAUFZEIT-FALLBACK: effectDuration ist die dritte Quelle
+ *    (der Pein-Stun reist MIT effectDuration, OHNE durationRounds -
+ *    Rudolfs Befund: Zeile zeigte faelschlich "Dauer permanent",
+ *    korrekt ist "Restlaufzeit 1 Runde"); greift nur, wenn die
+ *    Bestands-Schluessel nicht endlich vorliegen (Elixiere behalten
+ *    genau EINEN Chip). Zaehler 1 im Singular ("1 Runde").
+ *    (2) TIER-Label am Stufen-Chip: 1 = Novize, 2 = Adept,
+ *    3 = Meister (en Novice/Adept/Master) ueber die Bestands-Keys
+ *    ABILITY.NOVICE/ADEPT/MASTER, Fallback Ziffer (Rudolfs Wunsch
+ *    "auch bei Sphaere" - gleicher Chip-Pfad).
+ *    (3) DAUER-KASKADE (Rudolfs Ergaenzung): Kraefte, die durch
+ *    Konzentration aktiv gehalten werden (maintained-Marker, z. B.
+ *    die Maintain-Kraefte), zeigen "Dauer Konzentration" statt
+ *    "permanent"; Reihenfolge Restlaufzeit > Konzentration >
+ *    permanent.
  *
  * Das Modul ist absichtlich PURE (kein Foundry-Zugriff): player.js
  * injiziert localize und die Effekt-Liste - dadurch ist alles hier
@@ -136,6 +153,10 @@ const GENERIC_SKIP = new Set([
 	 * Bezug laeuft ueber thorncloakArmor. */
 	'dazedPenalty', 'attackerFavour', 'thorncloakArmor', 'stormArrow',
 	'choice', 'addObject',
+	/* v1.7.1 (Sammel-Fix, Punkt 1): effectDuration ist die FALLBACK-
+	 * Restlaufzeit-Quelle (kuratiert in buildEffectKv, s. dort) - kein
+	 * roher generischer Chip mehr auf Pein-/Standard-Markern. */
+	'effectDuration',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
 ]);
@@ -145,6 +166,11 @@ const KV_KEYS = Object.freeze({
 	durationRounds: 'MODERN.EFFECTS_KV_ROUNDS',
 	turnEndRounds: 'MODERN.EFFECTS_KV_ROUNDS',
 });
+
+/** Restlaufzeit-Anzeige ("3 Runden"); Zaehler 1 im Singular ("1 Runde",
+ *  Rudolfs Wortlaut in der v1.7-Testrunde). */
+const roundsValue = (localize, count) =>
+	localize(count === 1 ? 'MODERN.EFFECTS_ROUNDS_VALUE_ONE' : 'MODERN.EFFECTS_ROUNDS_VALUE').replace('{count}', String(count));
 
 const firstStatusId = (statuses) => {
 	if (!statuses) return null;
@@ -182,9 +208,20 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 	const resolveAttribute = resolvers.resolveAttribute ?? ((ref) => ref);
 	const kv = [];
 	if (!flagData) return kv;
+	/* v1.7.1 (Sammel-Fix, Punkt 1): Restlaufzeit-Kaskade mit effect-
+	 * Duration als FALLBACK - der Pein-Stun (und viele Standard-
+	 * Marker) reisen MIT effectDuration, OHNE durationRounds; bislang
+	 * feuerte darum der B6-Dauer-Chip ("Dauer permanent", Rudolfs
+	 * Befund: korrekt ist "Restlaufzeit 1 Runde"). Der Fallback greift
+	 * NUR, wenn durationRounds/turnEndRounds nicht endlich vorliegen:
+	 * Elixiere tragen BEIDE Schluessel mit gleichem Wert und behalten
+	 * dadurch genau EINEN Restlaufzeit-Chip. */
 	const rounds = flagData.durationRounds ?? flagData.turnEndRounds;
-	if (Number.isFinite(Number(rounds))) {
-		kv.push({ k: localize('MODERN.EFFECTS_KV_ROUNDS'), v: localize('MODERN.EFFECTS_ROUNDS_VALUE').replace('{count}', String(Number(rounds))) });
+	const roundsCount = Number.isFinite(Number(rounds))
+		? Number(rounds)
+		: (Number.isFinite(Number(flagData.effectDuration)) ? Number(flagData.effectDuration) : null);
+	if (roundsCount !== null) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_ROUNDS'), v: roundsValue(localize, roundsCount) });
 	}
 	const dot = flagData.dot ?? flagData.conditionData?.poison;
 	if (dot) {
@@ -235,7 +272,15 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 		kv.push({ k: localize('MODERN.EFFECTS_KV_ATTRIBUTE'), v: `${resolveAttribute(attrName)}${suffix}` });
 	}
 	if (Number.isFinite(Number(flagData.level))) {
-		kv.push({ k: localize('MODERN.EFFECTS_KV_LEVEL'), v: String(Number(flagData.level)) });
+		/* v1.7.1 (Sammel-Fix, Punkt 2): Stufen-Chip zeigt das TIER-Label
+		 * statt der Ziffer (1 = Novize, 2 = Adept, 3 = Meister; en
+		 * Novice/Adept/Master) ueber die Bestands-Keys ABILITY.NOVICE/
+		 * ADEPT/MASTER, Fallback Ziffer fuer andere Werte - deckt
+		 * Dornenmantel- und Sphaere-Marker automatisch ab (Rudolfs
+		 * Wunsch "auch bei Sphaere", gleicher Chip-Pfad). */
+		const level = Number(flagData.level);
+		const tierKey = level === 1 ? 'ABILITY.NOVICE' : level === 2 ? 'ABILITY.ADEPT' : level === 3 ? 'ABILITY.MASTER' : null;
+		kv.push({ k: localize('MODERN.EFFECTS_KV_LEVEL'), v: tierKey ? localize(tierKey) : String(level) });
 	}
 	/* v1.6 (Paket 2, B5): mm2Liberate reist in der bind-Condition mit
 	 * (target/source/attr) - der Befreiungs-Zielwert wird als kuratierter
@@ -282,8 +327,18 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 	 * Chip (Restlaufzeit bleibt erster, bestehende Reihenfolge steht).
 	 * Effekte MIT durationRounds/turnEndRounds behalten den Restlauf-
 	 * zeit-Chip und bekommen keinen Dauer-Chip. */
-	if (!Number.isFinite(Number(rounds))) {
-		kv.push({ k: localize('MODERN.EFFECTS_KV_DURATION'), v: localize('MODERN.EFFECTS_KV_PERMANENT') });
+	if (roundsCount === null) {
+		/* v1.7.1 (Sammel-Fix, Punkt 3 - Rudolfs Ergaenzung zur Freigabe):
+		 * Kraefte, die durch Konzentration aktiv gehalten werden
+		 * (maintained-Marker, z. B. die Maintain-Kraefte: Sphaere,
+		 * Sturmpfeil, Dornenmantel-Verbuendete, Hymnen-Marker), zeigen
+		 * "Dauer Konzentration" statt "permanent"; alles andere ohne
+		 * Restlaufzeit (z. B. A35-Regeneration) bleibt "permanent".
+		 * Kaskade: Restlaufzeit > Konzentration > permanent. */
+		kv.push({
+			k: localize('MODERN.EFFECTS_KV_DURATION'),
+			v: localize(flagData.maintained === true ? 'MODERN.EFFECTS_KV_CONCENTRATION' : 'MODERN.EFFECTS_KV_PERMANENT'),
+		});
 	}
 	return kv;
 }
