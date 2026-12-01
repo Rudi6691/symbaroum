@@ -24,6 +24,13 @@
  *    prone-Grundlagen-Runde): Button-Karte nur bei Nahkampfwaffen,
  *    1 Klick verbraucht, Kampfaktions-Buchung SL/Player.
  *
+ * Effekte-Tab v1.6.1 (Rudolfs Baufreigabe 01.12.2026, Sammel-Fix nach
+ * der v1.6-Testrunde, Greifklauen-Punkte (a)-(c)): clawsMaster dockt an
+ * die Quellen-Registry (Meister-Bind OHNE liberateRoller - keine
+ * Befreiungsprobe), die Fehlschlag-Karte reicht den {target}-Zielwert
+ * nach (kein "undefined"), die CHAT_HELD-Hinweiszeile faellt samt
+ * Restkey (Restkey-Scan: keine weitere Referenz).
+ *
  * Muster: natural-weapon.spec.mjs (echtes de.json aus setup.mjs,
  * Proto-Actor gegen die echten Produktmodule, Mock-Luecken hier in
  * der Suite schliessen; statische Anker fuer Karten-Handler/Vorlage).
@@ -89,7 +96,7 @@ const bindFlag = (mm2Bind) => ({ mm2Bind });
 
 describe("Master-Bind: Quellen-Registry bindSources", () => {
 	it("fuehrt die bestehenden MM2-Quellen und den neuen Consumer fangend", () => {
-		expect(Object.keys(SYMBAROUM.bindSources).sort()).toEqual(["claws", "devoured", "earthbinding", "embrace", "entanglingvines", "fangend", "web"]);
+		expect(Object.keys(SYMBAROUM.bindSources).sort()).toEqual(["claws", "clawsMaster", "devoured", "earthbinding", "embrace", "entanglingvines", "fangend", "web"]);
 	});
 
 	it("fangend: aktionsbasierter Rhythmus, ANGREIFER wuerfelt die Halte-Probe [Praezision<-Gewandtheit]", () => {
@@ -409,5 +416,50 @@ describe("Master-Bind: i18n-Keys QUALITY_FANGEND (de/en)", () => {
 		for (const key of keys) {
 			expect([...placeholders(de[key])].sort(), key).toEqual([...placeholders(en[key])].sort());
 		}
+	});
+});
+
+/* -------------------------------------------- */
+/*  Greifklauen v1.6.1 (Sammel-Fix Testrunde)    */
+/* -------------------------------------------- */
+
+describe("Greifklauen v1.6.1: Meister-Quelle, Packen-Zielwert, CHAT_HELD-Restkey", () => {
+	it("clawsMaster dockt an: bind-Symbol + Greifklauen-Label, OHNE liberateRoller (Meister-Bind ohne Befreiungsprobe)", () => {
+		const entry = SYMBAROUM.bindSources.clawsMaster;
+		expect(entry.conditionId).toBe("bind");
+		expect(entry.labelKey).toBe("TRAIT_LABEL.PREHENSILECLAWS");
+		expect(entry.rhythm).toBe("action");
+		expect(entry.liberateRoller, "Meister-Bind hat KEINE Befreiungsprobe").toBeUndefined();
+		expect(entry.dockedMaintain ?? false, "kein Maintain-Dock (mm2BindDockFlag greift nicht)").toBe(false);
+	});
+
+	it("Meister-Chip zeigt den Quellen-Suffix (Gebunden (Greifklauen)), Rudolfs Wunsch (a)", async () => {
+		const actor = makeBindActor();
+		await actor.addCondition({ ...BIND_EFFECT }, bindFlag({ source: "clawsMaster" }));
+		expect(actor.created[0].name).toBe("Gebunden (Greifklauen)");
+	});
+
+	it("Fehlschlag-Karte reicht den Packen-Zielwert nach - kein 'undefined' mehr, Wunsch (b)", () => {
+		const itemJs = readFileSync(repoPath("script", "common", "item.js"), "utf8");
+		expect(itemJs).toContain('"TRAIT_PREHENSILECLAWS.CHAT_PACK_RESISTED", { targetname: victim.name, roll: probe.total, target: packTarget }');
+	});
+
+	it("CHAT_HELD-Platzhaltervertrag bleibt: {target} in de UND en (Schutz fuer Wunsch (b))", () => {
+		const de = JSON.parse(readFileSync(repoPath("lang", "de.json"), "utf8"));
+		const en = JSON.parse(readFileSync(repoPath("lang", "en.json"), "utf8"));
+		expect(de["TRAIT_PREHENSILECLAWS.CHAT_PACK_RESISTED"]).toContain("{target}");
+		expect(en["TRAIT_PREHENSILECLAWS.CHAT_PACK_RESISTED"]).toContain("{target}");
+	});
+
+	it("CHAT_HELD-Zeile ist aus item.js entfernt (Erfolgskarte ohne Folgerunden-Hinweis), Wunsch (c)", () => {
+		const itemJs = readFileSync(repoPath("script", "common", "item.js"), "utf8");
+		expect(itemJs).not.toContain("TRAIT_PREHENSILECLAWS.CHAT_HELD");
+	});
+
+	it("CHAT_HELD ist Restkey-frei in de UND en", () => {
+		const de = JSON.parse(readFileSync(repoPath("lang", "de.json"), "utf8"));
+		const en = JSON.parse(readFileSync(repoPath("lang", "en.json"), "utf8"));
+		expect(de["TRAIT_PREHENSILECLAWS.CHAT_HELD"]).toBeUndefined();
+		expect(en["TRAIT_PREHENSILECLAWS.CHAT_HELD"]).toBeUndefined();
 	});
 });

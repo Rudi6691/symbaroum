@@ -1630,7 +1630,6 @@
   "TRAIT_PREHENSILECLAWS.CHAT_NO_PACK": "No seizing – {hits} of {total} hits do not meet the level threshold.",
   "TRAIT_PREHENSILECLAWS.CHAT_PACKED": "{targetname} is seized by the prehensile claws [Strong←Strong] (1D20:{roll} against {target}).",
   "TRAIT_PREHENSILECLAWS.CHAT_PACK_RESISTED": "{targetname} slips free of the claws (1D20:{roll} against {target} [Strong←Strong]).",
-  "TRAIT_PREHENSILECLAWS.CHAT_HELD": "{targetname} is held – {creaturename}'s pull test follows next round.",
   "TRAIT_PREHENSILECLAWS.CHAT_MASTER_BIND": "{targetname} is seized – escape only if {creaturename} dies or lets go.",
   "TRAIT_PREHENSILECLAWS.CHAT_PULL_LINE": "{creaturename}'s pull attempt [Strong←Strong]: 1D20:{roll} against {target}.",
   "TRAIT_PREHENSILECLAWS.CHAT_PULLED": "{targetname} is pulled to {creaturename}.",

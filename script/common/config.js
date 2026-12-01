@@ -2253,6 +2253,19 @@ SYMBAROUM.bindSources = {
     rhythm: "action",
     liberateRoller: "victim",
   },
+  /* Effekte-Tab v1.6.1 (Rudolfs Baufreigabe 01.12.2026, Sammel-Fix
+     nach der v1.6-Testrunde, Wunsch (a) Meister-Quelle): clawsMaster
+     dockt an - der Meister-Bind kennt KEINE Befreiungsprobe (nur
+     Loslassen/Tod loest), daher OHNE liberateRoller und ohne
+     dockedMaintain; der Eintrag dient allein dem Quellen-Suffix am
+     Meister-Chip ("Gebunden (Greifklauen)", actor.js addCondition
+     Registry-Fallback; mm2BindDockFlag greift bewusst nicht, sie
+     laeuft nur fuer dockedMaintain-Quellen). */
+  clawsMaster: {
+    conditionId: "bind",
+    labelKey: "TRAIT_LABEL.PREHENSILECLAWS",
+    rhythm: "action",
+  },
   devoured: {
     conditionId: "bind",
     labelKey: "TRAIT_LABEL.DEVOUR",

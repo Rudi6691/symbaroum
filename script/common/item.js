@@ -11706,7 +11706,12 @@ async function mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData,
                 label: `${traitLabel}: ${packedLine}`,
               });
             } else {
-              lines.push(bindLabelLine(traitLabel, "TRAIT_PREHENSILECLAWS.CHAT_HELD", { targetname: victim.name, creaturename: functionStuff.actingCharName }));
+              /* Effekte-Tab v1.6.1 (Sammel-Fix nach der v1.6-Testrunde,
+                 Wunsch (c)): die CHAT_HELD-Hinweiszeile entfaellt - die
+                 Zug-Probe laeuft unabhaengig ueber mm2ClawPending am
+                 Opfer-Zugbeginn (hooks.js), die Befreiungskarte ueber
+                 mm2Liberate; der i18n-Key ist Restkey und faellt in
+                 de/en mit (Restkey-Scan: keine weitere Referenz). */
               result.flags.push({
                 tokenId: victim.tokenId,
                 addEffect: foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "bind")),
@@ -11732,7 +11737,13 @@ async function mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData,
               });
             }
           } else {
-            lines.push(bindLabelLine(traitLabel, "TRAIT_PREHENSILECLAWS.CHAT_PACK_RESISTED", { targetname: victim.name, roll: probe.total }));
+            /* Effekte-Tab v1.6.1 (Sammel-Fix nach der v1.6-Testrunde,
+               Wunsch (b)): der Karten-Text fuehrt den {target}-
+               Platzhalter - hier fehlte der abgeleitete Packen-
+               Zielwert, die Karte zeigte "gegen undefined". Nach-
+               reichen wie in der Zug-Probe-Zeile seit v1.1
+               (CHAT_PULL_RESISTED). */
+            lines.push(bindLabelLine(traitLabel, "TRAIT_PREHENSILECLAWS.CHAT_PACK_RESISTED", { targetname: victim.name, roll: probe.total, target: packTarget }));
           }
         } else {
           lines.push(bindLabelLine(traitLabel, "TRAIT_PREHENSILECLAWS.CHAT_NO_PACK", { hits: hits, total: totalRolls }));

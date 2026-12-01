@@ -1630,7 +1630,6 @@
   "TRAIT_PREHENSILECLAWS.CHAT_NO_PACK": "Kein Ergreifen – {hits} von {total} Treffern genügen der Stufe nicht.",
   "TRAIT_PREHENSILECLAWS.CHAT_PACKED": "{targetname} wird von den Greifklauen ergriffen [Stärke←Stärke] (1W20:{roll} gegen {target}).",
   "TRAIT_PREHENSILECLAWS.CHAT_PACK_RESISTED": "{targetname} entwischt dem Ergreifen (1W20:{roll} gegen {target} [Stärke←Stärke]).",
-  "TRAIT_PREHENSILECLAWS.CHAT_HELD": "{targetname} wird gehalten – in der Folgerunde zieht die Zug-Probe von {creaturename}.",
   "TRAIT_PREHENSILECLAWS.CHAT_MASTER_BIND": "{targetname} wird ergriffen – Befreiung nur noch wenn {creaturename} stirbt oder loslässt.",
   "TRAIT_PREHENSILECLAWS.CHAT_PULL_LINE": "Zug-Versuch von {creaturename} [Stärke←Stärke]: 1W20:{roll} gegen {target}.",
   "TRAIT_PREHENSILECLAWS.CHAT_PULLED": "{targetname} wird zu {creaturename} gezogen.",
