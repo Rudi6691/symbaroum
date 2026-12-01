@@ -326,6 +326,13 @@
                             {{selectOptions alternative_selection selected=system.alternativeDamage labelAttr="label"}}
                         </select>
                     </div>
+                    {{!-- Geistform-Paket v1, A1: SL-Override der Schadenshoehe fuer
+                        Alternativen Schaden (Zahl oder Wuerfel-Formel); leer = RAW-
+                        Festpunkte je Stufe des Merkmals (3/4/5). --}}
+                    <div class="m-inline-field">
+                        <label for="{{id}}-system.alternativeDamageValue" data-tooltip="{{localize "WEAPON.ALT_DAMAGE_VALUE_HINT"}}">{{localize "WEAPON.ALT_DAMAGE_VALUE"}}</label>
+                        <input id="{{id}}-system.alternativeDamageValue" name="system.alternativeDamageValue" type="text" value="{{system.alternativeDamageValue}}"/>
+                    </div>
                 </div>
                 {{/if}}
                 {{#if showCrossArmorFields}}

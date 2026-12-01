@@ -1338,21 +1338,47 @@ async function completeTravelDays({ days, actorIds, rationMode, mode, pace, terr
 			const blocked = !!summary.noHealing || !!st.hunger || !!st.thirst;
 			const curValue = Number(actor.system?.health?.toughness?.value);
 			const curMax = Number(actor.system?.health?.toughness?.max);
+			/* Geistform-Paket v1, A4 (Rudolfs Auswahlrunden-Antwort 1:
+			 * "+1 je betroffener Eigenschaft/Tag"): Neben der Zaehigkeits-
+			 * Heilung heilt jeder Reisetag auch je alternativ beschaedigter
+			 * Eigenschaft (temporaryMod < 0) 1 Punkt Richtung 0, Cap am
+			 * Basiswert - dieselben Blocker (Marsch/Hunger/Durst) und die
+			 * gleiche Albtraeume-Kette wie die Zaehigkeit. Der Plan laeuft
+			 * unabhaengig von der Zaehigkeit (auch bei voller Zaehigkeit
+			 * wird Eigenschafts-Schaden geheilt). */
+			const attrHealPlan = !blocked ? planAttributeNaturalHealing(actor, days) : [];
 			if (!blocked && Number.isFinite(curValue) && Number.isFinite(curMax) && curValue <= curMax) {
 				const newValue = Math.min(curValue + days, curMax);
 				const healed = newValue - curValue;
-				if (healed > 0) {
+				if (healed > 0 || attrHealPlan.length > 0) {
 					/* S4.2: Last Albträume — Heilung NUR nach
-					 * bestandener nächtlicher Willenskraft-Probe
-					 * (Karte „Albträume prüfen“, Versandschritt
-					 * nach der Tageskarte); der Betrag wird im
-					 * Erfolgsfall gebucht (recordNightmaresSuccess). */
+				 * bestandener nächtlicher Willenskraft-Probe
+				 * (Karte „Albträume prüfen“, Versandschritt
+				 * nach der Tageskarte); der Betrag wird im
+				 * Erfolgsfall gebucht (recordNightmaresSuccess). */
 					if (hasNightmaresBurden(actor)) {
-						nightmaresRequests.push({ actorId, actor, healed, days });
+						nightmaresRequests.push({ actorId, actor, healed, days, attrHeals: attrHealPlan });
 					} else {
-						await actor.update({ 'system.health.toughness.value': newValue });
-						await postWhisperSystemCard(F('TRAVEL.CARD_NATURAL_HEALING', { name: actor.name, amount: healed, days }), actor);
+						if (healed > 0) {
+							await actor.update({ 'system.health.toughness.value': newValue });
+							await postWhisperSystemCard(F('TRAVEL.CARD_NATURAL_HEALING', { name: actor.name, amount: healed, days }), actor);
+						}
+						if (attrHealPlan.length > 0) {
+							await applyAttributeNaturalHealing(actor, attrHealPlan);
+							await postWhisperSystemCard(F('TRAVEL.CARD_NATURAL_HEALING_ATTR', { name: actor.name, days, attributes: formatAttributeHealList(actor, attrHealPlan) }), actor);
+						}
 					}
+				}
+			} else if (attrHealPlan.length > 0) {
+				/* Volle oder ueber dem Maximum liegende Zaehigkeit bleibt
+				 * unberuehrt (Datenverlust-Schutz wie im S4-Block), aber
+				 * anstehende Eigenschafts-Heilung wird nicht verschluckt:
+				 * gleiche Albtraeume-Kette, gleiche Karte. */
+				if (hasNightmaresBurden(actor)) {
+					nightmaresRequests.push({ actorId, actor, healed: 0, days, attrHeals: attrHealPlan });
+				} else {
+					await applyAttributeNaturalHealing(actor, attrHealPlan);
+					await postWhisperSystemCard(F('TRAVEL.CARD_NATURAL_HEALING_ATTR', { name: actor.name, days, attributes: formatAttributeHealList(actor, attrHealPlan) }), actor);
 				}
 			}
 		}
@@ -1439,7 +1465,7 @@ async function completeTravelDays({ days, actorIds, rationMode, mode, pace, terr
  * ---------------------------------------------------------------- */
 
 /** Strapazen-/Hunger-/Durst-Probe über die bestehende Wurf-Maschinerie. */
-async function rollTravelProbe(actorRef, kind = null, healAmount = 0, healDays = 1) {
+async function rollTravelProbe(actorRef, kind = null, healAmount = 0, healDays = 1, attrHeals = []) {
 	/* v1.5: Akzeptiert Welt-Aktor-ID (Tageskarte) oder Aktor-Instanz
 	 * (Anfrage-Karte); Welt-Aktoren werden auf den SZENEN-VERTRETER
 	 * aufgelöst, damit Probe UND Malus-Buchung (recordHungerFailure)
@@ -1474,6 +1500,10 @@ async function rollTravelProbe(actorRef, kind = null, healAmount = 0, healDays =
 		ecData.travelNightmaresProbe = true;
 		ecData.travelNightmaresHeal = Number(healAmount) || 0;
 		ecData.travelNightmaresDays = Math.max(1, Number(healDays) || 1);
+		/* Geistform-Paket v1, A4: Eigenschafts-Heilung reitet auf der
+		 * Albtraeume-Karte mit (Buchung bei bestandener Probe, Muster
+		 * heal/days - der Plan klemmt selbst am live gelesenen Schaden). */
+		ecData.travelNightmaresAttrHeals = Array.isArray(attrHeals) ? attrHeals : [];
 	}
 	const attribute = kind === 'nightmares' ? 'resolute' : 'strong';
 	await prepareRollAttribute(actor, attribute, null, null, ecData);
@@ -1550,18 +1580,86 @@ export async function recordThirstFailure(actor) {
  * verlust-Schutz wie im Teil-2-Block) und mit der geflüsterten
  * Heilungs-Karte quittiert (Muster postWhisperSystemCard).
  */
-export async function recordNightmaresSuccess(actor, healAmount = 0, healDays = 1) {
+/**
+ * Geistform-Paket v1, A4: Heilungs-Plan je Reisetag - je alternativ
+ * beschaedigter Eigenschaft (temporaryMod < 0) +1 pro Reisetag,
+ * geklemmt am Schaden (Richtung 0, nie darueber hinaus). Reiner
+ * Helfer, fuer die Unit-Suite exportiert.
+ */
+export function planAttributeNaturalHealing(actor, days) {
+	const plan = [];
+	const healDays = Math.max(0, Number(days) || 0);
+	if (healDays <= 0) return plan;
+	for (const [name, attr] of Object.entries(actor?.system?.attributes ?? {})) {
+		const mod = Number(attr?.temporaryMod ?? 0) || 0;
+		if (mod >= 0) continue;
+		const amount = Math.min(healDays, -mod);
+		if (amount > 0) plan.push({ attribute: name, amount });
+	}
+	return plan;
+}
+
+/**
+ * Geistform-Paket v1, A4: Plan anwenden - temporaryMod je Eintrag
+ * Richtung 0 buchen (Klemme erneut am live gelesenen Schaden, damit
+ * Teilbuchungen oder parallele Aenderungen nie ueber das Ziel
+ * hinausschiessen).
+ */
+export async function applyAttributeNaturalHealing(actor, plan) {
+	for (const entry of plan ?? []) {
+		const amount = Math.max(0, Number(entry?.amount) || 0);
+		const attr = actor?.system?.attributes?.[entry.attribute];
+		if (amount <= 0 || !attr) continue;
+		const mod = Number(attr.temporaryMod ?? 0) || 0;
+		if (mod >= 0) continue;
+		const newMod = Math.min(0, mod + amount);
+		if (newMod === mod) continue;
+		await actor.update({ [`system.attributes.${entry.attribute}.temporaryMod`]: newMod });
+	}
+}
+
+/** Geistform-Paket v1, A4: Karten-Zeile "Willenskraft +2, Staerke +1". */
+function formatAttributeHealList(actor, plan) {
+	return (plan ?? [])
+		.map((entry) => {
+			const label = actor?.system?.attributes?.[entry.attribute]?.label ?? entry.attribute;
+			return `${L(label)} +${entry.amount}`;
+		})
+		.join(', ');
+}
+
+/**
+ * S4.2 (Rudolfs Auswahlrunde 09.11.): Bestandene Albträume-Probe —
+ * die zurückgestellte natürliche Heilung wird jetzt gebucht (Klemme
+ * erneut geprüft: Istwert <= max, min(value + heal, max); Daten-
+ * verlust-Schutz wie im Teil-2-Block) und mit der geflüsterten
+ * Heilungs-Karte quittiert (Muster postWhisperSystemCard).
+ * Geistform-Paket v1, A4: Die Anfrage-Karte traegt jetzt auch die
+ * Eigenschafts-Heilung (attrHeals); beide Teile buchen unabhaengig
+ * voneinander (Zaehigkeit kann voll sein, waehrend Eigenschafts-
+ * Schaden noch heilt - und umgekehrt).
+ */
+export async function recordNightmaresSuccess(actor, healAmount = 0, healDays = 1, attrHeals = []) {
 	if (!actor) return;
 	const heal = Math.max(0, Number(healAmount) || 0);
 	const days = Math.max(1, Number(healDays) || 1);
+	const attrPlan = Array.isArray(attrHeals) ? attrHeals : [];
 	const curValue = Number(actor.system?.health?.toughness?.value);
 	const curMax = Number(actor.system?.health?.toughness?.max);
-	if (!Number.isFinite(curValue) || !Number.isFinite(curMax) || curValue > curMax || heal <= 0) return;
-	const newValue = Math.min(curValue + heal, curMax);
-	const healed = newValue - curValue;
-	if (healed <= 0) return;
-	await actor.update({ 'system.health.toughness.value': newValue });
-	await postWhisperSystemCard(F('TRAVEL.CARD_NATURAL_HEALING', { name: actor.name, amount: healed, days }), actor);
+	const toughnessOk = Number.isFinite(curValue) && Number.isFinite(curMax) && curValue <= curMax && heal > 0;
+	if (!toughnessOk && attrPlan.length === 0) return;
+	if (toughnessOk) {
+		const newValue = Math.min(curValue + heal, curMax);
+		const healed = newValue - curValue;
+		if (healed > 0) {
+			await actor.update({ 'system.health.toughness.value': newValue });
+			await postWhisperSystemCard(F('TRAVEL.CARD_NATURAL_HEALING', { name: actor.name, amount: healed, days }), actor);
+		}
+	}
+	if (attrPlan.length > 0) {
+		await applyAttributeNaturalHealing(actor, attrPlan);
+		await postWhisperSystemCard(F('TRAVEL.CARD_NATURAL_HEALING_ATTR', { name: actor.name, days, attributes: formatAttributeHealList(actor, attrPlan) }), actor);
+	}
 }
 
 /**
@@ -1596,6 +1694,7 @@ async function sendNightmaresRequest(req) {
 				actorName: req.actor.name,
 				heal: req.healed,
 				days: req.days,
+				attrHeals: Array.isArray(req.attrHeals) ? req.attrHeals : [],
 			},
 		});
 		return;
@@ -1611,7 +1710,7 @@ async function sendNightmaresRequest(req) {
 		speaker: ChatMessage.getSpeaker({ alias: L('TRAVEL.SYSTEM_ALIAS') }),
 		whisper: ChatMessage.getWhisperRecipients('GM'),
 		content: html,
-		flags: { [FLAG_SCOPE]: { travelNightmaresRequest: { actorId: req.actorId, actorName: req.actor.name, heal: req.healed, days: req.days } } },
+		flags: { [FLAG_SCOPE]: { travelNightmaresRequest: { actorId: req.actorId, actorName: req.actor.name, heal: req.healed, days: req.days, attrHeals: Array.isArray(req.attrHeals) ? req.attrHeals : [] } } },
 	});
 }
 
@@ -2167,7 +2266,13 @@ export async function setupTravelRuntime() {
 					if (!actor) return;
 					if (!game.user.isGM && !actor.isOwner) return;
 					await message.delete();
-					await rollTravelProbe(actor, 'nightmares', Number(nightmaresRequest.heal) || 0, Number(nightmaresRequest.days) || 1);
+					await rollTravelProbe(
+						actor,
+						'nightmares',
+						Number(nightmaresRequest.heal) || 0,
+						Number(nightmaresRequest.days) || 1,
+						Array.isArray(nightmaresRequest.attrHeals) ? nightmaresRequest.attrHeals : []
+					);
 				});
 			});
 		}

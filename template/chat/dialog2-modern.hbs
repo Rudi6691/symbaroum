@@ -248,6 +248,20 @@
     <label class="lblfavour">{{radioBoxes "maintain" maintainChoices checked=defaultMaintain localize=true}}</label>
   </div>
   {{/if}}
+  {{!-- Geistform-Paket v1, A3 (Rudolfs Dialog-Entscheidung): Heilziel-Auswahl,
+      nur wenn der zu heilende Aktor Alternativen Schaden traegt
+      (temporaryMod < 0) - Zaehigkeit (Default) oder die beschaedigte
+      Eigenschaft; ohne Eigenschafts-Schaden bleibt der Dialog unangetastet. --}}
+  {{#if healTargets}}
+  <div class="m-roll-check">
+    <label for="healtarget">{{localize "DIALOG.HEAL_TARGET"}}</label>
+    <select id="healtarget" name="healtarget">
+      {{#each healTargets}}
+      <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+      {{/each}}
+    </select>
+  </div>
+  {{/if}}
   {{#if medicus}}
     {{#if hasTarget}}
       <div class="m-roll-check">

@@ -855,11 +855,13 @@ export class SymbaroumItem extends Item {
       if (weapons[i].system.alternativeDamage === "none") {
         continue;
       }
-      let base = this._getBaseFormat();
-      base.type = base.type = game.symbaroum.config.DAM_DICEUPGRADE;
-      base.diceUpgrade = 2 * lvl.level;
+      /* Geistform-Paket v1, A1: keine Wuerfel-Aufwertung mehr - die
+         Schadenshoehe eines Alternativ-Schaden-Angriffs kommt aus den
+         RAW-Festpunkten je Stufe (3/4/5) bzw. dem SL-Feld an der Waffe
+         (alternativeDamageRoll in attackResult). Das Merkmal markiert
+         sich nur noch integriert, der Altbestand ohne Merkmal bleibt
+         unangetastet. */
       this.system.isIntegrated = true;
-      combatMods.weapons[weapons[i].id].package[0].member.push(base);
     }
   }
   getItemModifierArmored(combatMods, armors, weapons, abilities) {
@@ -4607,6 +4609,15 @@ export async function modifierDialog(functionStuff) {
   if (medicus && hasTarget && isResourceConsumptionEnabled()) {
     bandageAvailable = getBandageAvailability(functionStuff.actor).available;
   }
+  // Geistform-Paket v1, A3: Heilziel-Auswahl - nur wenn der zu heilende
+  // Aktor Alternativen Schaden traegt (temporaryMod < 0) zeigt der
+  // Wuerfeldialog die Auswahl Zaehigkeit/Eigenschaft (Rudolfs Dialog-
+  // Entscheidung 2); sonst bleibt der Dialog komplett unangetastet.
+  const healTargetActor =
+    functionStuff.healedToken === game.symbaroum.config.TARGET_TOKEN ? functionStuff.targetData?.actor : functionStuff.actor;
+  const healTargets = functionStuff.healFormulaSucceed
+    ? buildHealTargetChoices(healTargetActor, (key) => game.i18n.localize(key))
+    : null;
   // Elixier-Automatisierung v1 (Nebelball): Benommen-Malus (-1/-3/-5 auf
   // alle Erfolgsproben) als VORBELEGUNG des Modifikator-Felds dieses
   // Faehigkeits-/Zauberwurfs - sichtbar und ueberschreibbar, dazu eine
@@ -4863,6 +4874,7 @@ export async function modifierDialog(functionStuff) {
     targetImpeding: targetImpeding,
     weapons: actorWeapons,
     medicus: medicus,
+    healTargets: healTargets,
     herbalCureUnavailable: herbalCureUnavailable,
     bandageStatus: bandageAvailable !== null,
     bandageAvailable: !!bandageAvailable,
@@ -5249,6 +5261,17 @@ export async function modifierDialog(functionStuff) {
               }
             }
           }
+          // Geistform-Paket v1, A3: Heilziel-Auswahl lesen (nur wenn der
+          // Dialog die Zeile gerendert hat) - Eigenschaft gewaehlt =>
+          // healing() bucht temporaryMod Richtung 0 statt Zaehigkeit.
+          const healTargetSelect = html[0].querySelector("#healtarget");
+          if (healTargetSelect && healTargetSelect.value && healTargetSelect.value !== "toughness") {
+            functionStuff.healTargetAttribute = healTargetSelect.value;
+            functionStuff.autoParams +=
+              game.i18n.format("DIALOG.HEAL_TARGET_PARAM", {
+                attribute: game.symbaroum.api.getAttributeLabel(functionStuff.actor, healTargetSelect.value),
+              }) + ", ";
+          }
           if (medicus) {
             if (hasTarget) {
               functionStuff.herbalCure = html[0].querySelector("#herbalcure").checked;
@@ -5291,7 +5314,13 @@ export async function modifierDialog(functionStuff) {
               // in jedem Fall wirksam und additiv. resourceConsumed bleibt
               // Kraeuterarznei-vorbehalten (die Basis-Heilung bei Fehlschlag
               // ist die Arznei-Wirkung, NICHT die des Verbandsmaterials).
-              if (!functionStuff.medicusExam && isResourceConsumptionEnabled()) {
+              // Geistform-Paket v1, A3 (Rudolfs ERGAENZUNG zur Freigabe,
+              // 01.12., Wortlaut: "Verbands-Ressource wird nur verbraucht,
+              // wenn Zaehigkeit geheilt wird"): Bei Eigenschafts-Heilung
+              // (Alternativer Schaden) wird KEIN Verbandsmaterial abge-
+              // bucht und der Fehlbestands-Malus (-1) greift nicht - der
+              // Verband versorgt Wunden, keine Lebenskraft.
+              if (!functionStuff.medicusExam && !functionStuff.healTargetAttribute && isResourceConsumptionEnabled()) {
                 const consumedBandage = await consumeBandage(functionStuff.actor);
                 if (consumedBandage) {
                   functionStuff.autoParams += consumedBandage.label + ", ";
@@ -14552,7 +14581,14 @@ async function attackResult(rollData, functionStuff) {
       }
       hasDamage = true;
       rollDataElement.hasDamage = true;
-      damage = await damageRollWithDiceParams(functionStuff, rollDataElement.critSuccess, attackNumber);
+      /* Geistform-Paket v1, A1 (Rudolfs RAW-Freigabe 01.12.): Alterna-
+         tiver Schaden - die Hoehe kommt aus den RAW-Festpunkten je
+         Stufe des Merkmals Alternativer Schaden (3/4/5) oder aus dem
+         SL-Feld an der Waffe (Formel erlaubt, gewinnt); die Ruestung
+         wird ignoriert (RAW). Ohne Merkmal am Angreifer bleibt der
+         Altbestand (Waffenschaden) unangetastet. */
+      const altDamageRoll = functionStuff.isAlternativeDamage ? await alternativeDamageRoll(functionStuff) : null;
+      damage = altDamageRoll ?? (await damageRollWithDiceParams(functionStuff, rollDataElement.critSuccess, attackNumber));
       rolls.push(damage.roll);
 
       attackNumber += 1;
@@ -14561,7 +14597,9 @@ async function attackResult(rollData, functionStuff) {
       damageRollMod = game.i18n.localize("COMBAT.CHAT_DMG_PARAMS") + damage.autoParams;
       hasDmgMod = damage.autoParams.length > 0 ? true : false;
       //damage reduction (Undead trait, swarm...)
-      let finalDmg = await mathDamageProt(functionStuff.targetData.actor, damage.roll.total, { mysticalWeapon: mysticalWeapon });
+      let finalDmg = altDamageRoll
+        ? { damage: damage.roll.total, text: game.i18n.localize("COMBAT.CHAT_ALTDAMAGE_NO_ARMOR") }
+        : await mathDamageProt(functionStuff.targetData.actor, damage.roll.total, { mysticalWeapon: mysticalWeapon });
       // pain (damage > toughness treshold)
       pain = pain || checkPainEffect(functionStuff, finalDmg.damage);
       rollDataElement.dmg = finalDmg.damage;
@@ -15756,7 +15794,62 @@ async function formatRollString(rollDataElement, hasTarget, modifier, chainData 
   return rollString;
 }
 
-async function healing(healFormula, targetToken, attackFromPC) {
+/* Geistform-Paket v1, A1 (Alternativer Schaden, Rudolfs RAW-Freigabe
+   01.12.): Festpunkte je Stufe des Merkmals - Novize 3, Adept 4,
+   Meister 5 (GRW). Reiner Helfer fuer die Angriffskarte und Tests. */
+export function getAlternativeDamageFixedPoints(level) {
+  const lvl = Math.min(3, Math.max(0, Math.round(Number(level) || 0)));
+  return lvl > 0 ? 2 + lvl : null;
+}
+
+/* Geistform-Paket v1, A1: Wirksame Formel eines Alternativ-Schaden-
+   Angriffs - das SL-Feld an der Waffe (alternativeDamageValue, Zahl
+   oder Wuerfel-Formel) gewinnt, sonst die RAW-Festpunkte je Merkmals-
+   stufe. null = weder SL-Feld noch Merkmal (Altbestand: Waffen-
+   schaden bleibt unangetastet). */
+export function buildAlternativeDamageFormula(actor, weapon) {
+  const override = String(weapon?.system?.alternativeDamageValue ?? "").trim();
+  if (override !== "") return override;
+  const fixed = getAlternativeDamageFixedPoints(getActorAbilityLevel(actor, "alternativedamage"));
+  return fixed !== null ? String(fixed) : null;
+}
+
+/* Geistform-Paket v1, A1: Wurf des Alternativen Schadens - liefert ein
+   damageRollWithDiceParams-aehnliches Objekt { roll, autoParams } oder
+   null (Altbestand, siehe buildAlternativeDamageFormula). */
+async function alternativeDamageRoll(functionStuff) {
+  const formula = buildAlternativeDamageFormula(functionStuff.actor, functionStuff.weapon);
+  if (formula === null) return null;
+  const roll = await new Roll(formula).evaluate();
+  return { roll: roll, autoParams: "" };
+}
+
+/* Geistform-Paket v1, A3 (Heil-Erweiterung, Rudolfs Dialog-Entschei-
+   dung): Eigenschaften mit Alternativem Schaden am Aktor (temporaryMod
+   < 0). Reiner Helfer fuer die Heilziel-Auswahl und Tests. */
+export function getDamagedAttributes(actor) {
+  const attributes = actor?.system?.attributes ?? {};
+  const damaged = [];
+  for (const name of Object.keys(attributes)) {
+    if ((Number(attributes[name]?.temporaryMod) || 0) < 0) damaged.push(name);
+  }
+  return damaged;
+}
+
+/* Geistform-Paket v1, A3: Dialog-Daten der Heilziel-Auswahl - Zaehig-
+   keit (Default) plus je beschaedigter Eigenschaft eine Zeile. null,
+   wenn kein Eigenschafts-Schaden vorliegt (Dialog unangetastet). */
+export function buildHealTargetChoices(healActor, localizeLabel) {
+  const damaged = getDamagedAttributes(healActor);
+  if (damaged.length === 0) return null;
+  const choices = [{ value: "toughness", label: localizeLabel("DIALOG.HEAL_TARGET_TOUGHNESS"), selected: true }];
+  for (const name of damaged) {
+    choices.push({ value: name, label: localizeLabel(healActor.system.attributes[name].label) });
+  }
+  return choices;
+}
+
+async function healing(healFormula, targetToken, attackFromPC, healAttributeName = null) {
   let healRoll;
   let totalResult = 0;
   let damageTooltip = "";
@@ -15766,6 +15859,31 @@ async function healing(healFormula, targetToken, attackFromPC) {
   } else {
     healRoll = await new Roll(healFormula).evaluate({ maximize: true });
     totalResult = Math.ceil(healRoll.total / 2);
+  }
+  /* Geistform-Paket v1, A3 (Rudolfs Dialog-Entscheidung): Eigenschafts-
+     Heilung - Alternativer Schaden heilt wie normaler Schaden (RAW);
+     die Wahl kommt aus dem Wuerfeldialog (healTargetAttribute). Buchung
+     als positives attributeChange Richtung 0, Cap am Basiswert (das
+    _applyAttributes-Modell des Systems klemmt temporaryMod am total,
+     hier wird exakt nur bis zum Schaden geheilt). */
+  if (healAttributeName) {
+    const attrData = targetToken.actor.system.attributes[healAttributeName];
+    const attrDamage = Math.max(0, -(Number(attrData?.temporaryMod) || 0));
+    const healedAttr = Math.min(totalResult, attrDamage);
+    const attrLabel = game.symbaroum.api.getAttributeLabel(targetToken.actor, healAttributeName);
+    return {
+      hasDamage: true,
+      roll: healRoll,
+      healed: healedAttr,
+      dmgFormula: game.i18n.localize("POWER_LAYONHANDS.CHAT_FINAL") + healFormula,
+      damageText: game.i18n.localize("POWER_LAYONHANDS.CHAT_FINAL") + healedAttr.toString() + " (" + attrLabel + ")",
+      damageTooltip: damageTooltip,
+      flagData: {
+        tokenId: targetToken.id,
+        attributeChange: healedAttr,
+        attributeName: healAttributeName,
+      },
+    };
   }
   let healed = Math.min(totalResult, targetToken.actor.system.health.toughness.max - targetToken.actor.system.health.toughness.value);
   return {
@@ -17077,10 +17195,10 @@ export async function standardPowerResult(rollData, functionStuff) {
       functionStuff.healedToken = functionStuff.targetData.token;
     } else functionStuff.healedToken = functionStuff.token;
     if (trueActorSucceeded) {
-      healResult = await healing(functionStuff.healFormulaSucceed + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC);
+      healResult = await healing(functionStuff.healFormulaSucceed + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC, functionStuff.healTargetAttribute);
       if (functionStuff.attackFromPC) rolls.push(healResult.roll);
     } else if (!trueActorSucceeded && functionStuff.healFormulaFailed) {
-      healResult = await healing(functionStuff.healFormulaFailed + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC);
+      healResult = await healing(functionStuff.healFormulaFailed + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC, functionStuff.healTargetAttribute);
       if (functionStuff.attackFromPC) rolls.push(healResult.roll);
     } else if (
       !trueActorSucceeded &&
@@ -17098,7 +17216,7 @@ export async function standardPowerResult(rollData, functionStuff) {
       // RAW-Verhalten), die die 1-Punkt-Basis-Heilung bereits einschliesst.
       // Die Chat-Karte zeigt den Verbrauch im subText (autoParams-Label
       // „<Stapelname> -1" aus dem modifierDialog-Submit).
-      healResult = await healing("1" + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC);
+      healResult = await healing("1" + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC, functionStuff.healTargetAttribute);
       if (functionStuff.attackFromPC) rolls.push(healResult.roll);
     }
     if (healResult) {

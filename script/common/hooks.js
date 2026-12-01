@@ -2350,6 +2350,26 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						let newMod = actor.system.attributes[flagData.attributeName].temporaryMod + flagData.attributeChange;
 						let linkMod = 'system.attributes.' + flagData.attributeName + '.temporaryMod';
 						await actor.update({ [linkMod]: newMod });
+						/* Geistform-Paket v1, A1 (RAW Alternativer Schaden): Erreicht
+						   die Eigenschaft 0, wird die Lebenskraft des Opfers ver-
+						   schlungen - Tod-Karte + Totenschaedel-Overlay (Muster des
+						   toughnessChange-Tod-Pfads). Nur bei Schadens-Buchung; die
+						   Heil-Ausrichtung (Geistform v1 A3) laeuft Richtung 0 und
+						   triggert nie. */
+						if (
+							flagData.attributeChange < 0 &&
+							(Number(actor.system.attributes[flagData.attributeName]?.total ?? 0) <= 0)
+						) {
+							const deathName = token?.name ?? actor.name ?? '';
+							await ChatMessage.create({
+								speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+								content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('COMBAT.CHAT_ATTRIBUTE_DRAINED', {
+									name: deathName,
+									attribute: game.i18n.localize(actor.system.attributes[flagData.attributeName].label),
+								})}</p></div></div></div>`,
+							});
+							await applyDeadOverlay(actor);
+						}
 					}
 					if (flagData.corruptionChange) {
 						// Elixier-Automatisierung v1: Klemmung auf 0 - Purpursaft

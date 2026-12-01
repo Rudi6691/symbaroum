@@ -319,83 +319,58 @@ export class SymbaroumMacros {
      */
 
 	addAlternativeDamage() {
-		if (canvas.tokens.controlled.length === 0)
-			return ui.notifications.error("Please select a token first");
+		return this.applyAlternativeDamageDialog();
+	}
 
+    /**********************************************
+     * Macro: addAlternativeDamage / dealAlternativeDamage
+     * Geistform-Paket v1, A2 (Rudolfs Freigabe 01.12.): EIN gemeinsamer
+     * i18n-Dialog statt der zwei hartkodierten EN-Duplikate - Formeln
+     * erlaubt (Zahl oder Wuerfel-Formel), Tod-Check bei Eigenschaft 0
+     * (RAW: die Lebenskraft wird verschlungen), beide Bestandsnamen
+     * bleiben als Aufrufziele erhalten (Hotbar-Kompatibilitaet).
+     */
+	async applyAlternativeDamageDialog() {
+		if (!canvas.tokens?.controlled?.length) {
+			return ui.notifications.error(game.i18n.localize("MACRO.ALTDMG_NO_TOKEN"));
+		}
+		const attributeChoices = Object.values(game.symbaroum.config.ATTRIBUTE_SELECTION)
+			.map((attr) => `<option value="${attr.id}">${game.i18n.localize(attr.label)}</option>`)
+			.join("");
 		symbDialog({
-			title: `Alternate Damage`,
+			title: game.i18n.localize("MACRO.ALTDMG_TITLE"),
 			content: `<form>
             <div style="display:flex">
-            <label style="min-width:15em" for="damagetype">Damage type:</label>
-            <select id="vision-type" style="min-width:10em" name="damagetype">
-            <option value="accurate">${game.i18n.localize("ATTRIBUTE.ACCURATE")}</option>
-            <option value="cunning">${game.i18n.localize("ATTRIBUTE.CUNNING")}</option>
-            <option value="discreet">${game.i18n.localize("ATTRIBUTE.DISCREET")}</option>
-            <option value="persuasive">${game.i18n.localize("ATTRIBUTE.PERSUASIVE")}</option>
-            <option value="quick">${game.i18n.localize("ATTRIBUTE.QUICK")}</option>
-            <option value="resolute">${game.i18n.localize("ATTRIBUTE.RESOLUTE")}</option>
-            <option value="strong">${game.i18n.localize("ATTRIBUTE.STRONG")}</option>
-            <option value="vigilant">${game.i18n.localize("ATTRIBUTE.VIGILANT")}</option>    
-            </select>
+            <label style="min-width:15em" for="alt-damage-attribute">${game.i18n.localize("MACRO.ALTDMG_TYPE")}</label>
+            <select id="alt-damage-attribute" style="min-width:10em" name="damagetype">${attributeChoices}</select>
             </div>
             <div style="display:flex; margin-top:5px; margin-bottom:5px">
-            <label style="min-width:15em" for="altdam">Damage:</label>
-            <input style="max-width:10em" id="altdam" name="altdam" type="text">
+            <label style="min-width:15em" for="alt-damage-amount">${game.i18n.localize("MACRO.ALTDMG_AMOUNT")}</label>
+            <input style="max-width:10em" id="alt-damage-amount" name="altdam" type="text">
             </div>
             </form>
             `,
 			buttons: {
 				yes: {
 					icon: "<i class='fas fa-check'></i>",
-					label: `Apply Damage`,
+					label: game.i18n.localize("MACRO.ALTDMG_APPLY"),
 					callback: async (html) => {
-						await dealDamage(
-							html[0].querySelector("#vision-type").value,
-							html[0].querySelector("#altdam").value
+						await applyAlternativeDamageToTokens(
+							html[0].querySelector("#alt-damage-attribute").value,
+							html[0].querySelector("#alt-damage-amount").value
 						);
 					},
 				},
 				no: {
 					icon: "<i class='fas fa-times'></i>",
-					label: `Cancel Damage`,
+					label: game.i18n.localize("MACRO.ALTDMG_CANCEL"),
 				},
 			},
 			default: "yes",
 		});
-
-		async function dealDamage(type, damage) {
-			for (let token of canvas.tokens.controlled) {
-				let calcDam = parseInt(damage) * -1;
-				if (isNaN(calcDam)) {
-					game.symbaroum.error(
-						"Can't understand damage[" +
-							damage +
-							"] - is this a number?"
-					);
-					break;
-				}
-				let actor = token.actor;
-				if (
-					actor.system.attributes[type] === undefined ||
-					actor.system.attributes[type] === null
-				) {
-					game.symbaroum.error(`This[${type}] is not an attribute in Symbaroum`);
-					break;
-				}
-				let tot =
-					actor.system.attributes[type].temporaryMod + calcDam;
-				let modification = {};
-				foundry.utils.setProperty(
-					modification,
-					`system.attributes.${type}.temporaryMod`,
-					tot
-				);
-				await actor.update(modification);
-			}
-		}
 	}
 
-    /**********************************************
+/**********************************************
      * Macro: rollAttribute
      */
     async rollAnyAttribute() {
@@ -555,71 +530,9 @@ export class SymbaroumMacros {
      * Macro: dealAlternativeDamage
      */
 		async dealAlternativeDamage() {
-			if (canvas.tokens.controlled.length === 0)
-				return ui.notifications.error("Please select a token first");
-
-			symbDialog({
-				title: `Alternate Damage`,
-				content: `
-					<form>
-					<div style="display:flex">
-					<label style="min-width:15em" for="damagetype">Damage type:</label>
-					<select id="vision-type" style="min-width:10em" name="damagetype">
-					<option value="accurate">${game.i18n.localize("ATTRIBUTE.ACCURATE")}</option>
-					<option value="cunning">${game.i18n.localize("ATTRIBUTE.CUNNING")}</option>
-					<option value="discreet">${game.i18n.localize("ATTRIBUTE.DISCREET")}</option>
-					<option value="persuasive">${game.i18n.localize("ATTRIBUTE.PERSUASIVE")}</option>
-					<option value="quick">${game.i18n.localize("ATTRIBUTE.QUICK")}</option>
-					<option value="resolute">${game.i18n.localize("ATTRIBUTE.RESOLUTE")}</option>
-					<option value="strong">${game.i18n.localize("ATTRIBUTE.STRONG")}</option>
-					<option value="vigilant">${game.i18n.localize("ATTRIBUTE.VIGILANT")}</option>    
-					</select>
-					</div>
-					<div style="display:flex; margin-top:5px; margin-bottom:5px">
-					<label style="min-width:15em" for="altdam">Damage:</label>
-					<input style="max-width:10em" id="altdam" name="altdam" type="text">
-					</div>
-					</form>
-					`,
-				buttons: {
-					yes: {
-						icon: "<i class='fas fa-check'></i>",
-						label: `Apply Damage`,
-						callback: async (html)=> {
-								await this.dealDamage(html[0].querySelector("#vision-type").value, html[0].querySelector('#altdam').value);
-							}
-					},
-					no: {
-						icon: "<i class='fas fa-times'></i>",
-						label: `Cancel Damage`
-					},
-				},
-				default: "yes",
-			});
+			await this.applyAlternativeDamageDialog();
 		}
-
-		async dealDamage(type, damage)
-		{
-				for ( let token of canvas.tokens.controlled ) {
-						let calcDam = parseInt(damage) * -1;
-						if( isNaN(calcDam)) {
-								game.symbaroum.log("Can't understand damage["+damage+"] - is this a number?");
-								break;
-						}
-						let actor = token.actor;
-						if( actor.system.attributes[type] === undefined || actor.system.attributes[type] === null) {
-								game.symbaroum.log("This is not an attribute in Symbaroum");
-								break;
-						}
-						let tot = actor.system.attributes[type].temporaryMod + calcDam;
-						let modification = {        };
-						foundry.utils.setProperty(modification, `system.attributes.${type}.temporaryMod`, tot);        
-						await actor.update(modification);
-						ui.notifications.info(`${actor.name} takes ${damage} damage to ${game.i18n.localize(actor.system.attributes[type].label)}.`);
-
-				}
-		}
-    /**********************************************
+/**********************************************
      * Macro: Pay for Re-Roll
 		 * 
      */
@@ -2689,5 +2602,52 @@ export class SymbaroumMacros {
 				},
 			},
 		});
+	}
+}
+/* Geistform-Paket v1, A2: Buchungs-Kern des Alternativer-Schaden-
+   Makros - Formel (Roll) oder Zahl, Tod-Check bei Eigenschaft 0 mit
+   Tod-Karte + Toten-Marker (Muster AddExp-Karteninhalt). */
+async function applyAlternativeDamageToTokens(type, damageInput) {
+	const raw = String(damageInput ?? "").trim();
+	if (raw === "") {
+		ui.notifications.error(game.i18n.format("MACRO.ALTDMG_BAD_FORMULA", { formula: raw }));
+		return;
+	}
+	let amount = Number(raw);
+	if (!Number.isFinite(amount)) {
+		try {
+			const roll = await new Roll(raw).evaluate();
+			amount = roll.total;
+		} catch (err) {
+			ui.notifications.error(game.i18n.format("MACRO.ALTDMG_BAD_FORMULA", { formula: raw }));
+			return;
+		}
+	}
+	amount = Math.max(0, Math.round(amount));
+	for (let token of canvas.tokens.controlled) {
+		const actor = token.actor;
+		const attrData = actor?.system?.attributes?.[type];
+		if (!attrData) {
+			game.symbaroum.error(game.i18n.format("MACRO.ALTDMG_BAD_ATTRIBUTE", { attribute: type }));
+			break;
+		}
+		const curMod = Number(attrData.temporaryMod ?? 0) || 0;
+		await actor.update({ [`system.attributes.${type}.temporaryMod`]: curMod - amount });
+		const attrLabel = game.i18n.localize(attrData.label ?? "ATTRIBUTE.MODIFIER");
+		await ChatMessage.create({
+			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+			content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_RESULT", { name: actor.name, amount: amount, attribute: attrLabel })}</p></div></div></div>`,
+		});
+		/* Geistform-Paket v1, A2 (RAW): Erreicht die Eigenschaft 0, wird
+		   die Lebenskraft verschlungen - Tod-Karte + Toten-Marker; die SL
+		   entscheidet ueber die Erzaehlung, die Mechanik steht. */
+		const newTotal = Number(attrData.total ?? 0) - amount;
+		if (newTotal <= 0) {
+			await ChatMessage.create({
+				speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+				content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_DEATH", { name: actor.name, attribute: attrLabel })}</p></div></div></div>`,
+			});
+			await actor.addCondition(foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "dead")));
+		}
 	}
 }

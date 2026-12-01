@@ -1204,7 +1204,14 @@ export async function prepareRollAttribute(actor, attributeName, armor, weapon, 
               // Misserfolg verhindert sie (Versagens-Karte).
               else if (ecData?.travelNightmaresProbe) {
                 if (roll?.hasSucceed === true) {
-                  await recordNightmaresSuccess(actor, ecData?.travelNightmaresHeal ?? 0, ecData?.travelNightmaresDays ?? 1);
+                  // Geistform-Paket v1, A4: die Eigenschafts-Heilung reitet
+                  // aus der Anfrage-Karte mit (travelNightmaresAttrHeals).
+                  await recordNightmaresSuccess(
+                    actor,
+                    ecData?.travelNightmaresHeal ?? 0,
+                    ecData?.travelNightmaresDays ?? 1,
+                    ecData?.travelNightmaresAttrHeals ?? []
+                  );
                 } else if (roll?.hasSucceed === false) {
                   await recordNightmaresFailureCard(actor);
                 }
