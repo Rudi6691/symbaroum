@@ -391,7 +391,7 @@ describe("v1.3-Fixes (Testrunde v1.2.1: 5a/5b ReferenceError, 5c Weltzeit-Auffor
 		  der Wert eine echte Variable VOR rollData; beide Leser nutzen
 		  dieselbe (Deklarations-Check statt Ausfuehrungstest, da roll.js
 		  im Harness nicht ladbar ist - Lernweis 02.12.).*/
-		const declIdx = rollJs.indexOf("const isCriticalFailure = death.total === 20 || nbrOfFailedDeathRoll >= 3;");
+		const declIdx = rollJs.indexOf("const isCriticalFailure = deathTotal === 20 || nbrOfFailedDeathRoll >= 3;");
 		expect(declIdx).toBeGreaterThan(-1);
 		/*_Deklaration ist das erste Vorkommen AUSSERHALB von Kommentaren
 		  (Kommentar-Nennungen wie im v1.3-Hinweis oben sind harmlos; ein
@@ -399,7 +399,7 @@ describe("v1.3-Fixes (Testrunde v1.2.1: 5a/5b ReferenceError, 5c Weltzeit-Auffor
 		const codeOnly = rollJs.replace(/\/\*[\s\S]*?\*\//g, "");
 		const firstIdx = codeOnly.indexOf("isCriticalFailure");
 		expect(firstIdx).toBeGreaterThan(-1);
-		expect(codeOnly.slice(firstIdx - 40, firstIdx + 100)).toContain("const isCriticalFailure = death.total === 20 || nbrOfFailedDeathRoll >= 3;");
+		expect(codeOnly.slice(firstIdx - 40, firstIdx + 100)).toContain("const isCriticalFailure = deathTotal === 20 || nbrOfFailedDeathRoll >= 3;");
 		const rollDataIdx = rollJs.indexOf("isCriticalFailure: isCriticalFailure,");
 		expect(rollDataIdx).toBeGreaterThan(-1);
 		const blockIdx = rollJs.indexOf("} else if (isCriticalFailure)");
@@ -468,11 +468,19 @@ describe("v1.4-Fixes (Testrunde v1.3: /rig fuer Todesproben, Heil-auf-1-max-Rege
 		  (Erfolg, Wurf 1, isCriticalFailure) laufen auf dem erzwungenen Wert:*/
 		const forcedIdx = rollJs.indexOf("const forcedDeath = Number(game.symbaroum?.riggedDie) || 0;");
 		expect(forcedIdx).toBeGreaterThan(-1);
-		expect(rollJs.indexOf("game.symbaroum.riggedDie = 0;")).toBeGreaterThan(forcedIdx);
-		const totalIdx = rollJs.indexOf("death.total = forcedDeath;");
+		/*_v1.4.1: Roll#total hat nur einen Getter (Rudolfs F12-Beweis),
+		  der erzwungene Wert liegt auf der Lokalvariable deathTotal,
+		  die Roll-Instanz wird nicht mehr angeschrieben:*/
+		const localIdx = rollJs.indexOf("let deathTotal = death.total;");
+		expect(localIdx).toBeGreaterThan(-1);
+		expect(localIdx).toBeLessThan(forcedIdx);
+		const totalIdx = rollJs.indexOf("deathTotal = forcedDeath;");
 		expect(totalIdx).toBeGreaterThan(forcedIdx);
-		expect(totalIdx).toBeLessThan(rollJs.indexOf("let hasSucceed = death.total <= 10+modifier;"));
-		expect(totalIdx).toBeLessThan(rollJs.indexOf("const isCriticalFailure = death.total === 20 || nbrOfFailedDeathRoll >= 3;"));
+		expect(rollJs).not.toContain("death.total = forcedDeath;");
+		expect(totalIdx).toBeLessThan(rollJs.indexOf("let hasSucceed = deathTotal <= 10+modifier;"));
+		expect(rollJs).toContain("let isCriticalSuccess = deathTotal <= (1+finalMod);");
+		expect(rollJs).toContain("diceResult: deathTotal, dicesResult: dicesResult});");
+		expect(totalIdx).toBeLessThan(rollJs.indexOf("const isCriticalFailure = deathTotal === 20 || nbrOfFailedDeathRoll >= 3;"));
 		/*_rollData traegt den Wert fuer die Test-Rig-Zeile der Todeskarte,
 		  der Bezeichner kommt genau 3x vor (Deklaration, Zuweisung, rollData):*/
 		expect(rollJs.split("riggedDeath").length - 1).toBe(3);
@@ -526,17 +534,15 @@ describe("v1.4-Fixes (Testrunde v1.3: /rig fuer Todesproben, Heil-auf-1-max-Rege
 		const scrollIdx = symbaroumCss.indexOf("dialog.symb-dialog .window-content {");
 		expect(scrollIdx).toBeGreaterThan(-1);
 		expect(symbaroumCss.slice(scrollIdx, scrollIdx + 120)).toContain("overflow-y: auto;");
-		/*_Der v1.4-Zeilen-Block (am CSS-Ende): m-roll-check, m-roll-row,
-		  freeattack-row duerfen nicht gestreckt/gestaucht werden, das
-		  Paket-Rahmen-fieldset nicht zusammengedrueckt:*/
-		const rowIdx = symbaroumCss.lastIndexOf("Geistform-Paket v1.4: Zeilen im modernen Wuerfeldialog");
+		/*_Der v1.4.1-Zeilen-Block (am CSS-Ende, ersetzt die v1.4-Regeln):
+		  foundry2.css setzt flex-basis: 100% auf die Dialog-Kinder, erst
+		  nach dem ersten Resize wirkt das - alle Direkt-Kinder bekommen
+		  deswegen flex: 0 0 auto mit !important:*/
+		expect(symbaroumCss.lastIndexOf("Geistform-Paket v1.4: Zeilen im modernen Wuerfeldialog")).toBe(-1);
+		const rowIdx = symbaroumCss.lastIndexOf("Geistform-Paket v1.4.1: Alle Direkt-Kinder des modernen Wuerfeldialogs");
 		expect(rowIdx).toBeGreaterThan(-1);
 		const rowBlock = symbaroumCss.slice(rowIdx);
-		expect(rowBlock).toContain(".symbaroum.modern-roll-dialog .m-roll-check,");
-		expect(rowBlock).toContain(".symbaroum.modern-roll-dialog .m-roll-row,");
-		expect(rowBlock).toContain(".symbaroum.modern-roll-dialog .freeattack-row {");
-		expect(rowBlock).toContain("flex: 0 0 auto;");
-		expect(rowBlock).toContain(".symbaroum.modern-roll-dialog fieldset.m-ability-frame {");
-		expect(rowBlock).toContain("flex-shrink: 0;");
+		expect(rowBlock).toContain("dialog.symb-dialog .symbaroum.modern-roll-dialog > * {");
+		expect(rowBlock).toContain("flex: 0 0 auto !important;");
 	});
 });

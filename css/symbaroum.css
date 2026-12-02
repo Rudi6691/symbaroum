@@ -11858,21 +11858,16 @@ dialog.symb-dialog .window-content {
 }
 
 /* -------------------------------------------------------------------- */
-/* Geistform-Paket v1.4: Zeilen im modernen Wuerfeldialog behalten beim  */
-/* Fenster-Resize ihre natuerliche Hoehe. Nach dem ersten Resize ist der  */
-/* Fensterinhalt hoehenfixiert; im Flex-Kontext duerfen die Zeilen      */
-/* weder gestreckt noch zusammengedrueckt werden - flex: 0 0 auto bzw.  */
-/* flex-shrink: 0 haelt die Zeilenhoehe, ein horizontaler Ueberlauf      */
-/* skaliert weiter wie bisher (Rudolf: "In der Breite wird richtig       */
-/* skaliert"), und die Breite der Checkbox-Zeilen bleibt am Label.      */
+/* Geistform-Paket v1.4.1: Alle Direkt-Kinder des modernen Wuerfeldialogs */
+/* behalten beim Fenster-Resize ihre natuerliche Hoehe. Rudolfs F12-      */
+/* Messung: Nach dem ersten Resize bekommt der Fensterinhalt eine        */
+/* feste Hoehe, foundry2.css setzt flex-basis: 100% auf die Zeilen -     */
+/* eine Checkbox-Zeile springt dann auf die volle Innenhoehe. !important  */
+/* uebersteuert das proaktiv; flex: 0 0 auto haelt alle Kinder auf       */
+/* natuerlicher Hoehe, ein horizontaler Ueberlauf skaliert weiter wie    */
+/* bisher (Rudolf: "In der Breite wird richtig skaliert").               */
 /* -------------------------------------------------------------------- */
 
-.symbaroum.modern-roll-dialog .m-roll-check,
-.symbaroum.modern-roll-dialog .m-roll-row,
-.symbaroum.modern-roll-dialog .freeattack-row {
-  flex: 0 0 auto;
-}
-
-.symbaroum.modern-roll-dialog fieldset.m-ability-frame {
-  flex-shrink: 0;
+dialog.symb-dialog .symbaroum.modern-roll-dialog > * {
+  flex: 0 0 auto !important;
 }
