@@ -2437,6 +2437,19 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						// not re-trigger the message on further damage
 						let oldToughness = actor.system.health.toughness.value;
 						let newToughness = Math.max(0, Math.min(actor.system.health.toughness.max, oldToughness + flagData.toughnessChange));
+						/* Geistform-Paket v1.4 (Rudolfs Heilprobe-Entscheid aus der v1.3-
+						   Testrunde, max-Regel): Bei STERBENDEN Charakteren mit
+						   Zaehigkeit <= 0 setzt eine angewandte Heilung den Wert auf
+						   MINDESTENS 1 - max(1, alter Wert + Heilbetrag) - statt den
+						   Charakter mit kleinem Heilbetrag weiter auf 0 sitzen zu
+						   lassen. Die Zaehigkeit laeuft heute dank 0-Klemme nie
+						   negativ (die Regel ist dort ein Sicherungs-Minimum), die
+						   Stabilisierung unten greift wie gehabt, weil der neue Wert
+						   immer ueber 0 liegt. Werte ueber 0 heilen normal weiter,
+						   nicht Sterbende bleiben unberuehrt. */
+						if (actor.hasCondition?.('dying') && oldToughness <= 0) {
+							newToughness = Math.max(1, newToughness);
+						}
 						await actor.update({ 'system.health.toughness.value': newToughness });
 						if (newToughness === 0 && oldToughness > 0) {
 							let dyingName = token?.name ?? actor.name ?? '';
@@ -2491,6 +2504,23 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 					}
 					if (flagData.attributeChange) {
 						let newMod = actor.system.attributes[flagData.attributeName].temporaryMod + flagData.attributeChange;
+						/* Geistform-Paket v1.4 (Rudolfs Heilprobe-Entscheid aus der v1.3-
+						   Testrunde, max-Regel, Eigenschafts-Pfad): Eigenschafts-Totals
+						   duerfen unter 0 liegen (negative temporaryMod) - eine kleine
+						   Heilung verschoeb z. B. -3 nur auf -1, der Charakter blieb
+						   trotz Erfolgs sterbend, weil der Stabilisierungs-Revert
+						   (total > 0) nicht griff. Bei STERBENDEN Charakteren springt
+						   das Total darum auf MINDESTENS 1, wenn die Heilung es
+						   weiter auf <= 0 lassen wuerde: temporaryMod wird um die
+						   Differenz auf 1 angepasst (max(1, total + Heilbetrag)),
+						   dann greift die bestehende Stabilisierung unten. */
+						if (actor.hasCondition?.('dying')) {
+							const beforeAttrTotal = Number(actor.system.attributes[flagData.attributeName]?.total ?? 0);
+							const afterAttrTotal = beforeAttrTotal + flagData.attributeChange;
+							if (afterAttrTotal <= 0) {
+								newMod += 1 - afterAttrTotal;
+							}
+						}
 						let linkMod = 'system.attributes.' + flagData.attributeName + '.temporaryMod';
 						await actor.update({ [linkMod]: newMod });
 						/* Geistform-Paket v1, A1 (RAW Alternativer Schaden): Erreicht

@@ -6,6 +6,11 @@
         {{#if deathModLabel}}
         <h4>{{deathModLabel}}</h4>
         {{/if}}
+        {{!-- Geistform-Paket v1.4 (Rudolfs 5-Entscheid, v1.3-Testrunde):
+             Test-Rig-Zeile wie in roll.hbs/ability.hbs, nur wenn rig --}}
+        {{#if rigged}}
+        <h4>{{localize "RIG.CHAT_LINE" value=rigged}}</h4>
+        {{/if}}
         <div class="dice-roll dice-total">
             <div><h4>{{rollResult}}</h4></div>
         </div>

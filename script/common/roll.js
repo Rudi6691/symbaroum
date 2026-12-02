@@ -216,6 +216,27 @@ export async function rollDeathTest(actor, withFavour, modifier, manualFavour = 
     dicesResult= [death.terms[0].results[0].result, death.terms[0].results[1].result];
   }
 
+  /* Geistform-Paket v1.4 (Rudolfs 5-Entscheid aus der v1.3-Testrunde):
+     Test-Rig auch fuer die Todesprobe. /rig (brewing.js) setzt
+     game.symbaroum.riggedDie; doBaseRoll verzehrt den Wert am naechsten
+     Basiswurf - die Todesprobe wuerfelte eigenstaendig und blieb bewusst
+     rig-frei, Wurf 1/20 und 3-Fehlschlaege waren damit live nur schwer
+     testbar. Ab v1.4 verzehrt auch rollDeathTest den Wert NACH dem
+     echten Wurf und VOR den Auswertungen: death.total bekommt den
+     erzwungenen Wert, alle Ausgaenge (Erfolg, Wurf 1, 20, 3 Fehlschlaege
+     samt Sterbend-Aufloesung) laufen darauf. dicesResult und
+     diceBreakdown bleiben ECHT (S3-Transparenzmuster des Rigs), der
+     Tooltip zeigt die realen Wuerfe; rollData.rigged traegt den Wert fuer
+     die Test-Rig-Zeile der Todeskarte (death.hbs). Der Erholungswurf
+     bei Wurf 1 (baseHealDeathRollRecovery, unten) bleibt bewusst
+     unrigged - nur der Todeswurf zaehlt. */
+  let riggedDeath = 0;
+  const forcedDeath = Number(game.symbaroum?.riggedDie) || 0;
+  if (forcedDeath > 0) {
+    game.symbaroum.riggedDie = 0;
+    riggedDeath = forcedDeath;
+    death.total = forcedDeath;
+  }
   rolls.push(death);
   let hasSucceed = death.total <= 10+modifier;
   let finalMod = game.settings.get('symbaroum', 'enhancedDeathSaveBonus') ? modifier:0;
@@ -252,6 +273,7 @@ export async function rollDeathTest(actor, withFavour, modifier, manualFavour = 
     hasSucceed: hasSucceed,
     nbrOfFailure: nbrOfFailedDeathRoll,
     diceBreakdown: diceBreakdown,
+    rigged: riggedDeath,
     deathModLabel: deathMod.forced ? game.i18n.localize(deathMod.labelKey) : null
   };
   const html = await foundry.applications.handlebars.renderTemplate('systems/symbaroum/template/chat/death.hbs', rollData);

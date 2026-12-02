@@ -40,6 +40,9 @@ const commsJs = readSrc("script", "common", "symbcomms.js");
 const configJs = readSrc("script", "common", "config.js");
 const dialogHbs = readSrc("template", "chat", "dialog.hbs");
 const dialogModernHbs = readSrc("template", "chat", "dialog-modern.hbs");
+/*_v1.4: Todeskarte (rig-Zeile) und Resize-CSS:*/
+const deathHbs = readSrc("template", "chat", "death.hbs");
+const symbaroumCss = readSrc("css", "symbaroum.css");
 const deJson = JSON.parse(readSrc("lang", "de.json"));
 const enJson = JSON.parse(readSrc("lang", "en.json"));
 /*_lang/*.json fuehrt die Keys FLAT (ausgeschrieben mit Punkt) im Root-Objekt:*/
@@ -455,5 +458,85 @@ describe("v1.3-Fixes (Testrunde v1.2.1: 5a/5b ReferenceError, 5c Weltzeit-Auffor
 		const elseBlock = dialogModernHbs.slice(elseIdx, dialogModernHbs.indexOf("{{/if}}", elseIdx));
 		expect(elseBlock).toContain("freeattack-suppress");
 		expect(elseBlock).not.toContain("m-ability-frame");
+	});
+});
+
+describe("v1.4-Fixes (Testrunde v1.3: /rig fuer Todesproben, Heil-auf-1-max-Regel, Resize-CSS)", () => {
+	it("v1.4 rig: rollDeathTest verzehrt riggedDie NACH dem echten Wurf, VOR allen Auswertungen", () => {
+		/*_Rudolfs 5-Entscheid: Wurf 1/20 und 3-Fehlschlaege live testbar machen.
+		  Der Verzehr folgt dem S3-Muster (doBaseRoll), alle Ausgaenge
+		  (Erfolg, Wurf 1, isCriticalFailure) laufen auf dem erzwungenen Wert:*/
+		const forcedIdx = rollJs.indexOf("const forcedDeath = Number(game.symbaroum?.riggedDie) || 0;");
+		expect(forcedIdx).toBeGreaterThan(-1);
+		expect(rollJs.indexOf("game.symbaroum.riggedDie = 0;")).toBeGreaterThan(forcedIdx);
+		const totalIdx = rollJs.indexOf("death.total = forcedDeath;");
+		expect(totalIdx).toBeGreaterThan(forcedIdx);
+		expect(totalIdx).toBeLessThan(rollJs.indexOf("let hasSucceed = death.total <= 10+modifier;"));
+		expect(totalIdx).toBeLessThan(rollJs.indexOf("const isCriticalFailure = death.total === 20 || nbrOfFailedDeathRoll >= 3;"));
+		/*_rollData traegt den Wert fuer die Test-Rig-Zeile der Todeskarte,
+		  der Bezeichner kommt genau 3x vor (Deklaration, Zuweisung, rollData):*/
+		expect(rollJs.split("riggedDeath").length - 1).toBe(3);
+		/*_Erholungswurf bei Wurf 1 bleibt UNRIGGED - zwischen dem
+		  isCriticalSuccess-Block und der Heilung steht kein Verzehr:*/
+		const critIdx = rollJs.indexOf("if (isCriticalSuccess) {");
+		/*_Ab critIdx suchen: der Name taucht schon im v1.4-Kommentar
+		  oberhalb des Blocks auf (erstes indexOf waere der Kommentar):*/
+		const healIdx = rollJs.indexOf("baseHealDeathRollRecovery", critIdx);
+		expect(healIdx).toBeGreaterThan(critIdx);
+		expect(rollJs.slice(critIdx, healIdx)).not.toContain("riggedDie");
+	});
+	it("v1.4 death.hbs: Test-Rig-Zeile (RIG.CHAT_LINE) zwischen Modlabel und Wurf-Anzeige, Key de+en vorhanden", () => {
+		const rigIdx = deathHbs.indexOf("{{#if rigged}}");
+		expect(rigIdx).toBeGreaterThan(-1);
+		expect(deathHbs.indexOf('{{localize "RIG.CHAT_LINE" value=rigged}}')).toBeGreaterThan(rigIdx);
+		/*_Reihenfolge: nach dem Gunst-Etikett, vor dem Wurf-Ergebnis:*/
+		expect(rigIdx).toBeGreaterThan(deathHbs.indexOf("{{#if deathModLabel}}"));
+		expect(rigIdx).toBeLessThan(deathHbs.indexOf('<div class="dice-roll dice-total">'));
+		/*_KEIN neuer i18n-Key - RIG.CHAT_LINE existiert bereits (S3):*/
+		expect(lookup(deJson, "RIG.CHAT_LINE")).toBeDefined();
+		expect(lookup(enJson, "RIG.CHAT_LINE")).toBeDefined();
+	});
+	it("v1.4 Heil-auf-1 (max-Regel): Zaehigkeit <= 0 bei Sterbenden springt auf mindestens 1", () => {
+		/*_Rudolfs Heilprobe-Entscheid (max-Regel): max(1, alter Wert +
+		  Heilbetrag) NUR bei Sterbenden mit Wert <= 0, VOR dem Update,
+		  damit die Stabilisierung (> 0) immer greift:*/
+		const gateIdx = hooksJs.indexOf("if (actor.hasCondition?.('dying') && oldToughness <= 0)");
+		expect(gateIdx).toBeGreaterThan(-1);
+		const jumpIdx = hooksJs.indexOf("newToughness = Math.max(1, newToughness);");
+		expect(jumpIdx).toBeGreaterThan(gateIdx);
+		expect(jumpIdx).toBeLessThan(hooksJs.indexOf("await actor.update({ 'system.health.toughness.value': newToughness });"));
+		/*_Bestandsschutz: die 0-Klemme fuer Nicht-Sterbende bleibt:*/
+		expect(hooksJs).toContain("Math.max(0, Math.min(actor.system.health.toughness.max, oldToughness + flagData.toughnessChange))");
+	});
+	it("v1.4 Heil-auf-1 (max-Regel): Eigenschafts-Total <= 0 trotz Heilung springt auf 1", () => {
+		/*_Die Luecke: Eigenschafts-Totals duerfen negativ sein, kleine
+		  Heilungen liessen den Charakter sonst trotz Erfolgs sterbend
+		  (Revert-Gate verlangt total > 0). temporaryMod-Anpassung VOR dem
+		  Update, dann greift die bestehende Stabilisierung:*/
+		const gateIdx = hooksJs.indexOf("const beforeAttrTotal = Number(actor.system.attributes[flagData.attributeName]?.total ?? 0);");
+		expect(gateIdx).toBeGreaterThan(-1);
+		expect(hooksJs).toContain("const afterAttrTotal = beforeAttrTotal + flagData.attributeChange;");
+		const adjustIdx = hooksJs.indexOf("newMod += 1 - afterAttrTotal;");
+		expect(adjustIdx).toBeGreaterThan(gateIdx);
+		expect(adjustIdx).toBeLessThan(hooksJs.indexOf("await actor.update({ [linkMod]: newMod });"));
+	});
+	it("v1.4 Resize-CSS: Dialog-Fensterinhalt scrollt wieder, Zeilenhoehen bleiben beim Resize stabil", () => {
+		/*_Rudolfs 8-Entscheid (Gegenprobe: Basis-Defekt). Scroll-Fix nach
+		  dem Item-Blatt-Rezept (7.2.8, fehlte fuer dialog.symb-dialog):*/
+		const scrollIdx = symbaroumCss.indexOf("dialog.symb-dialog .window-content {");
+		expect(scrollIdx).toBeGreaterThan(-1);
+		expect(symbaroumCss.slice(scrollIdx, scrollIdx + 120)).toContain("overflow-y: auto;");
+		/*_Der v1.4-Zeilen-Block (am CSS-Ende): m-roll-check, m-roll-row,
+		  freeattack-row duerfen nicht gestreckt/gestaucht werden, das
+		  Paket-Rahmen-fieldset nicht zusammengedrueckt:*/
+		const rowIdx = symbaroumCss.lastIndexOf("Geistform-Paket v1.4: Zeilen im modernen Wuerfeldialog");
+		expect(rowIdx).toBeGreaterThan(-1);
+		const rowBlock = symbaroumCss.slice(rowIdx);
+		expect(rowBlock).toContain(".symbaroum.modern-roll-dialog .m-roll-check,");
+		expect(rowBlock).toContain(".symbaroum.modern-roll-dialog .m-roll-row,");
+		expect(rowBlock).toContain(".symbaroum.modern-roll-dialog .freeattack-row {");
+		expect(rowBlock).toContain("flex: 0 0 auto;");
+		expect(rowBlock).toContain(".symbaroum.modern-roll-dialog fieldset.m-ability-frame {");
+		expect(rowBlock).toContain("flex-shrink: 0;");
 	});
 });

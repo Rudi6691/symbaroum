@@ -11836,3 +11836,43 @@ html body dialog.symb-dialog.chain-confirm.modern-dialog .symbaroum.dialog p.lbl
 .symbaroum.chat.travel-day-card.aoe-resist-done {
   opacity: 0.75;
 }
+
+/* -------------------------------------------------------------------- */
+/* Geistform-Paket v1.4 (Rudolfs 8-Entscheid aus der v1.3-Testrunde):    */
+/* Resize der symb-dialog-Fenster. Der V14-Core klemmt Fensterinhalt -  */
+/* ".application .window-content { overflow: hidden }" (foundry2.css)  */
+/* ueberkaskadiert die aeltere hidden-auto-Regel des Cores. Fuer die    */
+/* ITEM-BLAETTER steht der Fix bereits (7.2.8, s.                        */
+/* ".symbaroum.sheet.item .window-content" oben, dort verschwand die    */
+/* zweite Artefakt-Macht unter der Fensterkante); fuer die DIALOGE      */
+/* (dialog.symb-dialog) fehlt das Pendant: Ab dem ersten Resize steht   */
+/* eine feste Inline-Hoehe am Fenster statt auto, der Inhalt laeuft      */
+/* ohne Scrollbalken ueber die Kante (Rudolfs Testrunde: "Zeilen laufen  */
+/* aus dem Fenster ... es erscheinen auch keine Scrollbalken").         */
+/* Rezept wie beim Item-Blatt: overflow-y: auto stellt das Scrollen      */
+/* wieder her.                                                           */
+/* -------------------------------------------------------------------- */
+
+dialog.symb-dialog .window-content {
+  overflow-y: auto;
+}
+
+/* -------------------------------------------------------------------- */
+/* Geistform-Paket v1.4: Zeilen im modernen Wuerfeldialog behalten beim  */
+/* Fenster-Resize ihre natuerliche Hoehe. Nach dem ersten Resize ist der  */
+/* Fensterinhalt hoehenfixiert; im Flex-Kontext duerfen die Zeilen      */
+/* weder gestreckt noch zusammengedrueckt werden - flex: 0 0 auto bzw.  */
+/* flex-shrink: 0 haelt die Zeilenhoehe, ein horizontaler Ueberlauf      */
+/* skaliert weiter wie bisher (Rudolf: "In der Breite wird richtig       */
+/* skaliert"), und die Breite der Checkbox-Zeilen bleibt am Label.      */
+/* -------------------------------------------------------------------- */
+
+.symbaroum.modern-roll-dialog .m-roll-check,
+.symbaroum.modern-roll-dialog .m-roll-row,
+.symbaroum.modern-roll-dialog .freeattack-row {
+  flex: 0 0 auto;
+}
+
+.symbaroum.modern-roll-dialog fieldset.m-ability-frame {
+  flex-shrink: 0;
+}
