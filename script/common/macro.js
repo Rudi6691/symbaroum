@@ -323,12 +323,13 @@ export class SymbaroumMacros {
 	}
 
     /**********************************************
-     * Macro: addAlternativeDamage / dealAlternativeDamage
+     * Macro: addAlternativeDamage
      * Geistform-Paket v1, A2 (Rudolfs Freigabe 01.12.): EIN gemeinsamer
      * i18n-Dialog statt der zwei hartkodierten EN-Duplikate - Formeln
      * erlaubt (Zahl oder Wuerfel-Formel), Tod-Check bei Eigenschaft 0
-     * (RAW: die Lebenskraft wird verschlungen), beide Bestandsnamen
-     * bleiben als Aufrufziele erhalten (Hotbar-Kompatibilitaet).
+     * (RAW: die Lebenskraft wird verschlungen). v1.1 (Makro-Antwort
+     * "2"): dealAlternativeDamage ist entfernt, addAlternativeDamage
+     * ist der einzige Name und als GM-Utility-Makro veroeffentlicht.
      */
 	async applyAlternativeDamageDialog() {
 		if (!canvas.tokens?.controlled?.length) {
@@ -526,12 +527,12 @@ export class SymbaroumMacros {
     await myActor.update(update);
     ui.notifications.info(`Actor with name ${npcname} is now a ${update.type}.`);
 	}
-    /**********************************************
-     * Macro: dealAlternativeDamage
+    /* Geistform-Paket v1.1 (Rudolfs Makro-Antwort "2", 01.12.): Die
+     * Methode dealAlternativeDamage ist STILLGELEGT (entfernt) -
+     * addAlternativeDamage bleibt als einziger Aufrufziel-Name und
+     * wird als GM-Utility-Makro in der Seitenleiste veroeffentlicht
+     * (siehe utilities-Array in setupGMUtilityMacros).
      */
-		async dealAlternativeDamage() {
-			await this.applyAlternativeDamageDialog();
-		}
 /**********************************************
      * Macro: Pay for Re-Roll
 		 * 
@@ -1252,6 +1253,15 @@ export class SymbaroumMacros {
 				name: game.i18n.localize("MACRO.FALL_DAMAGE_NAME"),
 				command: "game.symbaroum.api.openFallDamageDialog();",
 				img: CONFIG.statusEffects?.prone?.img ?? CONFIG.statusEffects?.find?.((e) => e.id === "prone")?.img ?? "icons/svg/falling.svg",
+			},
+			{
+				// Geistform-Paket v1.1 (Rudolfs Makro-Antwort "2", 01.12.):
+				// Alternativen Schaden zufuegen als GM-Utility-Makro in der
+				// Sidebar - dealAlternativeDamage ist stillgelegt, dieser
+				// Eintrag ruft den verbliebenen Namen addAlternativeDamage.
+				name: game.i18n.localize("MACRO.ALTDMG_UTILITY_NAME"),
+				command: "game.symbaroum.macros.addAlternativeDamage();",
+				img: "icons/svg/stoned.svg",
 			},
 		];
 		for (const def of utilities) {
@@ -2647,7 +2657,12 @@ async function applyAlternativeDamageToTokens(type, damageInput) {
 				speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 				content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_DEATH", { name: actor.name, attribute: attrLabel })}</p></div></div></div>`,
 			});
-			await actor.addCondition(foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "dead")));
+			/* v1.1 (Rudolfs Auswahl 5a Option A): Bedingung "Tot" nur bei
+			   Nicht-Spielercharakteren - SCs bekommen nur die Tod-Karte,
+			   der SL entscheidet ueber Todesproben. */
+			if (actor.type !== "character") {
+				await actor.addCondition(foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "dead")));
+			}
 		}
 	}
 }

@@ -61,6 +61,18 @@
                             {{selectOptions action_types selected=system.novice.action labelAttr="label"}}
                         </select>
                     </div>
+                    {{!-- Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Nur am
+                        Merkmal Alternativer Schaden - Eigenschafts-Wahl im Novize-Tab
+                        (einmal je Kreatur, Muster Bestienkunde); die Wahl steuert den
+                        Angriffsdialog-Block und den Titel-Suffix. --}}
+                    {{#if isAlternativedamage}}
+                    <div class="action">
+                        <label for="{{id}}-system.alternativeDamageAttribute">{{localize "TRAIT.ALTDAMAGE_ATTRIBUTE"}}</label>
+                        <select id="{{id}}-system.alternativeDamageAttribute" name="system.alternativeDamageAttribute">
+                            {{selectOptions altdmg_attribute_selection selected=system.alternativeDamageAttribute labelAttr="label" valueAttr="id"}}
+                        </select>
+                    </div>
+                    {{/if}}
                     {{#if isOwned}}
                     <div class="active">
                         <label for="{{id}}-system.novice.isActive">{{localize "TRAIT.ACTIVE"}}</label>

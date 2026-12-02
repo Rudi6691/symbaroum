@@ -131,19 +131,10 @@
                         <label for="{{id}}-system.bonusDamage" >{{localize "WEAPON.BONUS_DAMAGE"}}</label>
                         <input id="{{id}}-system.bonusDamage" name="system.bonusDamage" type="text" value="{{system.bonusDamage}}"/>
                     </div>
-                    <div class="attribute">
-                        <label for="{{id}}-system.alternativeDamage">{{localize "TRAIT_LABEL.ALTERNATIVEDAMAGE"}}</label>
-                        <select id="{{id}}-system.alternativeDamage" name="system.alternativeDamage">
-                            {{selectOptions alternative_selection selected=system.alternativeDamage labelAttr="label"}}
-                        </select>
-                    </div>
-                    {{!-- Geistform-Paket v1, A1: SL-Override der Schadenshoehe fuer
-                        Alternativen Schaden (Zahl oder Wuerfel-Formel); leer = RAW-
-                        Festpunkte je Stufe des Merkmals (3/4/5). --}}
-                    <div class="damage">
-                        <label for="{{id}}-system.alternativeDamageValue" data-tooltip="{{localize "WEAPON.ALT_DAMAGE_VALUE_HINT"}}">{{localize "WEAPON.ALT_DAMAGE_VALUE"}}</label>
-                        <input id="{{id}}-system.alternativeDamageValue" name="system.alternativeDamageValue" type="text" value="{{system.alternativeDamageValue}}"/>
-                    </div>
+                    {{!-- Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Die
+                        Waffen-Felder fuer Alternativen Schaden sind STILLGELEGT
+                        (ausgeblendet) - Eigenschaft und Hoehe steuern das Merkmal
+                        (Novize-Dropdown) und der Bonus im Wuerfeldialog. --}}
                     <div class="cost">
                         <label>{{localize "WEAPON.COST"}}</label>
                         {{!-- Teil 3 (Preisbasis): Basispreis als Ganzzahl in Orteg, editiert im

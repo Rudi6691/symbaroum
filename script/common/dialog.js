@@ -228,13 +228,6 @@ export async function prepareRollAttribute(actor, attributeName, armor, weapon, 
     // Create any radio box alternatives from weaponModifier
     createLineDisplay(weaponModifiers, attackFromPC);
     weaponDamage = attackFromPC ? weapon.damage.base : weapon.damage.npcBase;
-    if(weapon.doAlternativeDamage){
-      ecData.isAlternativeDamage = true;
-      ecData.alternativeDamageAttribute = weapon.damage.alternativeDamageAttribute;
-      ecData.ignoreArm = true;
-      ecData.isMystical = true;
-      weaponDamage += " ("+game.symbaroum.api.getAttributeLabel(actor, ecData.alternativeDamageAttribute)+")";
-    }
     if(game.settings.get('symbaroum', 'combatAutomation')){
       /* B1.3 (Rudolfs Entscheidung zur B1.2-Testrunde, offene Frage 18):
          Das 1x/2x-Angriffs-Radio ist fuer das KNOCHENGESCHOSS versteckt -
@@ -817,6 +810,22 @@ export async function prepareRollAttribute(actor, attributeName, armor, weapon, 
                   const mm1Ticked = html[0].querySelector(`#pgkid-${did}-${pack.id}`);
                   if (mm1Ticked?.checked) {
                     ecData.mm1Ticked[pack.mm1TraitRef] = true;
+                    // Geistform-Paket v1.1 (Rudolfs R5-Entscheidung
+                    // 01.12.): Der Dialog-Block "Alternativer Schaden"
+                    // ist MERKMALS-gesteuert (Trait + Novize-Eigenschaft).
+                    // Angehakt = Eigenschafts-Schaden mit RAW-Festpunkten
+                    // je Stufe plus optionalem Bonus-Feld (Zahl oder
+                    // Wuerfel-Formel), Ruestung ignoriert (isMystical/
+                    // ignoreArm wie bisher); abgewaehlt = komplett
+                    // normaler Angriff (Zaehigkeit, Ruestung).
+                    if (pack.mm1TraitRef === "alternativedamage") {
+                      ecData.isAlternativeDamage = true;
+                      ecData.alternativeDamageAttribute = pack.altDmgAttribute;
+                      ecData.isMystical = true;
+                      ecData.ignoreArm = true;
+                      const bonusInput = html[0].querySelector(`#altdmgbonus-${did}`);
+                      ecData.alternativeDamageBonus = bonusInput?.value?.trim() ?? "";
+                    }
                   }
                 }
                 // MM-Paket 2 v1 (Konzept Baustein 7): identisches

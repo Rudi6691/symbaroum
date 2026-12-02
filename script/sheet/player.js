@@ -357,6 +357,20 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			if (label) contactTitleSuffix[item.id] = ' (' + label + ')';
 		}
 		context.contactTitleSuffix = contactTitleSuffix;
+		/* Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Titel-
+		   Suffix "Alternativer Schaden (Eigenschaft)" am Merkmals-Item
+		   - REIN anzeigeseitig, Muster Bestienkunde/Kontakte (runde
+		   Klammern). MonsterSheet erbt PlayerSheet, im modernen Blatt
+		   deckt der powers-Kontext dieselbe Map ab. */
+		const altDamageTitleSuffix = {};
+		for (const item of items) {
+			if (item.system?.reference !== 'alternativedamage') continue;
+			const attr = String(item.system?.alternativeDamageAttribute ?? '').trim();
+			if (!attr || attr === 'none') continue;
+			const sel = game.symbaroum.config.ATTRIBUTE_SELECTION[attr];
+			if (sel) altDamageTitleSuffix[item.id] = ' (' + game.i18n.localize(sel.label) + ')';
+		}
+		context.altDamageTitleSuffix = altDamageTitleSuffix;
 		/* Brauen v1.1 (B1/B2): Rezeptur-Übersicht für den Ausrüstungs-Tab
 		   (modern: eigene Gruppe; klassisch: eigene Sektion). levelLabel/
 		   traditionLabel sind vorlokalisiert (Vorlage: rezeptur.js);
@@ -632,7 +646,7 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			const vwSuffix = tkIsVW && tradIds.length > 0 ? ` (${traditionLabel(tradIds[0])})` : '';
 			const entry = {
 				id: item.id,
-				name: item.name + (context.beastloreTitleSuffix?.[item.id] ?? '') + (context.contactTitleSuffix?.[item.id] ?? '') + vwSuffix,
+				name: item.name + (context.beastloreTitleSuffix?.[item.id] ?? '') + (context.contactTitleSuffix?.[item.id] ?? '') + (context.altDamageTitleSuffix?.[item.id] ?? '') + vwSuffix,
 				img: item.img,
 				hasScript: !!s.hasScript,
 				hasBoonLine: !!s.hasBoonLine,

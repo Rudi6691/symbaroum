@@ -758,15 +758,11 @@ export class SymbaroumItem extends Item {
         combatMods.weapons[weapons[i].id].package[0].member.push(base);
         combatMods.weapons[weapons[i].id].specialEffects.push(game.symbaroum.config.DAM_FAVOUR);
       }
-      if (this.system.alternativeDamage !== "none") {
-        let base = this._getBaseFormat();
-        base.label = game.i18n.localize("ATTRIBUTE.MODIFIER") + " (" + game.i18n.localize("QUALITY.PRECISE") + "): ";
-        base.type = game.symbaroum.config.TYPE_ALTERNATIVE_DAMAGE;
-        base.AltDmgAttribute = this.system.alternativeDamage;
-        base.value = this.system.alternativeDamage;
-        this.system.isIntegrated = true;
-        combatMods.weapons[weapons[i].id].package[0].member.push(base);
-      }
+      /* Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Die
+         Waffen-Felder fuer Alternativen Schaden sind STILLGELEGT -
+         kein stilles Default-Member mehr, der Angriffsdialog-Block
+         am Merkmal (getItemModifierAlternativedamage) ist der einzige
+         Schalter. */
       if (this.system.isActive && this.system.qualities.balanced) {
         // A30: Ausbalanciert is deactivated while a bastard weapon is wielded
         // one-handed - the grip choice persists as a flag on the weapon item
@@ -850,18 +846,30 @@ export class SymbaroumItem extends Item {
   getItemModifierAlternativedamage(combatMods, armors, weapons, abilities) {
     let lvl = this.getLevel();
     if (lvl.level == 0) return;
-
+    /* Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Das Merkmal
+       ist die ALLEINIGE Quelle Alternativen Schadens - Eigenschaft aus
+       dem Novize-Dropdown am Merkmal (system.alternativeDamageAttribute,
+       einmal je Kreatur), Waffen-Felder sind stillgelegt. Ohne Wahl
+       erscheint KEINE Zeile (Trait-Gate nativ). Der Dialog-Block gilt
+       fuer JEDE Waffe (Rudolfs R5-Antwort a, RAW "mit ihren Angriffen"),
+       ist vorangehakt (Antwort-Runde 4 + RAW) und traegt das Bonus-
+       Eingabefeld (Antwort b: Zahl oder Wuerfel-Formel). */
+    const altAttr = String(this.system.alternativeDamageAttribute ?? "").trim();
+    if (!altAttr || altAttr === "none") return;
+    this.system.isIntegrated = true;
+    const attrLabel = game.symbaroum.api.getAttributeLabel(this.actor, altAttr);
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.alternativeDamage === "none") {
-        continue;
-      }
-      /* Geistform-Paket v1, A1: keine Wuerfel-Aufwertung mehr - die
-         Schadenshoehe eines Alternativ-Schaden-Angriffs kommt aus den
-         RAW-Festpunkten je Stufe (3/4/5) bzw. dem SL-Feld an der Waffe
-         (alternativeDamageRoll in attackResult). Das Merkmal markiert
-         sich nur noch integriert, der Altbestand ohne Merkmal bleibt
-         unangetastet. */
-      this.system.isIntegrated = true;
+      const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.ALTERNATIVEDAMAGE") + " (" + attrLabel + ")");
+      pack.mm1TraitRef = "alternativedamage";
+      pack.altDmgAttribute = altAttr;
+      pack.mm1AltDmgBonus = true;
+      pack.preselect = true;
+      const member = this._getBaseFormat();
+      member.type = game.symbaroum.config.TYPE_ALTERNATIVE_DAMAGE;
+      member.AltDmgAttribute = altAttr;
+      member.value = altAttr;
+      pack.member.push(member);
+      combatMods.weapons[weapons[i].id].package.push(pack);
     }
   }
   getItemModifierArmored(combatMods, armors, weapons, abilities) {
@@ -1547,7 +1555,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || hasActiveAlternativeDamage(this.actor)) continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.ACIDICATTACK"));
       pack.mm1TraitRef = "acidicattack";
       pack.preselect = true;
@@ -1560,7 +1568,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || hasActiveAlternativeDamage(this.actor)) continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.PARALYZINGVENOM"));
       pack.mm1TraitRef = "paralyzingvenom";
       pack.preselect = true;
@@ -1573,7 +1581,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || hasActiveAlternativeDamage(this.actor)) continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.INFECTIOUS"));
       pack.mm1TraitRef = "infectious";
       pack.preselect = true;
@@ -1614,7 +1622,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || hasActiveAlternativeDamage(this.actor)) continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.CRUSHINGEMBRACE"));
       pack.mm2TraitRef = "crushingembrace";
       pack.preselect = true;
@@ -1627,7 +1635,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || hasActiveAlternativeDamage(this.actor)) continue;
       const pack = this._getPackageFormat(game.i18n.localize("TRAIT_LABEL.DEVOUR"));
       pack.mm2TraitRef = "devour";
       pack.preselect = true;
@@ -1640,7 +1648,7 @@ export class SymbaroumItem extends Item {
     if (lvl.level === 0) return;
     this.system.isIntegrated = true;
     for (let i = 0; i < weapons.length; i++) {
-      if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
+      if (!isNaturalAttack(weapons[i]) || hasActiveAlternativeDamage(this.actor)) continue;
       if (lvl.level >= 3) {
         /* Meister (RAW passiv): Angriffe mit den natürlichen Waffen
            haben die Qualität Zerstörend (QUALITY.WRECKING existiert als
@@ -1733,7 +1741,7 @@ export class SymbaroumItem extends Item {
         combatMods.weapons[naturalWeaponRow.id].package[0].member.push(base);
       } else {
         for (let i = 0; i < weapons.length; i++) {
-          if (!isNaturalAttack(weapons[i]) || weapons[i].system.alternativeDamage !== "none") continue;
+          if (!isNaturalAttack(weapons[i]) || hasActiveAlternativeDamage(this.actor)) continue;
           const base = this._getBaseFormat();
           base.type = game.symbaroum.config.DAM_DICEUPGRADE;
           base.diceUpgrade = 2; // unbewaffnete Waffe +1 Stufe (Natürliche Waffe I)
@@ -14275,6 +14283,22 @@ export function getActorAbilityLevel(actor, reference) {
    Klauen/Knochengeschoss per Waffenart-Pflege als natuerliche Angriffe
    klassifizieren. Zeilen-Stubs ohne .system (Waffenzeilen tragen das
    flache reference-Feld) werden mitversorgt. */
+/* Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Hat der
+   Angreifer das Merkmal Alternativer Schaden gelernt (Stufe >= 1)
+   UND dort eine Eigenschaft gewaehlt, macht JEDER Angriff Alterna-
+   tiven Schaden. Effekt-Pakete an natuerlichen Waffen (mm1-DoT-Trio,
+   mm2 Kampf-Kontrolle, Gestaltwandel-Rueckfall) zeigen ihre Dialog-
+   Zeilen dann nicht mehr (RAW: Treffer-Effekte reiten nicht auf
+   Eigenschafts-Schaden); die isAlternativeDamage-Gates der Aufloesung
+   bleiben als zweite Ebene. */
+export function hasActiveAlternativeDamage(actor) {
+  if (!actor) return false;
+  if (getActorAbilityLevel(actor, "alternativedamage") < 1) return false;
+  const trait = actor.items?.find((i) => i?.system?.reference === "alternativedamage");
+  const attr = String(trait?.system?.alternativeDamageAttribute ?? "").trim();
+  return !!attr && attr !== "none";
+}
+
 export function isNaturalAttack(weapon) {
   if (!weapon) return false;
   const system = weapon.system ?? {};
@@ -14581,11 +14605,12 @@ async function attackResult(rollData, functionStuff) {
       }
       hasDamage = true;
       rollDataElement.hasDamage = true;
-      /* Geistform-Paket v1, A1 (Rudolfs RAW-Freigabe 01.12.): Alterna-
-         tiver Schaden - die Hoehe kommt aus den RAW-Festpunkten je
-         Stufe des Merkmals Alternativer Schaden (3/4/5) oder aus dem
-         SL-Feld an der Waffe (Formel erlaubt, gewinnt); die Ruestung
-         wird ignoriert (RAW). Ohne Merkmal am Angreifer bleibt der
+      /* Geistform-Paket v1.1, A1 (Rudolfs R5-Entscheidung 01.12.):
+         Alternativer Schaden - Schalter ist der vorangewaehlte
+         Merkmals-Block im Angriffsdialog (Merkmal Stufe >= 1 mit
+         gewaehlter Eigenschaft); die Hoehe kommt aus den RAW-Fest-
+         punkten je Stufe (3/4/5) plus Bonus-Eintrag des Blocks, die
+         Ruestung wird ignoriert (RAW). Ohne Tick/Block bleibt der
          Altbestand (Waffenschaden) unangetastet. */
       const altDamageRoll = functionStuff.isAlternativeDamage ? await alternativeDamageRoll(functionStuff) : null;
       damage = altDamageRoll ?? (await damageRollWithDiceParams(functionStuff, rollDataElement.critSuccess, attackNumber));
@@ -15802,23 +15827,29 @@ export function getAlternativeDamageFixedPoints(level) {
   return lvl > 0 ? 2 + lvl : null;
 }
 
-/* Geistform-Paket v1, A1: Wirksame Formel eines Alternativ-Schaden-
-   Angriffs - das SL-Feld an der Waffe (alternativeDamageValue, Zahl
-   oder Wuerfel-Formel) gewinnt, sonst die RAW-Festpunkte je Merkmals-
-   stufe. null = weder SL-Feld noch Merkmal (Altbestand: Waffen-
-   schaden bleibt unangetastet). */
-export function buildAlternativeDamageFormula(actor, weapon) {
-  const override = String(weapon?.system?.alternativeDamageValue ?? "").trim();
-  if (override !== "") return override;
+/* Geistform-Paket v1.1, A1: Wirksame Formel eines Alternativ-Schaden-
+   Angriffs - RAW-Festpunkte je Merkmalsstufe plus Bonus-Eintrag aus
+   dem Merkmals-Block des Angriffsdialogs (Zahl oder Wuerfel-Formel,
+   leer = nur Festpunkte). null = kein gelerntes Merkmal (Altbestand:
+   Waffenschaden bleibt unangetastet). */
+export function buildAlternativeDamageFormula(actor, bonus) {
+  /* Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Hoehe =
+     RAW-Festpunkte je Merkmalsstufe PLUS Bonus-Eintrag aus dem Dialog-
+     Block (Zahl oder Wuerfel-Formel, leer = nur Festpunkte); das
+     Waffen-SL-Feld ist stillgelegt. Ohne gelerntes Merkmal null
+     (normaler Waffenschaden). */
   const fixed = getAlternativeDamageFixedPoints(getActorAbilityLevel(actor, "alternativedamage"));
-  return fixed !== null ? String(fixed) : null;
+  if (fixed === null) return null;
+  const b = String(bonus ?? "").trim();
+  if (b !== "") return fixed + "+" + b;
+  return String(fixed);
 }
 
 /* Geistform-Paket v1, A1: Wurf des Alternativen Schadens - liefert ein
    damageRollWithDiceParams-aehnliches Objekt { roll, autoParams } oder
    null (Altbestand, siehe buildAlternativeDamageFormula). */
 async function alternativeDamageRoll(functionStuff) {
-  const formula = buildAlternativeDamageFormula(functionStuff.actor, functionStuff.weapon);
+  const formula = buildAlternativeDamageFormula(functionStuff.actor, functionStuff.alternativeDamageBonus);
   if (formula === null) return null;
   const roll = await new Roll(formula).evaluate();
   return { roll: roll, autoParams: "" };

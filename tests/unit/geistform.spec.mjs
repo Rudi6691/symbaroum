@@ -1,33 +1,34 @@
 /**
- * GEISTFORM-PAKET v1 (Rudolfs RAW-Freigabe 01.12.2026, Wortlaut "Ja,
- * bauen - aber mit Ergaenzung", Ergaenzung: "Verbands-Ressource wird
- * nur verbraucht, wenn Zaehigkeit geheilt wird"): Unit-Suite fuer
- * Schiene A (Alternativer Schaden + Heil-Erweiterung + taegliche
- * Eigenschafts-Heilung).
+ * GEISTFORM-PAKET v1 + v1.1 (Rudolfs RAW-Freigabe 01.12.2026; v1.1-
+ * FINALDESIGN R5 vom 01.12. spaet): Unit-Suite fuer Schiene A.
  *
- * Getestet werden die vier Umsetzungs-Punkte:
- *  - A1 RAW-Kern Alternativer Schaden: Festpunkte je Merkmalsstufe
- *    (Novize 3 / Adept 4 / Meister 5 = 2 + Stufe), SL-Feld an der
- *    Waffe (alternativeDamageValue, Zahl ODER Wuerfel-Formel) gewinnt,
- *    Ruestung ignoriert, Eigenschaft 0 = Tod (Karte + Totenschaedel),
- *    ohne Merkmal bleibt der Waffenschaden unangetastet.
- *  - A2 Makro: addAlternativeDamage/dealAlternativeDamage delegieren
- *    an EINEN i18n-Dialog (applyAlternativeDamageDialog), Formeln
- *    erlaubt, Tod-Check bei total <= 0.
- *  - A3 Heil-Erweiterung: Heilziel-Auswahl (Zaehigkeit Default plus
- *    je beschaedigter Eigenschaft), healing() bucht temporaryMod
- *    Richtung 0 mit Cap am Schaden; Rudolfs ERGAENZUNG: Verbands-
- *    Verbrauch nur noch bei Zaehigkeits-Heilung.
- *  - A4 Taegliche Eigenschafts-Heilung: +1 je beschaedigter Eigen-
- *    schaft pro Reisetag (Klemme am Schaden), unabhaengig von der
- *    Zaehigkeits-Heilung, auch durch die Albtraum-Probe-Kette
- *    (recordNightmaresSuccess mit attrHeals aus dialog.js).
+ * v1.1-Kern (Rudolfs R5-Entscheidungen, merkmals-zentriert):
+ *  - A1: Die Waffen-Felder fuer Alternativen Schaden sind STILLGELEGT
+ *    (alle 3 Waffen-Sheets ausgeblendet, actor.js DTO ohne
+ *    doAlternativeDamage). Das MERKMAL ist die alleinige Quelle:
+ *    Eigenschafts-Wahl im Novize-Dropdown (system.alternativeDamage-
+ *    Attribute, schema-los), Titel-Suffix "(Eigenschaft)" am Item,
+ *    Dialog-Block "Alternativer Schaden" bei JEDEM Angriff vorange-
+ *    hakt mit Bonus-Eingabefeld (Zahl oder Wuerfel-Formel; leer =
+ *    RAW-Festpunkte 3/4/5). Ruestung ignoriert, Eigenschaft 0 = Tod.
+ *  - 5a Option A: Spielercharaktere bekommen bei Eigenschaft 0 NUR
+ *    die Tod-Karte (kein Overlay, keine Bedingung "Tot"), NPCs/
+ *    Monster sterben sofort (hooks.js + macro.js GM-Gate).
+ *  - A2 Makro: dealAlternativeDamage ist ENTFERNT, addAlternative-
+ *    Damage als GM-Utility-Sidebar-Makro (stoned.svg) veroeffent-
+ *    licht.
+ *  - mm1/mm2/Gestaltwandel-Skip: Effekt-Pakete an natuerlichen Waffen
+ *    verschwinden bei aktivem Merkmal (hasActiveAlternativeDamage).
+ *
+ * v1-Kern bleibt: A3 Heil-Erweiterung (Heilziel-Auswahl, Verbands-
+ * Ergaenzung), A4 taegliche Eigenschafts-Heilung inkl. Albtraum-
+ * Kette.
  *
  * Muster: behavioral gegen die echten Exporte (item.js/travel.js,
  * Proto-Stubs aus tests/helpers/fixtures.mjs) plus statische Anker
- * fuer die nicht ladbaren bzw. template-seitigen Teile (hooks.js
- * Tod-Check, dialog2-Templates, Makro-Dialog, Waffen-Sheets,
- * template.json, i18n-Paritaet - Stil gm-apply-guard/effects-tab).
+ * fuer die nicht ladbaren bzw. template-seitigen Teile (hooks.js,
+ * dialog.js Submit, Templates, Makro, i18n-Paritaet - Stil
+ * gm-apply-guard/effects-tab).
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -39,6 +40,7 @@ import {
 	buildAlternativeDamageFormula,
 	getDamagedAttributes,
 	buildHealTargetChoices,
+	hasActiveAlternativeDamage,
 } from "../../script/common/item.js";
 import {
 	planAttributeNaturalHealing,
@@ -47,14 +49,21 @@ import {
 
 const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
 const itemJs = readSrc("script", "common", "item.js");
+const actorJs = readSrc("script", "common", "actor.js");
 const hooksJs = readSrc("script", "common", "hooks.js");
 const travelJs = readSrc("script", "common", "travel.js");
 const dialogJs = readSrc("script", "common", "dialog.js");
 const macroJs = readSrc("script", "common", "macro.js");
+const playerSheetJs = readSrc("script", "sheet", "player.js");
+const sheetItemJs = readSrc("script", "sheet", "item.js");
 const templateJson = readSrc("template.json");
 const dialog2 = readSrc("template", "chat", "dialog2.hbs");
 const dialog2Modern = readSrc("template", "chat", "dialog2-modern.hbs");
+const dialogHbs = readSrc("template", "chat", "dialog.hbs");
+const dialogModernHbs = readSrc("template", "chat", "dialog-modern.hbs");
 const weaponHbs = readSrc("template", "sheet", "weapon.hbs");
+const traitHbs = readSrc("template", "sheet", "trait.hbs");
+const playerMainHbs = readSrc("template", "sheet", "tab", "player-main.hbs");
 const tabWeaponStats = readSrc("template", "sheet", "modern", "item", "master", "tab-weapon-stats.hbs");
 const itemMaster = readSrc("template", "sheet", "modern", "item", "master", "item-master.hbs");
 const de = JSON.parse(readSrc("lang", "de.json"));
@@ -86,8 +95,8 @@ const ATTRIBUTES = ({ strongMod = 0, resoluteMod = 0, quickMod = 0, vigilantMod 
 });
 
 /** Merkmals-Stub "Alternativer Schaden" mit einstellbarer Stufe. */
-function makeAltDamageTrait(level) {
-	const trait = makeItem({ type: "trait", system: { reference: "alternativedamage" } });
+function makeAltDamageTrait(level, attribute = "resolute") {
+	const trait = makeItem({ type: "trait", system: { reference: "alternativedamage", alternativeDamageAttribute: attribute } });
 	trait.getLevel = () => ({ level });
 	return trait;
 }
@@ -116,27 +125,48 @@ describe("A1: getAlternativeDamageFixedPoints - RAW-Leiter 3/4/5", () => {
 });
 
 /* -------------------------------------------- */
-/*  A1: Wirksame Formel (item.js)                */
+/*  A1: Wirksame Formel (item.js, v1.1)          */
 /* -------------------------------------------- */
 
-describe("A1: buildAlternativeDamageFormula - SL-Feld gewinnt", () => {
-	it("SL-Feld an der Waffe gewinnt ueber die Merkmals-Stufe (Zahl und Wuerfel-Formel)", () => {
-		const actor = { items: [makeAltDamageTrait(3)] };
-		expect(buildAlternativeDamageFormula(actor, { system: { alternativeDamageValue: "1d6" } })).toBe("1d6");
-		expect(buildAlternativeDamageFormula(actor, { system: { alternativeDamageValue: "7" } })).toBe("7");
-		/*_whitespace wird getrimmt:*/
-		expect(buildAlternativeDamageFormula(actor, { system: { alternativeDamageValue: "  5 " } })).toBe("5");
+describe("A1: buildAlternativeDamageFormula - RAW-Festpunkte plus Dialog-Bonus", () => {
+	it("Bonus aus dem Dialog-Block addiert sich (Zahl und Wuerfel-Formel)", () => {
+		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(1)] }, "1d4")).toBe("3+1d4");
+		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(2)] }, "2")).toBe("4+2");
+		/*_Whitespace wird getrimmt:*/
+		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(3)] }, "  1d6 ")).toBe("5+1d6");
 	});
 
-	it("ohne SL-Feld: RAW-Festpunkte je Merkmalsstufe (Novize 3 / Adept 4 / Meister 5)", () => {
-		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(1)] }, { system: {} })).toBe("3");
-		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(2)] }, { system: {} })).toBe("4");
-		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(3)] }, { system: {} })).toBe("5");
+	it("leerer Bonus -> nur RAW-Festpunkte je Merkmalsstufe (Novize 3 / Adept 4 / Meister 5)", () => {
+		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(1)] }, "")).toBe("3");
+		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(2)] }, "")).toBe("4");
+		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(3)] }, null)).toBe("5");
+		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(1)] }, undefined)).toBe("3");
 	});
 
-	it("weder SL-Feld noch Merkmal -> null (Altbestand: Waffenschaden)", () => {
-		expect(buildAlternativeDamageFormula({ items: [] }, { system: {} })).toBe(null);
-		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(0)] }, { system: {} })).toBe(null);
+	it("ohne gelerntes Merkmal -> null (Altbestand: Waffenschaden bleibt)", () => {
+		expect(buildAlternativeDamageFormula({ items: [] }, "3")).toBe(null);
+		expect(buildAlternativeDamageFormula({ items: [makeAltDamageTrait(0)] }, "3")).toBe(null);
+	});
+});
+
+/* -------------------------------------------- */
+/*  A1: hasActiveAlternativeDamage (item.js)      */
+/* -------------------------------------------- */
+
+describe("A1: hasActiveAlternativeDamage - Merkmals-Gate (v1.1)", () => {
+	it("wahr bei Stufe >= 1 und gewaehlter Eigenschaft", () => {
+		expect(hasActiveAlternativeDamage({ items: [makeAltDamageTrait(1)] })).toBe(true);
+		expect(hasActiveAlternativeDamage({ items: [makeAltDamageTrait(3, "strong")] })).toBe(true);
+	});
+
+	it("falsch bei Stufe 0, ohne Merkmal oder ohne Eigenschafts-Wahl", () => {
+		expect(hasActiveAlternativeDamage({ items: [makeAltDamageTrait(0)] })).toBe(false);
+		expect(hasActiveAlternativeDamage({ items: [makeAltDamageTrait(1, "none")] })).toBe(false);
+		expect(hasActiveAlternativeDamage({ items: [makeAltDamageTrait(1, "")] })).toBe(false);
+		expect(hasActiveAlternativeDamage({ items: [makeAltDamageTrait(1, "  ")] })).toBe(false);
+		expect(hasActiveAlternativeDamage({ items: [] })).toBe(false);
+		expect(hasActiveAlternativeDamage(null)).toBe(false);
+		expect(hasActiveAlternativeDamage(undefined)).toBe(false);
 	});
 });
 
@@ -154,12 +184,134 @@ describe("A1: attackResult - Ruestung ignoriert, kein Wuerfel-Upgrade mehr", () 
 		expect(noArmorIdx).toBeGreaterThan(finalIdx);
 	});
 
-	it("getItemModifierAlternativedamage wuerfelt NICHT mehr auf (DAM.DICEUPGRADE entfernt)", () => {
+	it("alternativeDamageRoll liest den Bonus aus dem Dialog (functionStuff.alternativeDamageBonus)", () => {
+		expect(itemJs).toContain("buildAlternativeDamageFormula(functionStuff.actor, functionStuff.alternativeDamageBonus)");
+	});
+
+	it("getItemModifierAlternativedamage baut das Merkmals-Paket (v1.1, kein Waffen-SL-Feld)", () => {
 		const fnStart = itemJs.indexOf("getItemModifierAlternativedamage(combatMods");
 		expect(fnStart).toBeGreaterThan(-1);
 		const fnEnd = itemJs.indexOf("getItemModifier", fnStart + 10);
-		const body = itemJs.slice(fnStart, fnEnd === -1 ? fnStart + 2500 : fnEnd);
+		const body = itemJs.slice(fnStart, fnEnd === -1 ? fnStart + 3200 : fnEnd);
+		/*_Trait-Gate: ohne Eigenschafts-Wahl kein Paket:*/
+		expect(body).toContain('altAttr === "none"');
+		/*_Paket-Marker je Waffe:*/
+		expect(body).toContain('pack.mm1TraitRef = "alternativedamage"');
+		expect(body).toContain("pack.altDmgAttribute = altAttr");
+		expect(body).toContain("pack.mm1AltDmgBonus = true");
+		expect(body).toContain("pack.preselect = true");
+		/*_Mitglied mit Alternativ-Schaden-Typ am EIGENEN Paket:*/
+		expect(body).toContain("TYPE_ALTERNATIVE_DAMAGE");
+		expect(body).toContain("combatMods.weapons[weapons[i].id].package.push(pack)");
+		/*_kein heimliches Default-Member mehr (Stilllegung v1-Block):*/
+		expect(body).not.toContain("package[0].member.push");
+		/*_kein Wuerfel-Upgrade des Waffenschadens:*/
 		expect(body).not.toContain("DAM.DICEUPGRADE");
+	});
+});
+
+/* -------------------------------------------- */
+/*  A1: Stilllegung der Waffen-Felder (statisch) */
+/* -------------------------------------------- */
+
+describe("A1: Waffen-Felder stillgelegt (v1.1, Rudolfs R5-Entscheidung)", () => {
+	it("actor.js: Waffen-DTO ohne doAlternativeDamage und ohne Waffen-Feld-Lektuere", () => {
+		expect(actorJs).not.toContain("doAlternativeDamage");
+		expect(actorJs).not.toContain("item.system.alternativeDamage");
+		/*_defaultWeapon-Initialisierung (Zaehigkeitspfad) bleibt unberuehrt:*/
+		expect(actorJs).toContain('alternativeDamageAttribute: "none"');
+	});
+
+	it("dialog.js: kein Waffen-Zweig mehr, Alternativ-Schaden kommt aus dem mm1-Tick", () => {
+		expect(dialogJs).not.toContain("weapon.doAlternativeDamage");
+		const tickIdx = dialogJs.indexOf('if (pack.mm1TraitRef === "alternativedamage") {');
+		expect(tickIdx).toBeGreaterThan(-1);
+		const block = dialogJs.slice(tickIdx, tickIdx + 900);
+		expect(block).toContain("ecData.isAlternativeDamage = true");
+		expect(block).toContain("ecData.alternativeDamageAttribute = pack.altDmgAttribute");
+		expect(block).toContain("ecData.isMystical = true");
+		expect(block).toContain("ecData.ignoreArm = true");
+		expect(block).toContain('querySelector(`#altdmgbonus-${did}`)');
+		expect(block).toContain("ecData.alternativeDamageBonus = bonusInput?.value?.trim()");
+	});
+
+	it("item.js: mm1/mm2/Gestaltwandel-Skip pruefen das MERKMAL statt der Waffe (7 Stellen)", () => {
+		expect((itemJs.match(/hasActiveAlternativeDamage\(this\.actor\)\) continue;/g) || []).length).toBe(7);
+		expect(itemJs).not.toContain('weapons[i].system.alternativeDamage !== "none") continue;');
+	});
+
+	it("template.json: kein alternativesDamageValue mehr (Feld stillgelegt, schema-los am Merkmal)", () => {
+		expect(templateJson.includes("alternativeDamageValue")).toBe(false);
+	});
+});
+
+/* -------------------------------------------- */
+/*  A1: Sheets + Dialog-Templates (statisch)     */
+/* -------------------------------------------- */
+
+describe("A1: Waffen-Sheets ohne die beiden stillgelegten Felder", () => {
+	it("weapon.hbs, tab-weapon-stats.hbs und item-master.hbs tragen KEIN Dropdown und KEIN SL-Feld", () => {
+		for (const [name, src] of [["weapon.hbs", weaponHbs], ["tab-weapon-stats.hbs", tabWeaponStats], ["item-master.hbs", itemMaster]]) {
+			expect(src.includes('name="system.alternativeDamage"'), `${name}: Dropdown still fehlt`).toBe(false);
+			expect(src.includes('name="system.alternativeDamageValue"'), `${name}: SL-Feld still fehlt`).toBe(false);
+			expect(src.includes("WEAPON.ALT_DAMAGE_VALUE"), `${name}: i18n-Key-Referenz still fehlt`).toBe(false);
+		}
+	});
+});
+
+describe("A1: Novize-Dropdown am Merkmal (klassisch + modern)", () => {
+	it("trait.hbs rendert das Eigenschafts-Dropdown nur am Merkmal Alternativer Schaden", () => {
+		expect(traitHbs).toContain("{{#if isAlternativedamage}}");
+		expect(traitHbs).toContain('name="system.alternativeDamageAttribute"');
+		expect(traitHbs).toContain("altdmg_attribute_selection");
+		expect(traitHbs).toContain("TRAIT.ALTDAMAGE_ATTRIBUTE");
+	});
+
+	it("item-master.hbs rendert das Dropdown im Novize-Block (Muster Bestienkunde)", () => {
+		const noviceIdx = itemMaster.indexOf('{{#ife this.id "novice"}}');
+		expect(noviceIdx).toBeGreaterThan(-1);
+		const block = itemMaster.slice(noviceIdx, noviceIdx + 900);
+		expect(block).toContain("{{#if @root.isAlternativedamage}}");
+		expect(block).toContain('name="system.alternativeDamageAttribute"');
+		expect(block).toContain("@root.altdmg_attribute_selection");
+	});
+
+	it("sheet/item.js liefert isAlternativedamage und die vorlokalisierte Auswahl-Liste", () => {
+		expect(sheetItemJs).toContain('context.isAlternativedamage = this.item.system.reference === "alternativedamage"');
+		expect(sheetItemJs).toContain("TRAIT.ALTDAMAGE_ATTRIBUTE_NONE");
+		expect(sheetItemJs).toContain("ATTRIBUTE_SELECTION");
+	});
+});
+
+describe("A1: Titel-Suffix am Aktor-Blatt (Muster Bestienkunde)", () => {
+	it("player.js baut altDamageTitleSuffix aus der Eigenschafts-Wahl", () => {
+		expect(playerSheetJs).toContain("const altDamageTitleSuffix = {}");
+		expect(playerSheetJs).toContain("context.altDamageTitleSuffix = altDamageTitleSuffix");
+		/*_klassische Liste UND moderne Kacheln (powers-Eintrag):*/
+		expect(playerSheetJs).toContain("context.altDamageTitleSuffix?.[item.id]");
+		expect(playerSheetJs).toContain("game.symbaroum.config.ATTRIBUTE_SELECTION[attr]");
+	});
+
+	it("player-main.hbs haengt den Suffix an den Item-Button an", () => {
+		expect(playerMainHbs).toContain("{{lookup @root.altDamageTitleSuffix item.id}}");
+	});
+});
+
+describe("A1: Dialog-Block in beiden Angriffsdialog-Familien", () => {
+	it("dialog.hbs rendert das Bonus-Feld nur beim Alternativer-Schaden-Paket", () => {
+		const bonusIdx = dialogHbs.indexOf("{{#if package.mm1AltDmgBonus}}");
+		expect(bonusIdx).toBeGreaterThan(-1);
+		const block = dialogHbs.slice(bonusIdx, bonusIdx + 500);
+		expect(block).toContain('id="altdmgbonus-{{../did}}"');
+		expect(block).toContain("DIALOG.ALTDAMAGE_BONUS");
+	});
+
+	it("dialog-modern.hbs rendert das Bonus-Feld ebenfalls (Paritaet der Dialoge)", () => {
+		const bonusIdx = dialogModernHbs.indexOf("{{#if package.mm1AltDmgBonus}}");
+		expect(bonusIdx).toBeGreaterThan(-1);
+		const block = dialogModernHbs.slice(bonusIdx, bonusIdx + 600);
+		expect(block).toContain('id="altdmgbonus-{{../did}}"');
+		expect(block).toContain("DIALOG.ALTDAMAGE_BONUS");
 	});
 });
 
@@ -314,38 +466,46 @@ describe("A4: Albtraum-Kette - attrHeals durchgaengig (statisch)", () => {
 });
 
 /* -------------------------------------------- */
-/*  A2: Makro-Dialog (macro.js, statisch)        */
+/*  A2: Makro (macro.js, statisch, v1.1)         */
 /* -------------------------------------------- */
 
-describe("A2: applyAlternativeDamageDialog - EIN i18n-Dialog", () => {
-	it("beide Bestandsnamen delegieren an denselben Dialog (Hotbar-Kompatibilitaet)", () => {
+describe("A2: addAlternativeDamage - einziger Name + GM-Utility (v1.1)", () => {
+	it("addAlternativeDamage delegiert an den Dialog, dealAlternativeDamage ist ENTFERNT", () => {
 		const addIdx = macroJs.indexOf("addAlternativeDamage()");
 		expect(addIdx).toBeGreaterThan(-1);
 		expect(macroJs.slice(addIdx, addIdx + 80)).toContain("this.applyAlternativeDamageDialog()");
-		const dealIdx = macroJs.indexOf("async dealAlternativeDamage()");
-		expect(dealIdx).toBeGreaterThan(-1);
-		expect(macroJs.slice(dealIdx, dealIdx + 100)).toContain("this.applyAlternativeDamageDialog();");
+		expect(macroJs.includes("async dealAlternativeDamage()")).toBe(false);
 	});
 
-	it("alle zehn MACRO.ALTDMG-Keys werden referenziert (keine hartkodierten EN-Texte mehr)", () => {
-		for (const key of ["TITLE", "TYPE", "AMOUNT", "APPLY", "CANCEL", "NO_TOKEN", "BAD_FORMULA", "BAD_ATTRIBUTE", "RESULT", "DEATH"]) {
+	it("GM-Utility-Eintrag in der Sidebar (Rudolfs Makro-Antwort 2)", () => {
+		expect(macroJs).toContain('name: game.i18n.localize("MACRO.ALTDMG_UTILITY_NAME")');
+		expect(macroJs).toContain('command: "game.symbaroum.macros.addAlternativeDamage();"');
+		expect(macroJs).toContain('img: "icons/svg/stoned.svg"');
+	});
+
+	it("alle elf MACRO.ALTDMG-Keys werden referenziert (keine hartkodierten EN-Texte mehr)", () => {
+		for (const key of ["TITLE", "TYPE", "AMOUNT", "APPLY", "CANCEL", "NO_TOKEN", "BAD_FORMULA", "BAD_ATTRIBUTE", "RESULT", "DEATH", "UTILITY_NAME"]) {
 			expect(macroJs.includes(`MACRO.ALTDMG_${key}`), `macro.js fehlt: MACRO.ALTDMG_${key}`).toBe(true);
 		}
 	});
 
-	it("Tod-Check bei Eigenschaft 0: Karte + dead-Zustand", () => {
+	it("Tod-Check bei Eigenschaft 0: Karte + dead-Zustand NUR bei Nicht-Spielern (5a Option A)", () => {
 		const deathIdx = macroJs.indexOf("MACRO.ALTDMG_DEATH");
 		expect(deathIdx).toBeGreaterThan(-1);
-		expect(macroJs.slice(deathIdx, deathIdx + 400)).toContain('e.id === "dead"');
+		const block = macroJs.slice(deathIdx, deathIdx + 600);
+		expect(block).toContain('actor.type !== "character"');
+		expect(block).toContain('e.id === "dead"');
+		/*_Gate liegt VOR der Bedingung:*/
+		expect(block.indexOf('actor.type !== "character"')).toBeLessThan(block.indexOf('e.id === "dead"'));
 	});
 });
 
 /* -------------------------------------------- */
-/*  A1: hooks.js Tod-Check + template.json       */
+/*  A1: hooks.js Tod-Check + SC-Gate             */
 /* -------------------------------------------- */
 
-describe("A1: hooks.js - Tod bei Eigenschaft 0 (GM-Anwenden-Karte)", () => {
-	it("Tod-Check sitzt im attributeChange-Block: nur Schadens-Buchung, Karte + Totenschaedel", () => {
+describe("A1: hooks.js - Tod bei Eigenschaft 0 (GM-Anwenden-Karte, 5a Option A)", () => {
+	it("Tod-Check sitzt im attributeChange-Block: nur Schadens-Buchung, Karte zuerst", () => {
 		const blockIdx = hooksJs.indexOf("if (flagData.attributeChange) {");
 		expect(blockIdx).toBeGreaterThan(-1);
 		const guardIdx = hooksJs.indexOf("flagData.attributeChange < 0", blockIdx);
@@ -354,26 +514,18 @@ describe("A1: hooks.js - Tod bei Eigenschaft 0 (GM-Anwenden-Karte)", () => {
 		expect(drainedIdx).toBeGreaterThan(guardIdx);
 		const skullIdx = hooksJs.indexOf("applyDeadOverlay", drainedIdx);
 		expect(skullIdx).toBeGreaterThan(drainedIdx);
-		/*der Check gehoert in den attributeChange-Block, nicht dahinter:*/
+		/*_der Check gehoert in den attributeChange-Block, nicht dahinter:*/
 		const nextBlockIdx = hooksJs.indexOf("if (flagData.corruptionChange)", blockIdx);
 		expect(nextBlockIdx).toBeGreaterThan(skullIdx);
 	});
-});
 
-describe("A1: template.json - SL-Feld an allen 10 Waffen-Definitionen", () => {
-	it('alternativeDamageValue folgt JEDEM "alternativeDamage": "none" (Default leer)', () => {
-		const pairs = [...templateJson.matchAll(/"alternativeDamage": "none",\s*"alternativeDamageValue": ""/g)];
-		expect(pairs.length).toBe(10);
-		expect((templateJson.match(/"alternativeDamageValue"/g) || []).length).toBe(10);
-	});
-});
-
-describe("A1: SL-Feld in allen drei Waffen-Sheets (klassisch + modern)", () => {
-	it("weapon.hbs, tab-weapon-stats.hbs und item-master.hbs tragen Input + Tooltip-Hinweis", () => {
-		for (const [name, src] of [["weapon.hbs", weaponHbs], ["tab-weapon-stats.hbs", tabWeaponStats], ["item-master.hbs", itemMaster]]) {
-			expect(src.includes('name="system.alternativeDamageValue"'), `${name}: SL-Feld fehlt`).toBe(true);
-			expect(src.includes("WEAPON.ALT_DAMAGE_VALUE_HINT"), `${name}: Tooltip-Hinweis fehlt`).toBe(true);
-		}
+	it("SC-Gate: Overlay nur bei Nicht-Spielern (Option A, Rudolfs Auswahl 5a)", () => {
+		const drainedIdx = hooksJs.indexOf("COMBAT.CHAT_ATTRIBUTE_DRAINED");
+		expect(drainedIdx).toBeGreaterThan(-1);
+		const skullIdx = hooksJs.indexOf("applyDeadOverlay", drainedIdx);
+		expect(skullIdx).toBeGreaterThan(drainedIdx);
+		const block = hooksJs.slice(drainedIdx, skullIdx);
+		expect(block).toContain('if (actor.type !== "character") {');
 	});
 });
 
@@ -385,10 +537,11 @@ const GEISTFORM_KEYS = [
 	"DIALOG.HEAL_TARGET",
 	"DIALOG.HEAL_TARGET_TOUGHNESS",
 	"DIALOG.HEAL_TARGET_PARAM",
+	"DIALOG.ALTDAMAGE_BONUS",
 	"COMBAT.CHAT_ALTDAMAGE_NO_ARMOR",
 	"COMBAT.CHAT_ATTRIBUTE_DRAINED",
-	"WEAPON.ALT_DAMAGE_VALUE",
-	"WEAPON.ALT_DAMAGE_VALUE_HINT",
+	"TRAIT.ALTDAMAGE_ATTRIBUTE",
+	"TRAIT.ALTDAMAGE_ATTRIBUTE_NONE",
 	"MACRO.ALTDMG_TITLE",
 	"MACRO.ALTDMG_TYPE",
 	"MACRO.ALTDMG_AMOUNT",
@@ -399,6 +552,7 @@ const GEISTFORM_KEYS = [
 	"MACRO.ALTDMG_BAD_ATTRIBUTE",
 	"MACRO.ALTDMG_RESULT",
 	"MACRO.ALTDMG_DEATH",
+	"MACRO.ALTDMG_UTILITY_NAME",
 	"TRAVEL.CARD_NATURAL_HEALING_ATTR",
 ];
 
@@ -406,8 +560,8 @@ const placeholders = (template) =>
 	new Set([...String(template).matchAll(/\{(\w+)\}/g)].map((match) => match[1]));
 
 describe("i18n: Geistform-Keys (de/en)", () => {
-	it("alle 18 neuen Keys existieren in BEIDEN Sprachen", () => {
-		expect(GEISTFORM_KEYS.length).toBe(18);
+	it("alle 20 Geistform-Keys existieren in BEIDEN Sprachen", () => {
+		expect(GEISTFORM_KEYS.length).toBe(20);
 		for (const key of GEISTFORM_KEYS) {
 			expect(de[key], `de.json fehlt: ${key}`).toBeDefined();
 			expect(en[key], `en.json fehlt: ${key}`).toBeDefined();
@@ -420,5 +574,16 @@ describe("i18n: Geistform-Keys (de/en)", () => {
 				[...placeholders(en[key])].sort()
 			);
 		}
+	});
+
+	it("die stillgelegten Waffen-SL-Feld-Keys sind ENTFERNT (v1.1)", () => {
+		expect(de["WEAPON.ALT_DAMAGE_VALUE"]).toBeUndefined();
+		expect(en["WEAPON.ALT_DAMAGE_VALUE"]).toBeUndefined();
+		expect(de["WEAPON.ALT_DAMAGE_VALUE_HINT"]).toBeUndefined();
+		expect(en["WEAPON.ALT_DAMAGE_VALUE_HINT"]).toBeUndefined();
+	});
+
+	it("de.json und en.json bleiben paritaetisch (gleiche Key-Menge)", () => {
+		expect(Object.keys(de).length).toBe(Object.keys(en).length);
 	});
 });

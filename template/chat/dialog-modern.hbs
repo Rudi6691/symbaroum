@@ -232,6 +232,12 @@
         <div class="m-roll-check{{#unless package.mm1TraitRef}}{{#unless package.mm2TraitRef}} freeattack-suppress{{/unless}}{{/unless}}">
           <label for="pgkid-{{../did}}-{{package.id}}">{{package.label}}</label>
           <input class="checkbox" type="checkbox" id="pgkid-{{../did}}-{{package.id}}" value="{{package.value}}" data-dtype="Text" {{#if package.preselect}}checked{{/if}}>
+          {{!-- Geistform-Paket v1.1: Bonus-Eingabefeld (Zahl oder
+               Wuerfel-Formel) nur beim Alternativer-Schaden-Block --}}
+          {{#if package.mm1AltDmgBonus}}
+          <label class="lblfavour" for="altdmgbonus-{{../did}}">{{localize "DIALOG.ALTDAMAGE_BONUS"}}</label>
+          <input id="altdmgbonus-{{../did}}" type="text" value="" data-dtype="Text"/>
+          {{/if}}
         </div>
       {{/ife}}
     {{/each}}

@@ -627,7 +627,10 @@ export class SymbaroumActor extends Actor {
 			}
 			let attribute = item.system.attribute;
 			if (crossCfg !== null && !attribute) attribute = crossCfg.attribute;
-			let doAlternativeDamage = item.system.alternativeDamage !== "none";
+			/* Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Die
+			   Waffen-Felder fuer Alternativen Schaden sind STILLGELEGT -
+			   der Waffen-DTO traegt dieses Feld nicht mehr; das Merkmal
+			   (Trait) steuert den Angriffsdialog-Block. */
 			let tooltip = "";
 			let baseDamage = item.system.baseDamage;
 			if (baseDamage === undefined) {
@@ -861,7 +864,6 @@ export class SymbaroumActor extends Actor {
 				   bleibt uebersteuerbar). */
 				numAttacks: crossNumAttacks,
 				isArtifact: item.system.isArtifact,
-				doAlternativeDamage: doAlternativeDamage,
 				qualities: item.system.qualities,
 				damage: {
 					base: baseDamage,
@@ -872,7 +874,6 @@ export class SymbaroumActor extends Actor {
 					pc: pcDamage,
 					npc: npcDamage,
 					damageFavour: damageFavour,
-					alternativeDamageAttribute: item.system.alternativeDamage,
 				},
 			});
 		}

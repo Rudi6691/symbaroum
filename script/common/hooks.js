@@ -2352,10 +2352,14 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						await actor.update({ [linkMod]: newMod });
 						/* Geistform-Paket v1, A1 (RAW Alternativer Schaden): Erreicht
 						   die Eigenschaft 0, wird die Lebenskraft des Opfers ver-
-						   schlungen - Tod-Karte + Totenschaedel-Overlay (Muster des
-						   toughnessChange-Tod-Pfads). Nur bei Schadens-Buchung; die
-						   Heil-Ausrichtung (Geistform v1 A3) laeuft Richtung 0 und
-						   triggert nie. */
+						   schlungen - Tod-Karte (Muster des toughnessChange-Tod-
+						   Pfads). Nur bei Schadens-Buchung; die Heil-Ausrichtung
+						   (Geistform v1 A3) laeuft Richtung 0 und triggert nie.
+						   v1.1 (Rudolfs Auswahl 5a Option A): SPIELERCHARAKTERE
+						   bekommen NUR die Tod-Karte - KEIN Overlay, KEINE Bedin-
+						   gung "Tot"; der SL startet die Todesproben bewusst
+						   (RAW "stirbt am Ende der Runde" gilt erst, wenn sie
+						   ausfallen). NPCs/Monster sterben sofort wie bisher. */
 						if (
 							flagData.attributeChange < 0 &&
 							(Number(actor.system.attributes[flagData.attributeName]?.total ?? 0) <= 0)
@@ -2368,7 +2372,11 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 									attribute: game.i18n.localize(actor.system.attributes[flagData.attributeName].label),
 								})}</p></div></div></div>`,
 							});
-							await applyDeadOverlay(actor);
+							/* v1.1 5a Option A: Overlay + Bedingung "Tot" nur bei
+							   Nicht-Spielercharakteren (siehe Kommentar oben). */
+							if (actor.type !== "character") {
+								await applyDeadOverlay(actor);
+							}
 						}
 					}
 					if (flagData.corruptionChange) {

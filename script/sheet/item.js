@@ -639,6 +639,19 @@ export class SymbaroumItemSheet extends SymbaroumItemSheetBase {
 			id: c.id,
 			label: game.i18n.localize(c.label),
 		}));
+		/* Geistform-Paket v1.1 (Rudolfs R5-Entscheidung 01.12.): Eigen-
+		   schafts-Wahl NUR am Merkmal Alternativer Schaden (Novize-Tab,
+		   klassisch + modern, Muster Bestienkunde). Schema-loses Feld
+		   system.alternativeDamageAttribute (kein template.json-Eintrag,
+		   wie beastloreCategory); "none" = Nicht gewaehlt. */
+		context.isAlternativedamage = this.item.system.reference === "alternativedamage";
+		context.altdmg_attribute_selection = [
+			{ id: "none", label: game.i18n.localize("TRAIT.ALTDAMAGE_ATTRIBUTE_NONE") },
+			...Object.values(game.symbaroum.config.ATTRIBUTE_SELECTION).map((a) => ({
+				id: a.id,
+				label: game.i18n.localize(a.label),
+			})),
+		];
 		/* Ressourcen v1 + Munitionsverbrauch v1: Ressourcen-Kategorie auf
 		   Ausruestungs- UND Waffen-Blaettern (Wurfspeer-Waffen sind als
 		   Speerschleuder-Munition selbst Ressourcen-Stapel) und nur fuer
