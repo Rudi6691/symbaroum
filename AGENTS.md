@@ -89,6 +89,11 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Auslieferungsdatei wird aktualisiert, und JE Version bekommt einen
   EIGENEN Commit-Vorschlag im Doc ergänzt (Rudolf committet je Version
   selbst).
+- Overlay-Zip-Inhalt (Rudolf, 02.12.2026): Das Overlay-Zip enthaelt NUR
+  die im jeweiligen Paket GEAENDERTEN Dateien, in Repo-Ordner-Struktur -
+  nicht mehr das komplette Datei-Set der Serie. Gilt ab der Attribut-
+  Anzeige v1.2 fuer alle kuenftigen Lieferungen; der Drive-Overlay-Ordner
+  der Version spiegelt denselben Stand (Zip + Einzeldateien).
 - Auslieferungsdoc: 1. Befund -> 2. Umsetzung -> 3. Downloads + Hashes -> 4. Commit-Vorschlag (EN, einzeilig, kurz, nicht mehr als 150 Zeichen) -> 5. Versionskontext -> 6. Testplan (Punkt 1 = F5-Neustart der Dev-Instanz) -> Trennlinie -> 7. Testergebnisse als markdown-Checkboxen am Ende.
 - Zips mit `python scripts/package_delivery.py --name ... --files ...`
   schnüren (git archive + Overlay, Hash-Tabellen, Roundtrip-Prüfung).

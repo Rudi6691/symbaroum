@@ -1975,6 +1975,8 @@
   "MODERN.EFFECTS_KV_PERMANENT": "permanent",
   "MODERN.EFFECTS_KV_CONCENTRATION": "Konzentration",
   "MODERN.EFFECTS_KV_HEAL": "Heilung pro Runde",
+  "MODERN.EFFECTS_KV_TRAVEL_DAYS": "Tage",
+  "MODERN.EFFECTS_KV_TRAVEL_STRENGTH": "Stärke",
   "MODERN.EFFECTS_REMOVE_REQ_TITLE": "Anfrage: Effekt entfernen",
   "MODERN.EFFECTS_REMOVE_REQ_LINE": "{playername} möchte den Effekt „{effectname}“ von {actorname} entfernen.",
   "MODERN.EFFECTS_REMOVE_APPROVE": "Entfernen erlauben",

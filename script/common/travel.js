@@ -78,6 +78,11 @@ export function registerTravelSettings() {
 		default: false,
 		config: true,
 		restricted: true,
+		/* v1.2 (Rudolfs Freigabe 02.12., Baustein b - Punkt 12: Chips bei
+		 * ausgeschalteten Reise-Regeln): Setting-Wechsel ziehen die
+		 * Reise-Condition-Chips sofort nach (nur aktiver GM) - der
+		 * Schalter feuert selbst KEINEN Actor-Update. */
+		onChange: syncAllTravelConditionChips,
 	});
 	// v1.1 (Rudolfs Testrunde P3): „Essensrationen" und „Wasserrationen"
 	// GETRENNT verfolgbar — RAW-Nähe 02.07 (frisches Wasser ist meist
@@ -92,6 +97,8 @@ export function registerTravelSettings() {
 		default: false,
 		config: true,
 		restricted: true,
+		/* v1.2 (Baustein b, Punkt 12): sofortiger Chip-Nachzug. */
+		onChange: syncAllTravelConditionChips,
 	});
 	game.settings.register('symbaroum', 'waterTrackingEnabled', {
 		name: 'TRAVEL.SETTING_WATER_TRACKING',
@@ -101,6 +108,8 @@ export function registerTravelSettings() {
 		default: false,
 		config: true,
 		restricted: true,
+		/* v1.2 (Baustein b, Punkt 12): sofortiger Chip-Nachzug. */
+		onChange: syncAllTravelConditionChips,
 	});
 	// S4-v1-Sammelschalter: bleibt als interner Wert registriert
 	// (config:false) und wird in setupTravelRuntime EINMALIG auf die
@@ -469,23 +478,123 @@ export function getHungerPenalty(actor) {
  * Der X-Button im Effekte-Tab ist fuer beide gesperrt (effectsTab.js
  * NON_REMOVABLE_STATUSES); Rueckweg nur ueber die Zaehler bzw. den
  * Regel-Schalter. Aufgerufene Hooks: updateActor/createActor (hooks.js,
- * nur aktiver GM).
+ * nur aktiver GM) und seit v1.2 die Setting-Rueckrufe der drei Reise-
+ * Schalter (syncAllTravelConditionChips, Baustein b).
+ *
+ * v1.2 (Rudolfs Freigabe 02.12., Baustein a - Befund 1a: Doppelte
+ * Duersten-Chips): Der Hook feuert die Sync OHNE await, und der Tages-
+ * abschluss schreibt je Aktor MEHRERE actor.update/unsetFlag in Milli-
+ * sekunden-Folge (Reise-Flags, foragedKey, Heilung, Korruptionsabbau).
+ * Zwei ueberlappende v1-Laefe sahen beide "keine Condition" (hasCondition),
+ * solange createEmbeddedDocuments des ersten Laufs noch nicht angewendet
+ * war -> DOPPELTE Effekte mit je Token-Icon. Gegenmittel:
+ * (1) REENTRANCY-LOCK je Aktor - waehrend eines Laufs laufen ueber-
+ * lappende Aufrufe NUR als Nachlauf-Markierung mit und ziehen GENAU
+ * EINMAL nach (jeder Nachlauf liest die Zaehler neu);
+ * (2) SELBSTHEILENDE ENTFERNUNG - statt des ERSTEN Treffers werden ALLE
+ * Effekte je Condition eingesammelt: bei inaktiv werden ALLE geloescht,
+ * bei aktiv bleibt GENAU EINER. Bestands-Duplikate aus der v1-Race raeumt
+ * der naechste Sync ab, und Durst-Stillen entfernt alles auf einmal (die
+ * Loeschung eines ActiveEffect feuert KEIN updateActor, deshalb darf die
+ * Entfernung nie im Einzeltreffer-Muster laufen, Befund 1a).
+ *
+ * v1.2 (Rudolfs Freigabe 02.12., Baustein c - Wuensche: Tageszahl und
+ * Staerke-Abzug im Effekt-Chip): Die Sync haelt einen ZAEHLER-SNAPSHOT
+ * im flagData der Conditions aktuell (hungern: travelDays = ROHZAEHLER
+ * der schwelle-treibenden Reihe, Muster Sidebar-Chip - Verhungern zaehlt
+ * foodDays, Rationierung rationDays - plus travelStrengthLoss = Hunger-
+ * Staerke-Malus; duersten: travelDays = waterDays). Rudolfs Entscheidung
+ * 02.12.: ROHZAEHLER statt Tage-seit-Schwelle (konsistent mit Reisetag-
+ * Dialog und Sidebar). Der Effekte-Tab zeigt den Snapshot als "Tage"/
+ * "Staerke"-Chips (effectsTab.js buildEffectKv); das Update ist idempotent
+ * - nur bei Abweichung wird geschrieben.
  */
+const travelSyncInFlight = new Map();
+
+/** Alle Effekte des Aktors mit der Status-Id (v1.2: ganze Treffermenge
+ *  statt hasCondition - das liefert nur den ERSTEN Treffer, Befund 1a). */
+function collectStatusEffects(actor, id) {
+	const effects = actor?.effects;
+	if (!effects || typeof effects.filter !== 'function') return [];
+	const filtered = effects.filter((e) => e?.statuses?.has?.(id) === true);
+	return Array.isArray(filtered) ? filtered : [...filtered];
+}
+
+/** Ein Sync-Durchlauf (Lock/Nachlauf in syncTravelConditionChips). */
+async function runTravelConditionSync(actor) {
+	const st = getTravelState(actor);
+	const cfg = game.symbaroum.config;
+	const hungerDays = st.foodDays >= cfg.TRAVEL_HUNGER_DAYS ? st.foodDays : st.rationDays;
+	const pairs = [
+		['hungern', st.hunger, { travelDays: hungerDays, travelStrengthLoss: st.strengthLoss }],
+		['duersten', st.thirst, { travelDays: st.waterDays }],
+	];
+	for (const [id, active, snapshot] of pairs) {
+		const matches = collectStatusEffects(actor, id);
+		if (active) {
+			/* Genau EINEN behalten: Bestands-Duplikate abraeumen (Befund 1a). */
+			for (let i = 1; i < matches.length; i++) await matches[i]?.delete?.();
+			const kept = matches[0] ?? null;
+			if (!kept) {
+				await actor.addCondition?.(id, snapshot);
+			} else {
+				/* Zaehler-Snapshot idempotent aktuell halten (Baustein c):
+				 * Nur bei Abweichung schreiben - kein Schreib-Sturm auf
+				 * jedem Actor-Update. */
+				const current = kept.getFlag?.('symbaroum', 'flagData') ?? kept?.flagData ?? null;
+				if (
+					!current ||
+					current.travelDays !== snapshot.travelDays ||
+					current.travelStrengthLoss !== snapshot.travelStrengthLoss
+				) {
+					await kept.update?.({ 'flags.symbaroum.flagData': snapshot });
+				}
+			}
+		} else {
+			for (const eff of matches) await eff?.delete?.();
+		}
+	}
+}
+
 export async function syncTravelConditionChips(actor) {
 	if (!actor) return;
+	const key = actor.id ?? actor.uuid ?? 'unknown';
+	/* v1.2 Lock je Aktor: Lauf aktiv -> NUR Nachlauf merken; der aktuelle
+	 * Lauf zieht nach dem Abschluss GENAU EINMAL nach (Befund 1a-Race). */
+	if (travelSyncInFlight.has(key)) {
+		travelSyncInFlight.get(key).rerun = true;
+		return;
+	}
+	const entry = { rerun: false };
+	travelSyncInFlight.set(key, entry);
 	try {
-		const st = getTravelState(actor);
-		const pairs = [
-			['hungern', st.hunger],
-			['duersten', st.thirst],
-		];
-		for (const [id, active] of pairs) {
-			const has = actor.hasCondition?.(id);
-			if (active && !has) await actor.addCondition?.(id);
-			else if (!active && has) await actor.removeCondition?.(id);
+		await runTravelConditionSync(actor);
+		if (entry.rerun) {
+			entry.rerun = false;
+			await runTravelConditionSync(actor);
 		}
 	} catch (err) {
 		console.warn('Symbaroum | Travel: Condition-Chip-Sync fehlgeschlagen:', err);
+	} finally {
+		travelSyncInFlight.delete(key);
+	}
+}
+
+/**
+ * v1.2 (Rudolfs Freigabe 02.12., Baustein b - Punkt 12: Chips bei aus-
+ * geschalteten Reise-Regeln): Ein Welt-Setting-Schalter feuert KEINEN
+ * Actor-Update, die Sync blieb uninformiert, bis irgendein Actor-Update
+ * lief (Rudolfs v1-Testrunde Punkt 12: Chips verschwanden erst nach
+ * "Reise-Status zuruecksetzen"). Foundry ruft Setting-Rueckrufe auf
+ * JEDEM Client: Nur der aktive GM zieht nach (Einmal-Ausfuehrung,
+ * Muster hooks.js); die Sync selbst bleibt idempotent.
+ */
+export function syncAllTravelConditionChips() {
+	if (!game.user?.isActiveGM) return;
+	for (const actor of game.actors ?? []) {
+		if (actor?.type === 'player' || actor?.type === 'monster') {
+			syncTravelConditionChips(actor);
+		}
 	}
 }
 

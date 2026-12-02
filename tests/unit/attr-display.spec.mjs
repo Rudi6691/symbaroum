@@ -27,6 +27,25 @@
  *  - MonsterSheet erbt vom PlayerSheet: EINE Stelle deckt beide
  *    Blaetter ab; klassische Ansicht bleibt stillgelegt.
  *
+ * v1.2 (Rudolfs Freigabe 02.12., alle 4 Bausteine + Rohzaehler-
+ * Entscheidung):
+ *  - Baustein a (Befund 1a: Doppelte Duersten-Chips): Reentrancy-Lock
+ *    je Aktor (ueberlappende Sync-Laefe laufen als Nachlauf-Markierung
+ *    mit, genau EIN Folgelau) plus selbstheilende Entfernung (ALLE
+ *    Treffer je Condition via collectStatusEffects; bei inaktiv alle
+ *    loeschen, bei aktiv genau EINEN behalten - Bestands-Duplikate der
+ *    v1.1-Race raeumt der naechste Sync ab).
+ *  - Baustein b (Punkt 12: Chips bei ausgeschalteten Reise-Regeln):
+ *    onChange-Rueckruf an den drei Reise-Schaltern ruft
+ *    syncAllTravelConditionChips (nur aktiver GM, alle player/monster).
+ *  - Baustein c (Wuensche: Tageszahl und Staerke-Abzug im Effekt-Chip,
+ *    Rohzaehler): Die Sync haelt einen Zaehler-Snapshot im flagData
+ *    aktuell (hungern: travelDays + travelStrengthLoss, duersten:
+ *    travelDays); effectsTab.js zeigt ihn kuratiert (behavioral in der
+ *    effects-tab-Suite).
+ *  - Baustein d (Toter Icon-Pfad im Reise-Toggle-Makro): macro.js
+ *    goblet.svg -> goblet-worn-white.webp (erprobtes Kern-Asset).
+ *
  * Muster: statische Anker (Stil sterbend/geistform); config.js und
  * effectsTab.js werden behavioral gegen die echten Exporte geprueft
  * (player.js/hooks.js/actor.js/travel.js sind im Harness nicht ladbar).
@@ -43,6 +62,8 @@ const actorJs = readSrc("script", "common", "actor.js");
 const travelJs = readSrc("script", "common", "travel.js");
 const hooksJs = readSrc("script", "common", "hooks.js");
 const effectsTabJs = readSrc("script", "common", "effectsTab.js");
+const macroJs = readSrc("script", "common", "macro.js");
+const agentsMd = readSrc("AGENTS.md");
 const sidebarHbs = readSrc("template", "sheet", "modern", "sidebar.hbs");
 const symbaroumCss = readSrc("css", "symbaroum.css");
 const deJson = JSON.parse(readSrc("lang", "de.json"));
@@ -188,20 +209,53 @@ describe("config.js: Reise-Conditions hungern/duersten (Registry)", () => {
 	});
 });
 
-describe("travel.js: syncTravelConditionChips (idempotenter Nachzug)", () => {
+describe("travel.js v1.2: Sync mit Reentrancy-Lock und selbstheilender Entfernung (Befund 1a: Doppelte Duersten-Chips)", () => {
 	it("Export + Zustand aus getTravelState", () => {
 		expect(travelJs).toContain("export async function syncTravelConditionChips");
 		expect(travelJs).toContain("const st = getTravelState(actor);");
 	});
 
-	it("legt fehlende Conditions an, entfernt verwaiste (hasCondition/addCondition/removeCondition)", () => {
+	it("Reentrancy-Lock je Aktor: ueberlappende Aufrufe laufen als Nachlauf-Markierung, genau EIN Folgelau", () => {
+		/* v1.1-Race (Befund 1a): Der Hook feuert ohne await, der Tages-
+		   abschluss schreibt mehrere Actor-Updates in Folge - zwei
+		   Sync-Laefe legten doppelt an, weil der erste Anlegelauf noch
+		   nicht in der Collection stand. Der Lock schliesst das Fenster. */
+		expect(travelJs).toContain("const travelSyncInFlight = new Map();");
 		const fnStart = travelJs.indexOf("export async function syncTravelConditionChips");
-		const fnBody = travelJs.slice(fnStart, fnStart + 2000);
-		expect(fnBody).toContain("['hungern', st.hunger]");
-		expect(fnBody).toContain("['duersten', st.thirst]");
-		expect(fnBody).toContain("actor.hasCondition?.(id)");
-		expect(fnBody).toContain("await actor.addCondition?.(id)");
-		expect(fnBody).toContain("await actor.removeCondition?.(id)");
+		const fnBody = travelJs.slice(fnStart, travelJs.indexOf("\n/**", fnStart));
+		expect(fnBody).toContain("const key = actor.id ?? actor.uuid ?? 'unknown';");
+		expect(fnBody).toContain("if (travelSyncInFlight.has(key)) {");
+		expect(fnBody).toContain(".rerun = true;");
+		expect(fnBody).toContain("if (entry.rerun) {");
+		expect(fnBody).toContain("await runTravelConditionSync(actor);");
+		expect(fnBody).toContain("travelSyncInFlight.delete(key);");
+	});
+
+	it("Selbstheilende Entfernung: ALLE Treffer je Condition (collectStatusEffects), Einzeltreffer-Muster ist raus", () => {
+		/* v1.1-Befund 1a: removeCondition loeschte nur den ERSTEN Treffer,
+		   die Loeschung eines ActiveEffect feuert kein updateActor - der
+		   zweite Chip blieb bis zum naechsten Actor-Update liegen. */
+		expect(travelJs).toContain("function collectStatusEffects(actor, id)");
+		expect(travelJs).toContain("e?.statuses?.has?.(id) === true");
+		const fnStart = travelJs.indexOf("async function runTravelConditionSync");
+		const fnBody = travelJs.slice(fnStart, travelJs.indexOf("\nexport async function syncTravelConditionChips", fnStart));
+		expect(fnBody).toContain("const matches = collectStatusEffects(actor, id);");
+		expect(fnBody).toContain("for (let i = 1; i < matches.length; i++) await matches[i]?.delete?.();");
+		expect(fnBody).toContain("for (const eff of matches) await eff?.delete?.();");
+		expect(fnBody).toContain("await actor.addCondition?.(id, snapshot);");
+		expect(fnBody).not.toContain("actor.removeCondition");
+		expect(fnBody).not.toContain("actor.hasCondition");
+	});
+
+	it("Zaehler-Snapshot im flagData (Wuensche: Tageszahl + Staerke-Abzug, Rohzaehler), idempotentes Update", () => {
+		const fnStart = travelJs.indexOf("async function runTravelConditionSync");
+		const fnBody = travelJs.slice(fnStart, travelJs.indexOf("\nexport async function syncTravelConditionChips", fnStart));
+		expect(fnBody).toContain("const hungerDays = st.foodDays >= cfg.TRAVEL_HUNGER_DAYS ? st.foodDays : st.rationDays;");
+		expect(fnBody).toContain("['hungern', st.hunger, { travelDays: hungerDays, travelStrengthLoss: st.strengthLoss }],");
+		expect(fnBody).toContain("['duersten', st.thirst, { travelDays: st.waterDays }],");
+		expect(fnBody).toContain("current.travelDays !== snapshot.travelDays");
+		expect(fnBody).toContain("current.travelStrengthLoss !== snapshot.travelStrengthLoss");
+		expect(fnBody).toContain("'flags.symbaroum.flagData': snapshot");
 	});
 
 	it("KEIN Frueh-Rueckweg auf isTravelEnabled (Chips fallen auch bei abgeschalteten Regeln weg)", () => {
@@ -211,6 +265,36 @@ describe("travel.js: syncTravelConditionChips (idempotenter Nachzug)", () => {
 		const fnBody = travelJs.slice(fnStart, travelJs.indexOf("\n/**", fnStart));
 		expect(fnBody).not.toContain("if (!isTravelEnabled()");
 		expect(fnBody).not.toContain("return {");
+	});
+});
+
+describe("travel.js v1.2: Setting-Wechsel-Sync (Punkt 12: Chips bei ausgeschalteten Reise-Regeln)", () => {
+	it("syncAllTravelConditionChips: nur aktiver GM, alle player/monster-Aktoren", () => {
+		expect(travelJs).toContain("export function syncAllTravelConditionChips");
+		const fnStart = travelJs.indexOf("export function syncAllTravelConditionChips");
+		const fnBody = travelJs.slice(fnStart, travelJs.indexOf("\n/**", fnStart));
+		expect(fnBody).toContain("if (!game.user?.isActiveGM) return;");
+		expect(fnBody).toContain("if (actor?.type === 'player' || actor?.type === 'monster') {");
+		expect(fnBody).toContain("syncTravelConditionChips(actor);");
+	});
+
+	it("onChange-Rueckruf an ALLEN drei Reise-Schaltern (Schalter feuern selbst keinen Actor-Update)", () => {
+		const count = (travelJs.match(/onChange: syncAllTravelConditionChips,/g) ?? []).length;
+		expect(count).toBe(3);
+	});
+});
+
+describe("macro.js v1.2: Toter Icon-Pfad im Reise-Toggle-Makro ersetzt (Baustein d)", () => {
+	it("TRAVEL_TOGGLE-Makro traegt das erprobte containers-Kern-Icon, goblet.svg ist vollstaendig weg", () => {
+		expect(macroJs).toContain('img: "icons/containers/kitchenware/goblet-worn-white.webp",');
+		expect(macroJs).not.toContain("icons/svg/goblet.svg");
+	});
+});
+
+describe("AGENTS.md: Overlay-Zip-Regel (Rudolf, 02.12., mit v1.2 integriert)", () => {
+	it("Overlay-Zip enthaelt NUR die geaenderten Dateien in Repo-Ordner-Struktur", () => {
+		expect(agentsMd).toContain("Das Overlay-Zip enthaelt NUR");
+		expect(agentsMd).toContain("die im jeweiligen Paket GEAENDERTEN Dateien, in Repo-Ordner-Struktur");
 	});
 });
 
@@ -273,7 +357,7 @@ describe("i18n: CONDITION.HUNGER/THIRST in de UND en", () => {
 		expect(enJson["CONDITION.THIRST"]).toBe("Parched");
 	});
 
-	it("Paritaet: de und en bleiben key-identisch (3051=3051)", () => {
+	it("Paritaet: de und en bleiben key-identisch (3053=3053)", () => {
 		const deKeys = new Set(Object.keys(deJson));
 		const enKeys = new Set(Object.keys(enJson));
 		expect(deKeys.size).toBe(enKeys.size);

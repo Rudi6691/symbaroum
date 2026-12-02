@@ -157,6 +157,11 @@ const GENERIC_SKIP = new Set([
 	 * Restlaufzeit-Quelle (kuratiert in buildEffectKv, s. dort) - kein
 	 * roher generischer Chip mehr auf Pein-/Standard-Markern. */
 	'effectDuration',
+	/* v1.2 Attribut-Anzeige (Rudolfs Freigabe 02.12., Baustein c -
+	 * Wuensche: Tageszahl und Staerke-Abzug im Effekt-Chip): der Reise-
+	 * Zaehler-Snapshot der Conditions (travel.js Sync) wird KURATIERT
+	 * als "Tage"/"Staerke"-Chip angezeigt, nicht als roher Key. */
+	'travelDays', 'travelStrengthLoss',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
 ]);
@@ -320,6 +325,20 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 	 * nie (v1.3-Prinzip). */
 	if (typeof flagData.choice === 'string' && flagData.choice.trim()) {
 		kv.push({ k: localize('MODERN.EFFECTS_KV_CHOICE'), v: resolveAttribute(String(flagData.choice).trim()) });
+	}
+	/* v1.2 Attribut-Anzeige (Rudolfs Freigabe 02.12., Baustein c -
+	 * Wuensche: Tageszahl und Staerke-Abzug im Effekt-Chip): Der Reise-
+	 * Zaehler-Snapshot der Conditions (travel.js Sync) als kuratierte
+	 * Chips: "Tage" = ROHZAEHLER (Rudolfs Entscheidung 02.12. gegen
+	 * Tage-seit-Schwelle - konsistent mit Reisetag-Dialog und Sidebar-
+	 * Chip), "Staerke" = Hunger-Staerke-Malus mit Minus-Praefix, nur
+	 * wenn > 0 (reine Anzeige, Quelle der Wahrheit bleiben die Reise-
+	 * Zaehler). */
+	if (Number.isFinite(Number(flagData.travelDays))) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_TRAVEL_DAYS'), v: String(Number(flagData.travelDays)) });
+	}
+	if (Number.isFinite(Number(flagData.travelStrengthLoss)) && Number(flagData.travelStrengthLoss) > 0) {
+		kv.push({ k: localize('MODERN.EFFECTS_KV_TRAVEL_STRENGTH'), v: `-${Number(flagData.travelStrengthLoss)}` });
 	}
 	/* v1.7 (Paket 3, B6 DAUER - Rudolfs Inventur-Entscheidung 7, Option
 	 * A): Effekt OHNE Restlaufzeit bekommt einen Dauer-Chip "permanent"

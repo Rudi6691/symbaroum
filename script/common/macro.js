@@ -1214,9 +1214,15 @@ export class SymbaroumMacros {
 				// Runde-2-Entscheidung). Beim Einschalten wird der Master-
 				// Schalter „Reiseregeln" mit aktiviert (falls noch aus);
 				// beim Ausschalten bleibt der Master unberührt.
+				// Attribut-Anzeige v1.2 (Rudolfs Freigabe 02.12., Baustein
+				// d - Toter Icon-Pfad im Reise-Toggle-Makro): goblet.svg
+				// existiert NICHT im Foundry-Kern - die Hotbar 404te stumm
+				// seit S4 (v1.1-Befund: gleicher toter Pfad wie die
+				// Duersten-Condition). Ersatz: das erprobte containers-
+				// Kern-Icon (webp), identisch mit der Duersten-Condition.
 				name: game.i18n.localize("MACRO.TRAVEL_TOGGLE_NAME"),
 				command: "game.symbaroum.macros.toggleRationTracking();",
-				img: "icons/svg/goblet.svg",
+				img: "icons/containers/kitchenware/goblet-worn-white.webp",
 			},
 			{
 				// S4: Reisetag abschließen — öffnet den Reisetag-Dialog

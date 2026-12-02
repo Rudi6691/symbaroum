@@ -964,3 +964,48 @@ describe("Effekte-Tab v1.7.1 (Sammel-Fix nach Testrunde v1.7): Restlaufzeit-Fall
 		expect(buildEffectKv({ level: 4 }, localizeDe).find((e) => e.k === deLang["MODERN.EFFECTS_KV_LEVEL"]).v).toBe("4");
 	});
 });
+
+describe("Effekte-Tab v1.2 Attribut-Anzeige: Reise-Zaehler-Snapshot (Tageszahl und Staerke-Abzug im Effekt-Chip)", () => {
+	it("hungern: Tage-Chip (Rohzaehler) + Staerke-Chip mit Minus-Praefix", () => {
+		/* Rudolfs Wuensche 02.12. + Rohzaehler-Entscheidung: travel.js
+		   legt den Snapshot aufs flagData, hier kuratierte Anzeige. */
+		const kv = buildEffectKv({ travelDays: 6, travelStrengthLoss: 2 }, localizeDe);
+		expect(kv).toContainEqual({ k: deLang["MODERN.EFFECTS_KV_TRAVEL_DAYS"], v: "6" });
+		expect(kv).toContainEqual({ k: deLang["MODERN.EFFECTS_KV_TRAVEL_STRENGTH"], v: "-2" });
+	});
+
+	it("duersten: nur Tage-Chip, kein Staerke-Chip (kein Hunger-Malus)", () => {
+		const kv = buildEffectKv({ travelDays: 4 }, localizeDe);
+		expect(kv).toContainEqual({ k: deLang["MODERN.EFFECTS_KV_TRAVEL_DAYS"], v: "4" });
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_TRAVEL_STRENGTH"])).toBe(false);
+	});
+
+	it("Staerke-Chip nur bei Malus > 0 (Malus 0 bleibt unsichtbar)", () => {
+		const kv = buildEffectKv({ travelDays: 6, travelStrengthLoss: 0 }, localizeDe);
+		expect(kv).toContainEqual({ k: deLang["MODERN.EFFECTS_KV_TRAVEL_DAYS"], v: "6" });
+		expect(kv.some((e) => e.k === deLang["MODERN.EFFECTS_KV_TRAVEL_STRENGTH"])).toBe(false);
+	});
+
+	it("kein roher generischer Chip: travelDays/travelStrengthLoss sind kuratiert (GENERIC_SKIP)", () => {
+		expect(buildGenericKv({ travelDays: 6, travelStrengthLoss: 2 })).toHaveLength(0);
+	});
+
+	it("Zeilen-Kontext: hungern-Effekt mit Snapshot zeigt beide Chips + Dauer permanent, X bleibt gesperrt", () => {
+		const ctx = buildEffectsContext(
+			[makeEffect({ name: "Hungern", statuses: ["hungern"], flagData: { travelDays: 6, travelStrengthLoss: 2 } })],
+			{ localize: localizeDe, canRemove: true }
+		);
+		expect(ctx.rows).toHaveLength(1);
+		expect(ctx.rows[0].kv).toContainEqual({ k: deLang["MODERN.EFFECTS_KV_TRAVEL_DAYS"], v: "6" });
+		expect(ctx.rows[0].kv).toContainEqual({ k: deLang["MODERN.EFFECTS_KV_TRAVEL_STRENGTH"], v: "-2" });
+		expect(ctx.rows[0].kv).toContainEqual({ k: deLang["MODERN.EFFECTS_KV_DURATION"], v: deLang["MODERN.EFFECTS_KV_PERMANENT"] });
+		expect(ctx.rows[0].removable).toBe(false);
+	});
+
+	it("i18n: beide Keys existieren in de UND en (Paritaet)", () => {
+		expect(deLang["MODERN.EFFECTS_KV_TRAVEL_DAYS"]).toBe("Tage");
+		expect(enLang["MODERN.EFFECTS_KV_TRAVEL_DAYS"]).toBe("Days");
+		expect(deLang["MODERN.EFFECTS_KV_TRAVEL_STRENGTH"]).toBeTruthy();
+		expect(enLang["MODERN.EFFECTS_KV_TRAVEL_STRENGTH"]).toBeTruthy();
+	});
+});
