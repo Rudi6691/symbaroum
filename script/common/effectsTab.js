@@ -411,6 +411,12 @@ export function buildEffectRow(effect, localize, resolvers = {}) {
 	};
 }
 
+/* Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Reise-Conditions
+ * (Hunger/Durst) sind reine Anzeige-Zeilen - Quelle der Wahrheit sind die
+ * Reise-Zaehler (travel.js syncTravelConditionChips legt/entfernt sie),
+ * der X-Button entfaellt fuer beide (siehe removable-Pruefung unten). */
+const NON_REMOVABLE_STATUSES = new Set(['hungern', 'duersten']);
+
 /**
  * Gesamtkontext des Effekte-Tabs.
  * @param {Iterable} effects  AktiveEffekt-Dokumente des Aktors (foundry-
@@ -432,7 +438,11 @@ export function buildEffectsContext(effects, options = {}) {
 		if (!isActive(effect)) continue;
 		const row = buildEffectRow(effect, localize, resolvers);
 		if (!row.statusId && !readFlagData(effect)) continue; // reine Item-Transfer-Effekte ohne Engine-Anteil: kein Tab-Eintrag (v1)
-		row.removable = !!(canRemove && row.statusId);
+		/* Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Hunger/
+		   Durst-Conditions (Quelle Reise-Zaehler, travel.js syncTravel-
+		   ConditionChips) sind im Effekte-Tab NICHT per X entfernbar;
+		   Rueckweg nur ueber die Zaehler bzw. den Regel-Schalter. */
+		row.removable = !!(canRemove && row.statusId && !NON_REMOVABLE_STATUSES.has(row.statusId));
 		rows.push(row);
 	}
 	return {

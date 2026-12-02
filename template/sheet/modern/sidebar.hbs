@@ -111,11 +111,14 @@
     <div class="m-sec-label">{{localize "TITLE.ATTRIBUTES"}}</div>
     {{/if}}
     <div class="m-attrs">
+        {{!-- Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Paar
+            "Aktueller Wert/Basiswert" bei temporaer veraenderter Eigen-
+            schaft, aktueller Wert rot (Abzug) bzw. gruen (Bonus). Ersetzt
+            die S4-v1.2-Hunger-Badge. --}}
         {{#each modern.attributes as |a|}}
         <button type="button" class="m-attr-chip attrDragM" data-attribute="{{a.key}}" data-tooltip="{{{a.tooltip}}}">
-            <span class="v">{{a.display}}</span>
+            <span class="v{{#if a.changed}} m-attr-chg m-attr-{{a.changeClass}}{{/if}}">{{a.display}}{{#if a.changed}}<span class="m-attr-base">/{{a.baseDisplay}}</span>{{/if}}</span>
             <span class="l">{{a.abbr}}</span>
-            {{#if a.hungerPenalty}}<span class="m-attr-pen">−{{a.hungerPenalty}}</span>{{/if}}
         </button>
         {{/each}}
     </div>

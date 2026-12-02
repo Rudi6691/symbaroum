@@ -459,6 +459,37 @@ export function getHungerPenalty(actor) {
 }
 
 /**
+ * Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Hunger und Durst
+ * zusaetzlich als Condition-Chips im Effekte-Tab und am Token (Muster
+ * Sterbend/Gelaehmt, config.js-Registry ids "hungern"/"duersten"). Quelle
+ * der Wahrheit bleiben die Reise-Zaehler (getTravelState); diese Sync ist
+ * idempotent und NACHZIEHEND: Sie legt fehlende Conditions an und entfernt
+ * verwaiste, auch bei abgeschalteten Reise-Regeln bzw. Zaehler-Reset,
+ * damit keine Chips uebrig bleiben (kein Early-Return auf isTravelEnabled).
+ * Der X-Button im Effekte-Tab ist fuer beide gesperrt (effectsTab.js
+ * NON_REMOVABLE_STATUSES); Rueckweg nur ueber die Zaehler bzw. den
+ * Regel-Schalter. Aufgerufene Hooks: updateActor/createActor (hooks.js,
+ * nur aktiver GM).
+ */
+export async function syncTravelConditionChips(actor) {
+	if (!actor) return;
+	try {
+		const st = getTravelState(actor);
+		const pairs = [
+			['hungern', st.hunger],
+			['duersten', st.thirst],
+		];
+		for (const [id, active] of pairs) {
+			const has = actor.hasCondition?.(id);
+			if (active && !has) await actor.addCondition?.(id);
+			else if (!active && has) await actor.removeCondition?.(id);
+		}
+	} catch (err) {
+		console.warn('Symbaroum | Travel: Condition-Chip-Sync fehlgeschlagen:', err);
+	}
+}
+
+/**
  * Status-Chip-Kontext für die Stammleiste des modernen Aktorblatts
  * (Runde-4-Entscheidung: in v1). v1.2 (Rudolfs Testrunde 2, „Bestand
  * schlägt Zähler“): Die Chips zählen NEUTRAL ab Tag 1 (kein

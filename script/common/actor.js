@@ -131,8 +131,16 @@ export class SymbaroumActor extends Actor {
 					")" +
 					`${system.bonus[aKey + "_msg"] ?? ""}`;
 			}
-			if (system.attributes[aKey].temporaryMod != 0) {
-				system.attributes[aKey].msg += "<br />" + game.i18n.localize("ATTRIBUTE.MODIFIER") + "(" + system.attributes[aKey].temporaryMod.toString() + ")";
+			/* Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Anzeige-
+			   Fusion: der Hunger-Staerke-Malus wird in der Modifikator-
+			   Zeile wie ein temporaryMod MITGEZEIGT, damit Chip-Paar und
+			   Tooltip denselben "aktuellen Wert" aufschluesseln. Die
+			   echte Buchung bleibt beim Flag (travel.js, KEIN Heil-Pfad-
+			   Konflikt), die total-Formel ist unveraendert; die Hunger-
+			   Zeile unten bleibt als Quellen-Aufschluesselung erhalten. */
+			const tempShown = system.attributes[aKey].temporaryMod - (aKey === "strong" ? strongHungerPenalty : 0);
+			if (tempShown != 0) {
+				system.attributes[aKey].msg += "<br />" + game.i18n.localize("ATTRIBUTE.MODIFIER") + "(" + tempShown.toString() + ")";
 			}
 			// Hunger-Paket v1: Hunger-Zeile im Aufschlüsselungs-Tooltip
 			// (deckt Chips, Modern-Dialog-Label-Tooltips und NSC-Hover ab;

@@ -550,15 +550,22 @@ export class PlayerSheet extends SymbaroumActorSheet {
 		const attributes = [];
 		for (const [key, a] of Object.entries(live.attributes)) {
 			if (!a?.label) continue;
-			/* S4 v1.2 (Rudolfs Testrunde 2): Hunger-Stärke-Malus am
-			   Stärke-Chip — rote −X-Badge (sidebar.hbs).
-			   Hunger-Paket v1 (Rudolfs Option A, 09.11.2026): Der Malus
-			   steckt ab jetzt im Stärke-Gesamt; die Aufschlüsselungs-
-			   Zeile „Hunger-Stärke-Malus(-X)“ trägt der Tooltip sich
-			   selbst aus a.msg (actor.js _computeSecondaryAttributes).
-			   Die frühere zusätzliche LABEL-Anhängung hier entfällt,
-			   sonst stünde der Malus im Chip-Tooltip doppelt. */
-			const hungerPenalty = key === 'strong' ? getHungerPenalty(this.actor) : 0;
+			/* Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Bei
+			   temporaer veraenderter Eigenschaft zeigt der Chip das Paar
+			   "Aktueller Wert/Basiswert" (Basis = value + bonus, ohne
+			   temporaryMod und ohne Hunger-Staerke-Malus; Segen/Lasten
+			   bleiben unsichtbar). Aktueller Wert rot bei Abzug, gruen
+			   bei Bonus. Ersetzt die S4-v1.2-Hunger-Badge: Der Hunger-
+			   Malus fliesst nur noch ueber a.total in die Delta-Berech-
+			   nung ein, die Badge in sidebar.hbs entfaellt. */
+			const baseTotal = a.value + (a.bonus ?? 0);
+			const delta = a.total - baseTotal;
+			const changed = delta !== 0;
+			/* NPC-Modifikator-Modus (showNpcModifiers): Paar aus den
+			   Modifikatoren (10 - Gesamt); die Faerbung folgt weiter
+			   der Eigenschafts-Delta, nicht dem Modifikator-Vorzeichen. */
+			const baseModifier = 10 - baseTotal;
+			const baseDisplay = isNPC && showMods ? `${baseModifier > 0 ? '+' : ''}${baseModifier}` : String(baseTotal);
 			const attrTooltip = a.msg ?? `${localize(a.label)}: ${a.total}`;
 			attributes.push({
 				key,
@@ -567,8 +574,10 @@ export class PlayerSheet extends SymbaroumActorSheet {
 				total: a.total,
 				modifier: a.modifier,
 				display: isNPC && showMods ? `${a.modifier > 0 ? '+' : ''}${a.modifier}` : String(a.total),
+				baseDisplay,
+				changed,
+				changeClass: changed ? (delta < 0 ? 'neg' : 'pos') : null,
 				tooltip: attrTooltip,
-				hungerPenalty,
 			});
 		}
 

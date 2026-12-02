@@ -39,7 +39,7 @@ import { registerResourceSettings } from './resources.js';
 // Settings (Master „Reiseregeln" + „Rationsverfolgung", symbaroumConfig-
 // GM-Seite) + Runtime-Hooks (updateWorldTime-Tageswechsel, Akteur-
 // Kontextmenü, Chat-Karten-Buttons, Buschwissen-Ertrag). Engine: travel.js.
-import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu } from './travel.js';
+import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu, syncTravelConditionChips } from './travel.js';
 // Munitionsverbrauch v1: Welt-Settings „Munitionsverbrauch“/„Bergungsoption“
 // (GM, world, Default AUS, Registration direkt nach den Ressourcen-Settings)
 // + Runtime-Hooks (Bergungs-Karte beim Kampfende, Bergungs-Button in der
@@ -2203,6 +2203,24 @@ Hooks.on('deleteCombat', () => {
 	}
 	a29OpenReminders.clear();
 	a29ReminderGuard.clear();
+});
+
+// Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Reise-Condition-
+// Chips (Hungern/Duersten) nachziehen: bei jedem Actor-Update (Zaehler-
+// Aenderungen im Reisetag-Dialog, Heilung, Flag-Reset) und beim Anlegen
+// (Import-Kante). Nur der aktive GM sync-t (Conditions sind Welt-
+// Dokumente, Einmal-Ausfuehrung); die Sync selbst ist idempotent und
+// entfernt verwaiste Chips auch bei abgeschalteten Reise-Regeln
+// (travel.js syncTravelConditionChips).
+Hooks.on('updateActor', (actor) => {
+	if (!game.user.isActiveGM) return;
+	if (actor?.type !== 'player' && actor?.type !== 'monster') return;
+	syncTravelConditionChips(actor);
+});
+Hooks.on('createActor', (actor) => {
+	if (!game.user.isActiveGM) return;
+	if (actor?.type !== 'player' && actor?.type !== 'monster') return;
+	syncTravelConditionChips(actor);
 });
 
 Hooks.on('preCreateChatMessage', (doc, message, options, userid) => {

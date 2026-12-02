@@ -814,6 +814,27 @@ SYMBAROUM.systemConditionEffects = [
     icon: "systems/symbaroum/asset/image/biceps.svg",
   },
   {
+    // Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Hunger und Durst
+    // als Reise-Condition-Chips im Effekte-Tab und am Token (Muster
+    // Sterbend/Gelaehmt). Quelle der Wahrheit bleiben die Reise-Zaehler
+    // (travel.js getTravelState); travel.js syncTravelConditionChips
+    // legt/entfernt die Conditions idempotent nach, der X-Button im
+    // Effekte-Tab ist fuer beide gesperrt (effectsTab.js NON_REMOVABLE_
+    // STATUSES). Hunger traegt den Staerke-Malus (im Gesamt gebacken,
+    // siehe actor.js), Durst ist rein visuell. Icons: garantierte
+    // Foundry-Kern-Assets, austauschbar.
+    id: "hungern",
+    label: "CONDITION.HUNGER",
+    name: "CONDITION.HUNGER",
+    icon: "icons/svg/bones.svg",
+  },
+  {
+    id: "duersten",
+    label: "CONDITION.THIRST",
+    name: "CONDITION.THIRST",
+    icon: "icons/svg/goblet.svg",
+  },
+  {
     // MM-Paket 1 v1.1 (Rudolfs Testrunde, Antwort auf Bewertungsfrage 3):
     // "Zwei Chancen zu scheitern" des Laehmenden Gifts wird als MISSGUNST
     // abgebildet, nicht mehr als Benommen-Malus: die Condition-traegende

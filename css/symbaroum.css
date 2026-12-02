@@ -11680,21 +11680,21 @@ html body dialog.symb-dialog.chain-confirm.modern-dialog .symbaroum.dialog p.lbl
   opacity: 0.45;
 }
 
-/* S4 v1.2: rote −X-Badge am Stärke-Attribut-Chip bei akkumulierten
-   Fehlschlägen der Hungerproben (unveränderbarer Malus, siehe
-   dialog.js/item.js). */
-.m-attr-chip .m-attr-pen {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.1rem;
-  border-radius: 0.3rem;
-  padding: 0 0.2rem;
-  background: rgba(192, 85, 74, 0.25);
+/* Attribut-Anzeige v1 (Rudolfs Freigabe 02.12.2026): Paar "Aktueller
+   Wert/Basiswert" am Eigenschaften-Chip, wenn temporaryMod oder der
+   Hunger-Staerke-Malus die Eigenschaft temporaer veraendert. Aktueller
+   Wert faerbt sich rot (Abzug) bzw. gruen (Bonus), der Basiswert dahinter
+   bleibt kleiner und gedaempft. Ersetzt die S4-v1.2-Hunger-Badge. */
+.m-attr-chip .m-attr-chg.m-attr-neg {
   color: var(--m-bad);
-  border: 0.0625rem solid rgba(192, 85, 74, 0.45);
+}
+.m-attr-chip .m-attr-chg.m-attr-pos {
+  color: var(--m-good);
+}
+.m-attr-chip .m-attr-base {
   font-size: 0.65rem;
-  font-weight: 700;
+  font-weight: 400;
+  color: var(--m-muted);
 }
 
 /* S4 v1.1: Warnfarbe der Kapazitaets-/Belastungs-Vorschau im

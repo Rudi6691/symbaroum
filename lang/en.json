@@ -2276,6 +2276,8 @@
   "CONDITION.POISONCOAT": "Weapon Poisoned (scene)",
   "CONDITION.EPILEPSY": "Epileptic Fit (−1)",
   "CONDITION.PARALYSIS": "Paralyzed",
+  "CONDITION.HUNGER": "Starving",
+  "CONDITION.THIRST": "Parched",
   "CONDITION.ELIXIR_HEAL": "Elixir Healing",
   "CONDITION.ELIXIR_CORRUPTION": "Elixir Corruption",
   "CONDITION.ELIXIR_ATTR": "Elixir Bonuses",

@@ -2276,6 +2276,8 @@
   "CONDITION.POISONCOAT": "Waffe vergiftet (Szene)",
   "CONDITION.EPILEPSY": "Epilepsie-Anfall (−1)",
   "CONDITION.PARALYSIS": "Gelähmt",
+  "CONDITION.HUNGER": "Hungern",
+  "CONDITION.THIRST": "Dürsten",
   "CONDITION.ELIXIR_HEAL": "Elixier-Heilung",
   "CONDITION.ELIXIR_CORRUPTION": "Elixier-Korruption",
   "CONDITION.ELIXIR_ATTR": "Elixier-Boni",
