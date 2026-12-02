@@ -394,9 +394,16 @@ export class SymbaroumActor extends Actor {
 		   mit einem fluechtigen Objekt statt Schreibzugriff auf
 		   item.system.bonus (keine Akkumulation, keine Doppelbuchung mit
 		   einem zusaetzlich gepflegten Item-Bonus-Tab-Eintrag - beide
-		   summieren sich korrekt additiv). */
+		   summieren sich korrekt additiv).
+		   Badge-Fix v1.1 (Rudolfs Freigabe 02.12.2026, Doc 25.3): Die
+		   Faehigkeit ist VOLLAUTOMATISCH passiv ohne Wuerfeldialog - das
+		   Badge kommt deshalb NICHT aus scriptedAbilities/markScripted
+		   (Proben-Badge), sondern aus diesem isIntegrated-Kanal (Muster
+		   Alternativer Schaden in item.js), nur wenn die Engine
+		   tatsaechlich liefert (Wahl + erlernte Stufe). */
 		const exaBonus = getExceptionalAttributeBonus(item);
 		if (exaBonus) {
+			item.system.isIntegrated = true;
 			this._addBonusData(system.bonus, item, { [exaBonus.attribute]: exaBonus.value }, exaBonus.attribute);
 		}
 

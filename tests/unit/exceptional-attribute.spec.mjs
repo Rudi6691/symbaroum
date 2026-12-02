@@ -16,8 +16,11 @@
  *    ("Aussergewoehnlicher Scharfsinn"); Flaechen analog Bestienkunde
  *    (klassische Liste, moderne Kacheln, Kampf-Favoriten), gespeicherter
  *    Item-Name unberuehrt.
- *  - Skript-Badge: Eintrag in config.scriptedAbilities (actor.js
- *    markScripted treibt Badge + .automatic-Icon in beiden Blattvarianten).
+ *  - Badge (v1-Fix, Rudolfs Freigabe 02.12.2026, Doc 25.3): Die
+ *    Faehigkeit ist vollautomatisch passiv OHNE Wuerfeldialog - KEIN
+ *    Eintrag mehr in config.scriptedAbilities (Proben-Badge via
+ *    markScripted), stattdessen isIntegrated-Kanal im actor.js-
+ *    Engine-Block (Muster Alternativer Schaden, span "automatic1").
  *
  * Muster: behavioral gegen die echten Exporte aus script/common/item.js
  * (Fixtures aus tests/helpers/fixtures.mjs, game-Mock aus setup.mjs mit
@@ -67,8 +70,20 @@ function makeExItem(attribute = undefined, level = null, systemExtra = {}) {
 }
 
 describe("Aussergewoehnliche Eigenschaft: config-Anker", () => {
-	it("scriptedAbilities enthaelt exceptionalattribute (Skript-Badge)", () => {
-		expect(SYMBAROUM.scriptedAbilities).toContain("exceptionalattribute");
+	it("scriptedAbilities enthaelt exceptionalattribute NICHT (Proben-Badge weg, v1-Fix)", () => {
+		expect(SYMBAROUM.scriptedAbilities).not.toContain("exceptionalattribute");
+	});
+
+	it("config.js fuehrt exceptionalattribute nicht mehr in scriptedAbilities (Quell-Anker)", () => {
+		expect(configJs).not.toMatch(/"exceptionalattribute"/);
+	});
+
+	it("actor.js setzt isIntegrated im Engine-Block (Vollautomatik-Badge, Muster Alternativer Schaden)", () => {
+		expect(actorJs).toMatch(/exaBonus[\s\S]{0,400}?item\.system\.isIntegrated = true/);
+	});
+
+	it("actor.js koppelt isIntegrated an die Engine-Lieferung (Wahl + erlernte Stufe, kein Badge ohne Bonus)", () => {
+		expect(actorJs).toMatch(/if \(exaBonus\) \{\s*item\.system\.isIntegrated = true/);
 	});
 
 	it("ATTRIBUTE_SELECTION deckt genau die 8 Eigenschaften aus SYMBAROUM.attributes", () => {
