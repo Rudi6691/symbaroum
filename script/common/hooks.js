@@ -1298,6 +1298,21 @@ Hooks.on('updateCombat', async (combat, changed) => {
    der Wurf laeuft manuell ueber den Schaedel-Knopf im Blattkopf.
    Bestandsschutz: Ohne Condition "Sterbend" (manuelle Todeswuerfe,
    NPCs, unberuehrte Altlasten) greift nichts. */
+/* Geistform-Paket v1.3 (Rudolfs 5c-Freigabe 02.12., Testrunde v1.2.1):
+   Gemeinsame Karten-Factory der Todesproben-Aufforderung - der Kampf-
+   Zug-Takt unten und der Weltzeit-Takt darunter posten dieselbe Karte
+   (GLEICHER Text, Rudolfs Entscheidung: kein eigener i18n-Key fuer den
+   Weltzeit-Modus). Nur EINE Quelle, damit Karte und Button nie
+   auseinanderdriften. */
+async function sterbendPostDeathRequestCard(actor, deathName) {
+	await ChatMessage.create({
+		speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('CHAT.DEATH_REQUEST', {
+			name: deathName,
+		})}</p><p><button class="death-test-request" data-actor-id="${actor.id}">${game.i18n.localize('CHAT.DEATH_REQUEST_BUTTON')}</button></p></div></div></div>`,
+	});
+}
+
 const sterbendDeathRequestSeen = new Set();
 Hooks.on('updateCombat', async (combat, changed) => {
 	if (!game.user.isActiveGM) return;
@@ -1309,12 +1324,36 @@ Hooks.on('updateCombat', async (combat, changed) => {
 	if (sterbendDeathRequestSeen.has(seenKey)) return;
 	sterbendDeathRequestSeen.add(seenKey);
 	const deathName = combatant.token?.name ?? actor.token?.name ?? actor.name ?? '';
-	await ChatMessage.create({
-		speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
-		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('CHAT.DEATH_REQUEST', {
-			name: deathName,
-		})}</p><p><button class="death-test-request" data-actor-id="${actor.id}">${game.i18n.localize('CHAT.DEATH_REQUEST_BUTTON')}</button></p></div></div></div>`,
-	});
+	await sterbendPostDeathRequestCard(actor, deathName);
+});
+
+/* Geistform-Paket v1.3 (Rudolfs 5c-Freigabe 02.12., Testrunde v1.2.1):
+   Todesproben-Aufforderung im WELTZEIT-Rundenmodus. Rudolfs Entscheidungen:
+   GLEICHER Kartentext (kein neuer i18n-Key) und Scope ALLE Spieler-
+   Charaktere des Akteure-Ordners (nicht nur die aktive Szene). Modell
+   wie die A28-Weltzeit-Engine: Marke = floor(Weltzeit / (Minuten*60)),
+   Setting dotWorldTimeRoundMinutes in Minuten, 0 = aus. Je Marken-
+   voranschritt postet der aktive GM EINE Karte je sterbendem SC
+   (Dedup Marke+Actor, In-Memory wie der Kampf-Takt; nach F5 stoesst
+   erst der naechste Markenvoranschritt erneut an). Im aktiven Kampf
+   gewinnt der Zug-Takt des Kampftrackers (Frueh-Return, "ein Takt,
+   keine zweite Uhr" - die Karte kommt dann zum Zugbeginn, s.o.). Bei
+   Setting 0 bleibt alles beim manuellen Schaedel-Knopf im Blattkopf. */
+const sterbendWorldTimeRequestSeen = new Set();
+Hooks.on('updateWorldTime', async (worldTime) => {
+	if (!game.user.isActiveGM) return;
+	if (game.combat?.active) return;
+	const minutes = Math.max(0, Math.round(Number(game.settings.get('symbaroum', 'dotWorldTimeRoundMinutes')) || 0));
+	if (minutes <= 0) return;
+	const mark = Math.floor(Number(worldTime ?? 0) / (minutes * 60));
+	for (const actor of game.actors ?? []) {
+		if (!actor || actor.type !== 'player' || !actor.hasCondition?.('dying')) continue;
+		const seenKey = `weltzeit:${mark}:${actor.id}`;
+		if (sterbendWorldTimeRequestSeen.has(seenKey)) continue;
+		sterbendWorldTimeRequestSeen.add(seenKey);
+		const deathName = actor.token?.name ?? actor.name ?? '';
+		await sterbendPostDeathRequestCard(actor, deathName);
+	}
 });
 
 /* v2.14 — WELTZEIT-ENGINE (Rudolfs Festlegung, Testrunde 13: „alle Kräfte

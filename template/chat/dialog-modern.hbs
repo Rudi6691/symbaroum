@@ -229,20 +229,32 @@
              klassisches Gegenstück siehe dialog.hbs). MM-Paket 2 v1: die
              MM2-Reaktions-Merkmale (mm2TraitRef) folgen derselben v1.1-
              Semantik und bleiben im Freien Angriff ebenfalls sichtbar. --}}
+        {{!-- Geistform-Paket v1.3 (Rudolfs 7-Befund, Testrunde v1.2.1):
+             Pakete mit Bonus-Feld (Alternativer Schaden) bekommen BEIDE
+             Zeilen in EINEN gemeinsamen Rahmen (fieldset.m-ability-frame
+             + legend.m-ability-label, Muster der Radio-Pakete oben) - die
+             LEGEND traegt das Merkmal-Label (Rudolfs Entscheidung), im
+             Rahmen folgen die Checkbox-Zeile (Merkmal) und die Bonus-
+             Zeile. Das Bonus-Feld kriegt min-width 0 statt des nackten
+             6em-Flex: Beim Resizen folgt es dem Rahmen wie die Radio-
+             Zeilen. Pakete OHNE Bonusfeld bleiben unveraendert (else-
+             Zweig). --}}
+        {{#if package.mm1AltDmgBonus}}
+        <fieldset class="m-ability-frame">
+          <legend class="m-ability-label">{{package.label}}</legend>
+          <div class="m-roll-check">
+            <label for="pgkid-{{../did}}-{{package.id}}">{{package.label}}</label>
+            <input class="checkbox" type="checkbox" id="pgkid-{{../did}}-{{package.id}}" value="{{package.value}}" data-dtype="Text" {{#if package.preselect}}checked{{/if}}>
+          </div>
+          <div class="m-roll-check m-altdmg-bonus-line">
+            <label class="lblfavour" for="altdmgbonus-{{../did}}">{{localize "DIALOG.ALTDAMAGE_BONUS"}}</label>
+            <input id="altdmgbonus-{{../did}}" class="altdmgbonus-input" type="text" value="" data-dtype="Text" style="flex: 1 1 6em; min-width: 0;"/>
+          </div>
+        </fieldset>
+        {{else}}
         <div class="m-roll-check{{#unless package.mm1TraitRef}}{{#unless package.mm2TraitRef}} freeattack-suppress{{/unless}}{{/unless}}">
           <label for="pgkid-{{../did}}-{{package.id}}">{{package.label}}</label>
           <input class="checkbox" type="checkbox" id="pgkid-{{../did}}-{{package.id}}" value="{{package.value}}" data-dtype="Text" {{#if package.preselect}}checked{{/if}}>
-        </div>
-        {{!-- Geistform-Paket v1.2.1 (Rudolfs 10-Befund, Testrunde v1.2): Das
-             Bonus-Feld ist eine EIGENE m-roll-check-Zeile ALS GESCHWISTER
-             der Checkbox-Zeile. In v1.2 stand der Block noch INNERHALB des
-             Checkbox-Containers (Flex-Reihe, deshalb Bild wie v1.1); der
-             Container schliesst jetzt VOR dem Bonus-Block. Zeile 1 =
-             Checkbox (Merkmal), Zeile 2 = Bonus-Schaden. --}}
-        {{#if package.mm1AltDmgBonus}}
-        <div class="m-roll-check m-altdmg-bonus-line">
-          <label class="lblfavour" for="altdmgbonus-{{../did}}">{{localize "DIALOG.ALTDAMAGE_BONUS"}}</label>
-          <input id="altdmgbonus-{{../did}}" class="altdmgbonus-input" type="text" value="" data-dtype="Text" style="flex: 1 1 6em;"/>
         </div>
         {{/if}}
       {{/ife}}

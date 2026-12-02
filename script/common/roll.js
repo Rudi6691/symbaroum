@@ -229,6 +229,18 @@ export async function rollDeathTest(actor, withFavour, modifier, manualFavour = 
     heal = await new Roll(game.symbaroum.config.baseHealDeathRollRecovery, {}).evaluate();
     rolls.push(heal);
   }
+  /* Geistform-Paket v1.3 (Rudolfs 5a/5b-Befund, Testrunde v1.2.1, F12-
+     Konsolenbeweis "ReferenceError: isCriticalFailure is not defined"):
+     Der v1.2-Sterbend-Block unten pruefte "else if (isCriticalFailure)"
+     mit dem NACKTEN Bezeichner - isCriticalFailure war bis dahin nur eine
+     EIGENSCHAFT von rollData, keine deklarierte Variable. Folge: Der
+     Wurf-1-Zweig lief (isCriticalSuccess ist eine echte Variable), JEDE
+     andere Todesprobe eines Sterbenden warf den ReferenceError, brach den
+     DialogV2-Submit ab (kein Auto-Close, keine zweite Ausloesung per
+     Button) und liess das Tot-Overlay ungesetzt (Rudolfs 5a + 5b in
+     einem Ursprung). Ab v1.3 ist der Wert EINE deklarierte Variable
+     VOR rollData; rollData und der Ausgangs-Block lesen dieselbe. */
+  const isCriticalFailure = death.total === 20 || nbrOfFailedDeathRoll >= 3;
   let diceBreakdown = formatDice(death.terms,"+");
   let rollData = {
     actor: actor,
@@ -236,7 +248,7 @@ export async function rollDeathTest(actor, withFavour, modifier, manualFavour = 
     rollResult: rollResult,
     modifier: finalMod,
     healing: heal?.total,
-    isCriticalFailure: death.total === 20 || nbrOfFailedDeathRoll >= 3,
+    isCriticalFailure: isCriticalFailure,
     hasSucceed: hasSucceed,
     nbrOfFailure: nbrOfFailedDeathRoll,
     diceBreakdown: diceBreakdown,

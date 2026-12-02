@@ -309,7 +309,9 @@ describe("A1: Dialog-Block in beiden Angriffsdialog-Familien", () => {
 	it("dialog-modern.hbs rendert das Bonus-Feld ebenfalls (Paritaet der Dialoge)", () => {
 		const bonusIdx = dialogModernHbs.indexOf("{{#if package.mm1AltDmgBonus}}");
 		expect(bonusIdx).toBeGreaterThan(-1);
-		const block = dialogModernHbs.slice(bonusIdx, bonusIdx + 600);
+		/*_Fenster 800 statt 600: seit v1.3 sitzt die Bonus-Zeile im
+		  m-ability-frame (fieldset + legend) und ist laenger weggerueckt:*/
+		const block = dialogModernHbs.slice(bonusIdx, bonusIdx + 800);
 		expect(block).toContain('id="altdmgbonus-{{../did}}"');
 		expect(block).toContain("DIALOG.ALTDAMAGE_BONUS");
 	});

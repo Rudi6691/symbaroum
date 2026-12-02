@@ -308,19 +308,21 @@ describe("Dialog-Layout v1.2 (Fix 4a, beide Designs)", () => {
 		expect(checkboxIdx).toBeGreaterThan(-1);
 		expect(checkboxIdx).toBeLessThan(bonusIdx);
 	});
-	it("dialog-modern.hbs: Bonus-Feld ist EIGENE m-roll-check-Zeile NACH der Checkbox-Zeile", () => {
+	it("dialog-modern.hbs: Bonus-Feld ist EIGENE Zeile NACH der Checkbox-Zeile (im v1.3-Rahmen)", () => {
 		const bonusIdx = dialogModernHbs.indexOf('class="m-roll-check m-altdmg-bonus-line"');
 		expect(bonusIdx).toBeGreaterThan(-1);
-		const line = dialogModernHbs.slice(bonusIdx, dialogModernHbs.indexOf("{{/if}}", bonusIdx));
+		/*_v1.3 (Rudolfs 7-Befund, Testrunde v1.2.1): Die Bonus-Zeile lebt
+		   jetzt INNERHALB des m-ability-frame-Rahmens - als Zeilen-Ende
+		   fuer den Block-Schnitt gilt der schliessende </div> der Zeile
+		   (das naechste {{/if}} gehoert erst dem else-Zweig):*/
+		const line = dialogModernHbs.slice(bonusIdx, dialogModernHbs.indexOf("</div>", bonusIdx));
 		expect(line).toContain("DIALOG.ALTDAMAGE_BONUS");
 		expect(line).toContain('class="altdmgbonus-input"');
+		expect(line).toContain("min-width: 0");
 		expect(line).not.toContain('class="checkbox"');
 		const checkboxIdx = dialogModernHbs.indexOf('class="checkbox"', bonusIdx - 2500);
 		expect(checkboxIdx).toBeGreaterThan(-1);
 		expect(checkboxIdx).toBeLessThan(bonusIdx);
-		/*_v1.2.1 (Rudolfs 10-Befund, Testrunde v1.2): Der Checkbox-Container
-		   schliesst VOR dem Bonus-Block - in v1.2 stand der {{#if}}-Block
-		   noch INNERHALB des Containers und das Bild blieb wie v1.1:*/
 		const containerCloseIdx = dialogModernHbs.indexOf("</div>", checkboxIdx);
 		expect(containerCloseIdx).toBeGreaterThan(-1);
 		expect(containerCloseIdx).toBeLessThan(bonusIdx);
@@ -374,5 +376,84 @@ describe("v1.2.1-Fixes (Testrunde v1.2: B1 Typ-Fix, B2 Layout, R1 Altstellen, R2
 		const rammenIdx = hooksJs.indexOf("MM-Paket 2: Rammen-Ruestungsformel");
 		const rammenBlock = hooksJs.slice(rammenIdx - 800, rammenIdx + 400);
 		expect(rammenBlock).toContain("victimActor.type === 'player'");
+	});
+});
+
+describe("v1.3-Fixes (Testrunde v1.2.1: 5a/5b ReferenceError, 5c Weltzeit-Aufforderung, 7 Rahmen)", () => {
+	it("5a/5b: isCriticalFailure ist DEKLARIERT (QA-Gate nach dem F12-Befund, Nacktbezeichner-Verbot)", () => {
+		/*_Rudolfs Konsolenbeweis "roll.js:278 ReferenceError: isCriticalFailure
+		  is not defined": In v1.2 war isCriticalFailure nur eine rollData-
+		  EIGENSCHAFT, der Sterbend-Block las den nackten Bezeichner - nur
+		  der Wurf-1-Zweig lief, jede andere Todesprobe warf. Ab v1.3 ist
+		  der Wert eine echte Variable VOR rollData; beide Leser nutzen
+		  dieselbe (Deklarations-Check statt Ausfuehrungstest, da roll.js
+		  im Harness nicht ladbar ist - Lernweis 02.12.).*/
+		const declIdx = rollJs.indexOf("const isCriticalFailure = death.total === 20 || nbrOfFailedDeathRoll >= 3;");
+		expect(declIdx).toBeGreaterThan(-1);
+		/*_Deklaration ist das erste Vorkommen AUSSERHALB von Kommentaren
+		  (Kommentar-Nennungen wie im v1.3-Hinweis oben sind harmlos; ein
+		  nackter Leser VOR der Deklaration waere der v1.2-Fehler):*/
+		const codeOnly = rollJs.replace(/\/\*[\s\S]*?\*\//g, "");
+		const firstIdx = codeOnly.indexOf("isCriticalFailure");
+		expect(firstIdx).toBeGreaterThan(-1);
+		expect(codeOnly.slice(firstIdx - 40, firstIdx + 100)).toContain("const isCriticalFailure = death.total === 20 || nbrOfFailedDeathRoll >= 3;");
+		const rollDataIdx = rollJs.indexOf("isCriticalFailure: isCriticalFailure,");
+		expect(rollDataIdx).toBeGreaterThan(-1);
+		const blockIdx = rollJs.indexOf("} else if (isCriticalFailure)");
+		expect(blockIdx).toBeGreaterThan(-1);
+		/*_Reihenfolge: Deklaration VOR rollData VOR dem Ausgangs-Block:*/
+		expect(declIdx).toBeLessThan(rollDataIdx);
+		expect(declIdx).toBeLessThan(blockIdx);
+	});
+	it("5c: Weltzeit-Hook registriert, Kampf gewinnt Frueh-Return, Setting-Gate und Marke wie A28", () => {
+		const hookIdx = hooksJs.indexOf("Hooks.on('updateWorldTime'", hooksJs.indexOf("const sterbendWorldTimeRequestSeen = new Set();"));
+		expect(hookIdx).toBeGreaterThan(-1);
+		const block = hooksJs.slice(hookIdx, hookIdx + 1200);
+		/*_Gate-Reihenfolge: aktiver GM -> aktiver Kampf -> Setting > 0 -> Marke -> Akteur-Sweep:*/
+		expect(block.indexOf("game.user.isActiveGM")).toBeGreaterThan(-1);
+		expect(block.indexOf("game.combat?.active")).toBeGreaterThan(block.indexOf("game.user.isActiveGM"));
+		expect(block.indexOf("dotWorldTimeRoundMinutes")).toBeGreaterThan(block.indexOf("game.combat?.active"));
+		expect(block).toContain("if (minutes <= 0) return;");
+		expect(block).toContain("Math.floor(Number(worldTime ?? 0) / (minutes * 60))");
+		expect(block).toContain("for (const actor of game.actors ?? [])");
+		expect(block).toContain("actor.type !== 'player'");
+		expect(block).toContain("actor.hasCondition?.('dying')");
+		/*_Dedup Marke+Actor mit In-Memory-Set (Muster Kampf-Takt), has VOR add:*/
+		expect(block).toContain("`weltzeit:${mark}:${actor.id}`");
+		expect(block.indexOf("sterbendWorldTimeRequestSeen.has(seenKey)")).toBeGreaterThan(-1);
+		expect(block.indexOf("sterbendWorldTimeRequestSeen.has(seenKey)")).toBeLessThan(block.indexOf("sterbendWorldTimeRequestSeen.add(seenKey)"));
+	});
+	it("5c: beide Takte posten ueber DIESELBE Karten-Factory (GLEICHER Text, Rudolfs Entscheidung)", () => {
+		expect(hooksJs).toContain("async function sterbendPostDeathRequestCard(actor, deathName)");
+		const factoryIdx = hooksJs.indexOf("async function sterbendPostDeathRequestCard");
+		const factoryBlock = hooksJs.slice(factoryIdx, factoryIdx + 700);
+		expect(factoryBlock).toContain("CHAT.DEATH_REQUEST'");
+		expect(factoryBlock).toContain('<button class="death-test-request"');
+		expect(factoryBlock).toContain("CHAT.DEATH_REQUEST_BUTTON");
+		/*_Beide Hook-Rufer (Kampf-Takt + Weltzeit-Takt):*/
+		expect(hooksJs.split("await sterbendPostDeathRequestCard(actor, deathName);").length - 1).toBe(2);
+		/*_Kein zweiter inline-Kartenbau mehr: das Karten-Text-Literal
+		  existiert nur noch EINMAL, und zwar in der Factory (eine Quelle,
+		  keine Drift zwischen Kampf- und Weltzeit-Takt):*/
+		expect(hooksJs.split("CHAT.DEATH_REQUEST'").length - 1).toBe(1);
+	});
+	it("7: MODERN - beide Alternativ-Schaden-Zeilen in EINEM m-ability-frame mit Merkmal-Legende", () => {
+		const ifIdx = dialogModernHbs.indexOf("{{#if package.mm1AltDmgBonus}}");
+		expect(ifIdx).toBeGreaterThan(-1);
+		const elseIdx = dialogModernHbs.indexOf("{{else}}", ifIdx);
+		expect(elseIdx).toBeGreaterThan(ifIdx);
+		const frameBlock = dialogModernHbs.slice(ifIdx, elseIdx);
+		/*_Rahmen-Muster der Radio-Pakete: fieldset + legend mit Merkmal-Label:*/
+		expect(frameBlock).toContain('<fieldset class="m-ability-frame">');
+		expect(frameBlock).toContain('<legend class="m-ability-label">{{package.label}}</legend>');
+		/*_Zeile 1 = Checkbox-Zeile MIT Label, Zeile 2 = Bonus-Zeile:*/
+		const checkboxIdx = frameBlock.indexOf('class="checkbox"');
+		const bonusIdx = frameBlock.indexOf('m-altdmg-bonus-line');
+		expect(checkboxIdx).toBeGreaterThan(-1);
+		expect(bonusIdx).toBeGreaterThan(checkboxIdx);
+		/*_Else-Zweig: Pakete OHNE Bonusfeld unveraendert (freeattack-suppress bleibt):*/
+		const elseBlock = dialogModernHbs.slice(elseIdx, dialogModernHbs.indexOf("{{/if}}", elseIdx));
+		expect(elseBlock).toContain("freeattack-suppress");
+		expect(elseBlock).not.toContain("m-ability-frame");
 	});
 });
