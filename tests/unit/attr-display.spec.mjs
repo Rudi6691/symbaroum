@@ -168,13 +168,17 @@ describe("config.js: Reise-Conditions hungern/duersten (Registry)", () => {
 		expect(hunger[0].icon).toBe("icons/svg/bones.svg");
 	});
 
-	it("Eintrag duersten: Label/Name CONDITION.THIRST, Kern-Icon goblet.svg", () => {
+	it("Eintrag duersten: Label/Name CONDITION.THIRST, Kern-Icon goblet-worn-white.webp (v1.1)", () => {
 		const entries = SYMBAROUM.systemConditionEffects;
 		const thirst = entries.filter((e) => e.id === "duersten");
 		expect(thirst).toHaveLength(1);
 		expect(thirst[0].label).toBe("CONDITION.THIRST");
 		expect(thirst[0].name).toBe("CONDITION.THIRST");
-		expect(thirst[0].icon).toBe("icons/svg/goblet.svg");
+		/* v1.1 (Rudolfs Testrunde): icons/svg/goblet.svg existiert NICHT
+		   im Foundry-Kern (Token-Canvas "Invalid Asset"); Rudolfs Wahl
+		   ist das containers-Kern-Icon (webp, canvas-tauglich). */
+		expect(thirst[0].icon).toBe("icons/containers/kitchenware/goblet-worn-white.webp");
+		expect(thirst[0].icon).not.toContain("icons/svg/goblet.svg");
 	});
 
 	it("beide sitzen NACH paralysis (Muster-Community wie dying/paralysis)", () => {

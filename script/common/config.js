@@ -821,8 +821,14 @@ SYMBAROUM.systemConditionEffects = [
     // legt/entfernt die Conditions idempotent nach, der X-Button im
     // Effekte-Tab ist fuer beide gesperrt (effectsTab.js NON_REMOVABLE_
     // STATUSES). Hunger traegt den Staerke-Malus (im Gesamt gebacken,
-    // siehe actor.js), Durst ist rein visuell. Icons: garantierte
-    // Foundry-Kern-Assets, austauschbar.
+    // siehe actor.js), Durst ist rein visuell. Icons: bones.svg ist ein
+    // erprobtes Kern-Asset; das v1-gewaehlte goblet.svg existiert NICHT
+    // im Foundry-Kern (Token-Canvas: "Invalid Asset", Rudolfs v1-
+    // Testrunde). v1.1 (Rudolfs Icon-Wahl 02.12.): Durst traegt das
+    // Kern-Icon goblet-worn-white.webp aus dem containers-Set (V11+
+    // Kern-Icons, webp canvas-tauglich). Bereits gelegte duersten-
+    // ActiveEffects speichern das alte Icon - nach Update einmal
+    // Zaehler unter/ueber Schwelle gehen, damit die Sync neu anlegt.
     id: "hungern",
     label: "CONDITION.HUNGER",
     name: "CONDITION.HUNGER",
@@ -832,7 +838,7 @@ SYMBAROUM.systemConditionEffects = [
     id: "duersten",
     label: "CONDITION.THIRST",
     name: "CONDITION.THIRST",
-    icon: "icons/svg/goblet.svg",
+    icon: "icons/containers/kitchenware/goblet-worn-white.webp",
   },
   {
     // MM-Paket 1 v1.1 (Rudolfs Testrunde, Antwort auf Bewertungsfrage 3):
