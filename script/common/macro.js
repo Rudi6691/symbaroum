@@ -2662,7 +2662,7 @@ async function applyAlternativeDamageToTokens(type, damageInput) {
 			   Sterbend-Karte + Bedingung "Sterbend", die Todesprobe wird
 			   je Zug zum Zugbeginn angefordert (hooks.js updateCombat-
 			   Takt), eine Heilung ueber 0 stabilisiert. */
-			if (actor.type !== "character") {
+			if (actor.type !== "player") {
 				await ChatMessage.create({
 					speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 					content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_DEATH", { name: actor.name, attribute: attrLabel })}</p></div></div></div>`,

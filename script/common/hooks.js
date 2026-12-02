@@ -1135,7 +1135,7 @@ async function a28TickActorDotEffects(actor, victimName) {
 				if (fireSoulLevel >= 3) {
 					firesoulConvertHeal = Math.floor(amount / 2);
 					amount = 0;
-				} else if (actor.type === 'character') {
+				} else if (actor.type === 'player') {
 					const fireProtRoll = await new Roll(fireSoulLevel >= 2 ? '1d10' : '1d6').evaluate();
 					rolls.push(fireProtRoll);
 					amount = Math.max(0, amount - fireProtRoll.total);
@@ -1218,7 +1218,18 @@ async function a28TickActorDotEffects(actor, victimName) {
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${victimName}${game.i18n.localize('COMBAT.CHAT_DAMAGE_DYING')}</p></div></div></div>`,
 		});
-		await applyDeadOverlay(actor);
+		/* Geistform-Paket v1.2.1 (Rudolfs Sterbend-Freigabe 02.12. plus R2-
+	   Freigabe aus der v1.2-Testrunde, Vault-RAW "Sterbende Charaktere",
+	   gilt fuer BEIDE Todespfade): Der Zugende-/Rundenschaden (Blutung,
+	   DoT-Ticks) zaehlt als Zaehigkeits-Todespfad - SPIELERCHARAKTERE
+	   werden sterbend (Bedingung "dying", keine Bedingung "Tot", kein
+	   Overlay; die Todesprobe fordert der updateCombat-Takt je Zug an),
+	   NPCs/Monster sterben unveraendert sofort (A25 F11 Overlay). */
+		if (actor.type === 'player') {
+			await actor.addCondition('dying');
+		} else {
+			await applyDeadOverlay(actor);
+		}
 	}
 
 	// A33Fix2 (Befund 7) + A33Fix3: everything on this card was suppressed
@@ -1293,7 +1304,7 @@ Hooks.on('updateCombat', async (combat, changed) => {
 	if (!('turn' in changed) && !('round' in changed)) return;
 	const combatant = combat.combatant;
 	const actor = combatant?.actor;
-	if (!actor || actor.type !== 'character' || !actor.hasCondition?.('dying')) return;
+	if (!actor || actor.type !== 'player' || !actor.hasCondition?.('dying')) return;
 	const seenKey = `${combat.id}:${combat.round}:${combat.turn}`;
 	if (sterbendDeathRequestSeen.has(seenKey)) return;
 	sterbendDeathRequestSeen.add(seenKey);
@@ -2403,7 +2414,7 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 							   bis eine Heilung ueber 0 stabilisiert oder der Wurf
 							   entscheidet (rollDeathTest-Ausgaenge). NPCs/Monster
 							   sterben unveraendert sofort (A25 F11 Overlay unten). */
-							if (actor.type !== "character") {
+							if (actor.type !== "player") {
 								// A25 F11 (Rudolf's test round): the skull form is now consistent -
 								// ALWAYS the big overlay skull via the shared helper, no more small
 								// dead condition outside the combat tracker; this also drops the
@@ -2466,7 +2477,7 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 							(Number(actor.system.attributes[flagData.attributeName]?.total ?? 0) <= 0)
 						) {
 							const deathName = token?.name ?? actor.name ?? '';
-							if (actor.type !== "character") {
+							if (actor.type !== "player") {
 								await ChatMessage.create({
 									speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 									content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('COMBAT.CHAT_ATTRIBUTE_DRAINED', {
@@ -3252,7 +3263,7 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 				let armorValue = 0;
 				let armorText = '0';
 				let armorRoll = null;
-				if (victimActor.type === 'character') {
+				if (victimActor.type === 'player') {
 					const protPc = String(victimActor.system?.combat?.protectionPc ?? '0') || '0';
 					try {
 						armorRoll = await new Roll(protPc).evaluate();

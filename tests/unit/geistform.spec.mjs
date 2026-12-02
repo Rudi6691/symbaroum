@@ -495,7 +495,7 @@ describe("A2: addAlternativeDamage - einziger Name + GM-Utility (v1.1)", () => {
 		const dyingIdx = macroJs.indexOf("MACRO.ALTDMG_DYING");
 		expect(dyingIdx).toBeGreaterThan(deathIdx);
 		/*_Gate liegt VOR beiden Karten (NPC-Zweig zuerst):*/
-		const gateIdx = macroJs.indexOf('actor.type !== "character"');
+		const gateIdx = macroJs.indexOf('actor.type !== "player"');
 		expect(gateIdx).toBeGreaterThan(-1);
 		expect(gateIdx).toBeLessThan(deathIdx);
 		/*_NPC-Zweig: Tod-Karte + Bedingung "Tot"; SC-Zweig: Sterbend-Karte + Condition:*/
@@ -531,7 +531,7 @@ describe("A1: hooks.js - Tod bei Eigenschaft 0 (GM-Anwenden-Karte, 5a Option A)"
 		const skullIdx = hooksJs.indexOf("applyDeadOverlay", drainedIdx);
 		expect(skullIdx).toBeGreaterThan(drainedIdx);
 		/*_Gate liegt VOR der NPC-Karte (NPC-Zweig zuerst):*/
-		const gateIdx = hooksJs.indexOf('if (actor.type !== "character") {');
+		const gateIdx = hooksJs.indexOf('if (actor.type !== "player") {');
 		expect(gateIdx).toBeGreaterThan(-1);
 		expect(gateIdx).toBeLessThan(drainedIdx);
 		/*_SC-Zweig: Sterbend-Karte + Condition "Sterbend", KEIN Overlay:*/

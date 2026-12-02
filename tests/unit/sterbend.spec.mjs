@@ -75,11 +75,11 @@ describe("hooks.js: updateCombat-Takt (Todesproben-Aufforderung je Zug)", () => 
 		expect(block).toContain("game.user.isActiveGM");
 		expect(block).toContain("'turn' in changed");
 		expect(block).toContain("'round' in changed");
-		expect(block).toContain("actor.type !== 'character'");
+		expect(block).toContain("actor.type !== 'player'");
 		expect(block).toContain("actor.hasCondition?.('dying')");
 		/*_Gate-Reihenfolge: aktiver GM zuerst, dann Takt, dann SC+Sterbend:*/
 		expect(block.indexOf("game.user.isActiveGM")).toBeLessThan(block.indexOf("'turn' in changed"));
-		expect(block.indexOf("actor.type !== 'character'")).toBeLessThan(block.indexOf("hasCondition?.('dying')"));
+		expect(block.indexOf("actor.type !== 'player'")).toBeLessThan(block.indexOf("hasCondition?.('dying')"));
 	});
 	it("Dedup je Takt: seenKey aus combat/round/turn, Set-Abfrage VOR dem Posten", () => {
 		const seenIdx = hooksJs.indexOf("sterbendDeathRequestSeen.has(seenKey)");
@@ -164,7 +164,7 @@ describe("item.js: Zaehigkeits-Sterbebloecke (Angriff + Widerstandsprobe)", () =
 	it("Beide Bloecke: SC-Ziel im Normalangriff NUR targetDies + DYING-Text (kein Overlay)", () => {
 		let from = 0;
 		for (let i = 0; i < 2; i++) {
-			const scIdx = itemJs.indexOf('else if (functionStuff.targetData.actor?.type === "character")', from);
+			const scIdx = itemJs.indexOf('else if (functionStuff.targetData.actor?.type === "player")', from);
 			expect(scIdx).toBeGreaterThan(-1);
 			const block = itemJs.slice(scIdx, itemJs.indexOf("} else {", scIdx));
 			expect(block).toContain("targetDies = true");
@@ -192,7 +192,7 @@ describe("hooks.js: toughnessChange-Pfad (Zaehigkeit 0 und Stabilisierung)", () 
 		expect(gateIdx).toBeGreaterThan(-1);
 		const block = hooksJs.slice(gateIdx, gateIdx + 2200);
 		expect(block).toContain("COMBAT.CHAT_DAMAGE_DYING");
-		const npcGate = block.indexOf('if (actor.type !== "character")');
+		const npcGate = block.indexOf('if (actor.type !== "player")');
 		expect(npcGate).toBeGreaterThan(-1);
 		const npcBlock = block.slice(npcGate, block.indexOf("} else {", npcGate));
 		expect(npcBlock).toContain("applyDeadOverlay(actor)");
@@ -217,7 +217,7 @@ describe("hooks.js: attributeChange-Pfad (Eigenschaft 0 und Revert)", () => {
 		const drainedIdx = hooksJs.indexOf("COMBAT.CHAT_ATTRIBUTE_DRAINED");
 		expect(drainedIdx).toBeGreaterThan(-1);
 		/*_Gate liegt VOR der NPC-Karte (NPC-Zweig zuerst):*/
-		const npcGateAbs = hooksJs.lastIndexOf('if (actor.type !== "character")', drainedIdx);
+		const npcGateAbs = hooksJs.lastIndexOf('if (actor.type !== "player")', drainedIdx);
 		expect(npcGateAbs).toBeGreaterThan(-1);
 		expect(npcGateAbs).toBeLessThan(drainedIdx);
 		const block = hooksJs.slice(npcGateAbs, drainedIdx + 1600);
@@ -318,5 +318,61 @@ describe("Dialog-Layout v1.2 (Fix 4a, beide Designs)", () => {
 		const checkboxIdx = dialogModernHbs.indexOf('class="checkbox"', bonusIdx - 2500);
 		expect(checkboxIdx).toBeGreaterThan(-1);
 		expect(checkboxIdx).toBeLessThan(bonusIdx);
+		/*_v1.2.1 (Rudolfs 10-Befund, Testrunde v1.2): Der Checkbox-Container
+		   schliesst VOR dem Bonus-Block - in v1.2 stand der {{#if}}-Block
+		   noch INNERHALB des Containers und das Bild blieb wie v1.1:*/
+		const containerCloseIdx = dialogModernHbs.indexOf("</div>", checkboxIdx);
+		expect(containerCloseIdx).toBeGreaterThan(-1);
+		expect(containerCloseIdx).toBeLessThan(bonusIdx);
+	});
+});
+
+describe("v1.2.1-Fixes (Testrunde v1.2: B1 Typ-Fix, B2 Layout, R1 Altstellen, R2 DoT-Pfad)", () => {
+	it("B1/LERNWEIS: template.json kennt NUR player/monster - gepruefte Typen muessen existieren", () => {
+		const templateJson = JSON.parse(readSrc("template.json"));
+		const actorTypes = templateJson.Actor.types ?? [];
+		expect(actorTypes).toContain("player");
+		expect(actorTypes).toContain("monster");
+		expect(actorTypes).not.toContain("character");
+	});
+	it("B1: keine gequoteten 'character'-Gates mehr in item.js/hooks.js/macro.js (alle Gates auf player)", () => {
+		const macroJs = readSrc("script", "common", "macro.js");
+		expect(itemJs).not.toContain('"character"');
+		expect(itemJs).not.toContain("'character'");
+		expect(hooksJs).not.toContain('"character"');
+		expect(hooksJs).not.toContain("'character'");
+		expect(macroJs).not.toContain('"character"');
+		expect(macroJs).not.toContain("'character'");
+		/*_Kanonischer Typ am Gate (Bestandsvorbild hooks.js 793):*/
+		expect(hooksJs.indexOf("if (actor.type !== \"player\") {")).toBeGreaterThan(-1);
+		expect(macroJs.indexOf('if (actor.type !== "player") {')).toBeGreaterThan(-1);
+		/*_Beide v1.2-Sterbebloecke in item.js gate-geflipt (SC-Zweig player):*/
+		expect(itemJs.split('targetData.actor?.type === "player"').length - 1).toBe(2);
+	});
+	it("R2: DoT-/Zugende-Todespfad mit SC-Gate (player -> Sterbend, NPC -> Overlay)", () => {
+		const tickIdx = hooksJs.indexOf("updateData['system.health.toughness.value'] === 0 && oldToughness > 0");
+		expect(tickIdx).toBeGreaterThan(-1);
+		const block = hooksJs.slice(tickIdx, tickIdx + 1400);
+		expect(block).toContain("COMBAT.CHAT_DAMAGE_DYING");
+		expect(block).toContain("actor.type === 'player'");
+		expect(block).toContain("addCondition('dying')");
+		expect(block).toContain("applyDeadOverlay(actor)");
+		expect(block.indexOf("actor.type === 'player'")).toBeLessThan(block.indexOf("applyDeadOverlay"));
+	});
+	it("R1: fuenf Bestandsstellen auf player (Feuerseele 3x, Sturz-Dialog + Ruestung, MM2 Rammen)", () => {
+		expect(itemJs).toContain('sourceActor?.type === "player" || targetActor?.type === "monster"');
+		expect(itemJs).toContain('if (actor.type === "player") addCandidate(actor);');
+		const fallIdx = itemJs.indexOf("Fallschaden-Ruestungsformel");
+		const fallBlock = itemJs.slice(fallIdx - 600, fallIdx + 400);
+		expect(fallBlock).toContain('actor.type === "player"');
+		const masterIdx = itemJs.indexOf("POWER_FIRESOUL.CHAT_PROTECTION");
+		const masterBlock = itemJs.slice(masterIdx - 800, masterIdx + 200);
+		expect(masterBlock).toContain('targetActor?.type === "player"');
+		const dotIdx = hooksJs.indexOf("firesoulActiveLevel(actor)");
+		const dotBlock = hooksJs.slice(dotIdx, dotIdx + 900);
+		expect(dotBlock).toContain("actor.type === 'player'");
+		const rammenIdx = hooksJs.indexOf("MM-Paket 2: Rammen-Ruestungsformel");
+		const rammenBlock = hooksJs.slice(rammenIdx - 800, rammenIdx + 400);
+		expect(rammenBlock).toContain("victimActor.type === 'player'");
 	});
 });

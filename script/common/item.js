@@ -9739,7 +9739,7 @@ async function protectiveRunesRetaliation(functionStuff, damageTot, rollData) {
    ist kein Gunst-/Missgunst-Angriff). */
 function firesoulCounterFormula(sourceActor, targetActor, die) {
   const label = game.i18n.localize("POWER_LABEL.FIRE_SOUL");
-  if (sourceActor?.type === "character" || targetActor?.type === "monster") {
+  if (sourceActor?.type === "player" || targetActor?.type === "monster") {
     const protNpc = Number(targetActor?.system?.combat?.protectionNpc ?? 0);
     return `${die}[${label}] - ${protNpc}`;
   }
@@ -11368,7 +11368,7 @@ export async function openFallDamageDialog(prefill = {}) {
       candidates.push(actor);
     };
     for (const actor of game.actors ?? []) {
-      if (actor.type === "character") addCandidate(actor);
+      if (actor.type === "player") addCandidate(actor);
     }
     for (const token of canvas.tokens?.placeables ?? []) addCandidate(token.actor);
     if (candidates.length === 0) {
@@ -11937,7 +11937,7 @@ export async function applyFallDamage(victim, sturzmeter, { weich = false, withP
     let armorValue = 0;
     let armorText = "0";
     if (meters > 0) {
-      if (actor.type === "character") {
+      if (actor.type === "player") {
         const protPc = String(actor.system?.combat?.protectionPc ?? "0") || "0";
         try {
           const armorRoll = await new Roll(protPc).evaluate();
@@ -14239,7 +14239,7 @@ async function mathDamageProt(targetActor, damage, damageType = {}) {
       infoText += " " + game.i18n.format("POWER_FIRESOUL.CHAT_MASTER_HEAL", { count: fireHeal });
       return { damage: 0, text: infoText, firesoulHeal: fireHeal };
     }
-    if (targetActor?.type === "character") {
+    if (targetActor?.type === "player") {
       const fireProtRoll = await new Roll(fireSoulLevel >= 2 ? "1d10" : "1d6").evaluate();
       finalDamage = Math.max(0, finalDamage - fireProtRoll.total);
       infoText += " " + game.i18n.format("POWER_FIRESOUL.CHAT_PROTECTION", { count: fireProtRoll.total });
@@ -14703,7 +14703,7 @@ async function attackResult(rollData, functionStuff) {
          im normalen Angriff unveraendert sofort. */
       if (functionStuff.isAlternativeDamage) {
         // stumm: kein targetDies, kein Flag, kein Text (siehe Kommentar)
-      } else if (functionStuff.targetData.actor?.type === "character") {
+      } else if (functionStuff.targetData.actor?.type === "player") {
         targetDies = true;
         damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_DYING");
       } else {
@@ -17161,7 +17161,7 @@ export async function standardPowerResult(rollData, functionStuff) {
            sterben unveraendert sofort. */
         if (functionStuff.isAlternativeDamage) {
           // stumm: kein targetDies, kein Flag, kein Text (siehe Kommentar)
-        } else if (functionStuff.targetData.actor?.type === "character") {
+        } else if (functionStuff.targetData.actor?.type === "player") {
           targetDies = true;
           damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_DYING");
         } else {
