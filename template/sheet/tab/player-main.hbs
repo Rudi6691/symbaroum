@@ -250,7 +250,11 @@
                         <!-- </div> -->
                         <!-- Bestienkunde v1.1 (Rudolfs Testrunde 1): Titel
                             anzeigeseitig um die Spezialisierung erweitert -->
-                        <button type="button" class="item-edit">{{item.name}}{{lookup @root.beastloreTitleSuffix item.id}}{{lookup @root.contactTitleSuffix item.id}}{{lookup @root.altDamageTitleSuffix item.id}}</button>
+                        <!-- Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe
+                            02.12.2026): Titel-ERSATZ bei gewaehlter Eigenschaft
+                            ("Aussergewoehnliche {Eigenschaftsname}", Sonderfall
+                            Scharfsinn maskulin), sonst Basis-Titel -->
+                        <button type="button" class="item-edit">{{ifThen (lookup @root.exAttributeTitle item.id) (lookup @root.exAttributeTitle item.id) item.name}}{{lookup @root.beastloreTitleSuffix item.id}}{{lookup @root.contactTitleSuffix item.id}}{{lookup @root.altDamageTitleSuffix item.id}}</button>
                     </div>
                     <div class="actions" data-tooltip="{{localize "TOOLTIP.POWER_ACTIONS"}}">{{item.system.actions}}</div>
                 </div>

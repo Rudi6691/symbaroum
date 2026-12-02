@@ -79,6 +79,19 @@
                         <input id="{{id}}-system.novice.isActive" name="system.novice.isActive" type="checkbox" value="active" {{checked system.novice.isActive}}/>
                     </div>
                     {{/if}}
+                    {{!-- Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe
+                        02.12.2026): Eigenschafts-Wahl im Novize-Tab (Muster
+                        Alternativer Schaden, trait.hbs); die Wahl steuert die
+                        Bonus-Engine (+1/+2/+3 in die Bonus-Aggregation) und
+                        den Titel-Ersatz auf dem Aktor-Blatt. --}}
+                    {{#if isExceptionalattribute}}
+                    <div class="action">
+                        <label for="{{id}}-system.exceptionalAttribute">{{localize "ABILITY.EXATTRIBUTE_ATTRIBUTE"}}</label>
+                        <select id="{{id}}-system.exceptionalAttribute" name="system.exceptionalAttribute">
+                            {{selectOptions exattribute_selection selected=system.exceptionalAttribute labelAttr="label" valueAttr="id"}}
+                        </select>
+                    </div>
+                    {{/if}}
                     <prose-mirror toggled name="system.novice.description" {{ifThen editable '' 'disabled'}} value="{{rawSystem.novice.description}}">{{{system.novice.description}}}</prose-mirror>
                 </div>
             </div>

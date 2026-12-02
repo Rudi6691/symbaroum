@@ -92,8 +92,17 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
 - Overlay-Zip-Inhalt (Rudolf, 02.12.2026): Das Overlay-Zip enthaelt NUR
   die im jeweiligen Paket GEAENDERTEN Dateien, in Repo-Ordner-Struktur -
   nicht mehr das komplette Datei-Set der Serie. Gilt ab der Attribut-
-  Anzeige v1.2 fuer alle kuenftigen Lieferungen; der Drive-Overlay-Ordner
-  der Version spiegelt denselben Stand (Zip + Einzeldateien).
+  Anzeige v1.2 fuer alle kuenftigen Lieferungen.
+- Overlay-Zip-Form (Rudolf, 02.12.2026, Ergaenzung): Das Overlay-Zip
+  besteht NUR aus den zu aendernden Dateien in Repo-Ordner-Struktur -
+  genau EIN Zip, EIN Form. Es enthaelt NICHT eine lose Sammlung der
+  geaenderten Dateien und dann noch zusaetzlich ein Zip mit den Dateien
+  in der Ordnerstruktur (keine Doppel-Verpackung, kein Gemisch aus
+  Einzeldateien und Innen-Zip). Bis 01.12.2026 war das der Standard;
+  die Abweichung vom 02.12. wird damit zurueckgenommen. Der Drive-
+  Overlay-Ordner der Version spiegelt denselben Stand wie das Zip -
+  die geaenderten Dateien in Repo-Struktur; ein zusaetzliches Zip liegt
+  NICHT im Overlay-Ordner. Vereinfacht auch den Download.
 - Auslieferungsdoc: 1. Befund -> 2. Umsetzung -> 3. Downloads + Hashes -> 4. Commit-Vorschlag (EN, einzeilig, kurz, nicht mehr als 150 Zeichen) -> 5. Versionskontext -> 6. Testplan (Punkt 1 = F5-Neustart der Dev-Instanz) -> Trennlinie -> 7. Testergebnisse als markdown-Checkboxen am Ende.
 - Zips mit `python scripts/package_delivery.py --name ... --files ...`
   schnüren (git archive + Overlay, Hash-Tabellen, Roundtrip-Prüfung).

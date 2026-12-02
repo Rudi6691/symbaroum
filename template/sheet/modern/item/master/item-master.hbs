@@ -424,6 +424,23 @@
                 </div>
                 {{/if}}
                 {{/ife}}
+                {{!-- Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe
+                    02.12.2026): Eigenschafts-Wahl an der Faehigkeit im
+                    Novize-Block (Muster Alternativer Schaden); die Wahl
+                    steuert die Bonus-Engine (+1/+2/+3 in die Bonus-
+                    Aggregation) und den Titel-Ersatz auf dem Aktor-Blatt. --}}
+                {{#ife this.id "novice"}}
+                {{#if @root.isExceptionalattribute}}
+                <div class="m-row">
+                    <div class="m-inline-field m-action-field">
+                        <label for="{{@root.id}}-system.exceptionalAttribute">{{localize "ABILITY.EXATTRIBUTE_ATTRIBUTE"}}</label>
+                        <select id="{{@root.id}}-system.exceptionalAttribute" name="system.exceptionalAttribute">
+                            {{selectOptions @root.exattribute_selection selected=@root.system.exceptionalAttribute labelAttr="label" valueAttr="id"}}
+                        </select>
+                    </div>
+                </div>
+                {{/if}}
+                {{/ife}}
                 <prose-mirror toggled name="system.{{this.id}}.description" {{ifThen @root.editable '' 'disabled'}} value="{{lookup (lookup @root.rawSystem this.id) 'description'}}">{{{lookup (lookup @root.system this.id) 'description'}}}</prose-mirror>
             </div>
         </div>

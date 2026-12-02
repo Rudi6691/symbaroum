@@ -652,6 +652,20 @@ export class SymbaroumItemSheet extends SymbaroumItemSheetBase {
 				label: game.i18n.localize(a.label),
 			})),
 		];
+		/* Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe 02.12.2026):
+		   Eigenschafts-Wahl an der Faehigkeit im Novize-Tab (klassisch +
+		   modern, Muster Alternativer Schaden). Schema-loses Feld
+		   system.exceptionalAttribute ("none" = Nicht gewaehlt); die Wahl
+		   steuert die Bonus-Engine (Stufenleiter +1/+2/+3 in die Bonus-
+		   Aggregation) und den Titel-Ersatz auf dem Aktor-Blatt. */
+		context.isExceptionalattribute = this.item.system.reference === "exceptionalattribute";
+		context.exattribute_selection = [
+			{ id: "none", label: game.i18n.localize("ABILITY.EXATTRIBUTE_NONE") },
+			...Object.values(game.symbaroum.config.ATTRIBUTE_SELECTION).map((a) => ({
+				id: a.id,
+				label: game.i18n.localize(a.label),
+			})),
+		];
 		/* Ressourcen v1 + Munitionsverbrauch v1: Ressourcen-Kategorie auf
 		   Ausruestungs- UND Waffen-Blaettern (Wurfspeer-Waffen sind als
 		   Speerschleuder-Munition selbst Ressourcen-Stapel) und nur fuer

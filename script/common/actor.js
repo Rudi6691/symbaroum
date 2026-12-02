@@ -1,4 +1,4 @@
-import { modifierDialog, standardPowerResult, getActorAbilityLevel, isHeavyWeapon, findSphereMarkerByCaster, sphereRescanMaintain, mm2WebShotsFlow } from "./item.js";
+import { modifierDialog, standardPowerResult, getActorAbilityLevel, isHeavyWeapon, findSphereMarkerByCaster, sphereRescanMaintain, mm2WebShotsFlow, getExceptionalAttributeBonus } from "./item.js";
 import { symbDialog } from "./symbDialog.js";
 import { modernDialogClasses, isModernDialogActive } from "./modernSheetConfig.js";
 // Hymnen-Paket 1.2: Übernahme der im Ausführungsdialog frisch platzierten
@@ -382,6 +382,22 @@ export class SymbaroumActor extends Actor {
 				// This needs to check if running with alternative rules for additional rituals, APG p.102
 				item.system.bonus.experience.cost = game.settings.get("symbaroum", "optionalMoreRituals") ? game.symbaroum.config.expCosts.ritual["cost"] : 0;
 			}
+		}
+
+		/* Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe 02.12.2026):
+		   Stufenleiter +1/+2/+3 je gewaehlter Eigenschaft (Novizen-Dropdown
+		   system.exceptionalAttribute). Der Bonus laeuft ueber denselben
+		   _addBonusData-Kanal wie die Item-Bonus-Tabs (Aggregation, _msg-
+		   Herkunfts-Nachweis, Bonus-Spalte/Gesamt im Eigenschaften-Dialog
+		   gratis) - OHNE das gespeicherte Item zu veraendern: der Wert
+		   wird je Neuberechnung neu abgeleitet, deshalb direkter Kanal
+		   mit einem fluechtigen Objekt statt Schreibzugriff auf
+		   item.system.bonus (keine Akkumulation, keine Doppelbuchung mit
+		   einem zusaetzlich gepflegten Item-Bonus-Tab-Eintrag - beide
+		   summieren sich korrekt additiv). */
+		const exaBonus = getExceptionalAttributeBonus(item);
+		if (exaBonus) {
+			this._addBonusData(system.bonus, item, { [exaBonus.attribute]: exaBonus.value }, exaBonus.attribute);
 		}
 
 		this._addBonus(system, item);

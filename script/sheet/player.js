@@ -25,7 +25,7 @@ import {
 } from '../common/container.js';
 // "Natürliche Waffe" v1.1 (Q2-Sichtbarkeit): Form-Qualitäten der aktiven
 // Gestalt als virtuelle Merkmals-Kacheln (Hausregel-Gesamtstufe).
-import { shapeshiftFormQualities } from '../common/item.js';
+import { shapeshiftFormQualities, getExceptionalAttributeTitle } from '../common/item.js';
 // AP2 Stapeln (Merge-on-Drop): Drops auf Behälterzeilen mergen mit einem
 // identischen Stapel INNERHALB des Behälters, statt ein zweites Item anzulegen.
 import { isStackableItem, mergeStackDrop, splitStackItem } from '../common/stacking.js';
@@ -371,6 +371,21 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			if (sel) altDamageTitleSuffix[item.id] = ' (' + game.i18n.localize(sel.label) + ')';
 		}
 		context.altDamageTitleSuffix = altDamageTitleSuffix;
+		/* Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe 02.12.2026):
+		   Titel-ERSATZ statt Suffix - "Aussergewoehnliche {Eigenschafts-
+		   name}" (einzige Genus-Abweichung Scharfsinn: "Aussergewoehn-
+		   licher Scharfsinn"), REIN anzeigeseitig auf klassischer Liste,
+		   modernen Kacheln und Kampf-Favoriten (Muster Bestienkunde/
+		   Alternativer Schaden); der gespeicherte Item-Name bleibt
+		   unveraendert (die Engine sucht nach system.reference). Ohne
+		   Eigenschafts-Wahl kein Ersatz (Basis-Titel bleibt stehen). */
+		const exAttributeTitle = {};
+		for (const item of items) {
+			if (item.system?.reference !== 'exceptionalattribute') continue;
+			const title = getExceptionalAttributeTitle(item);
+			if (title) exAttributeTitle[item.id] = title;
+		}
+		context.exAttributeTitle = exAttributeTitle;
 		/* Brauen v1.1 (B1/B2): Rezeptur-Übersicht für den Ausrüstungs-Tab
 		   (modern: eigene Gruppe; klassisch: eigene Sektion). levelLabel/
 		   traditionLabel sind vorlokalisiert (Vorlage: rezeptur.js);
@@ -655,7 +670,7 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			const vwSuffix = tkIsVW && tradIds.length > 0 ? ` (${traditionLabel(tradIds[0])})` : '';
 			const entry = {
 				id: item.id,
-				name: item.name + (context.beastloreTitleSuffix?.[item.id] ?? '') + (context.contactTitleSuffix?.[item.id] ?? '') + (context.altDamageTitleSuffix?.[item.id] ?? '') + vwSuffix,
+				name: (context.exAttributeTitle?.[item.id] ?? item.name) + (context.beastloreTitleSuffix?.[item.id] ?? '') + (context.contactTitleSuffix?.[item.id] ?? '') + (context.altDamageTitleSuffix?.[item.id] ?? '') + vwSuffix,
 				img: item.img,
 				hasScript: !!s.hasScript,
 				hasBoonLine: !!s.hasBoonLine,

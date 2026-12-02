@@ -422,6 +422,12 @@ SYMBAROUM.scriptedAbilities = [
   // Adept-Stolpern, Meister-Riposte)
   "cheapshot",
   "dominate",
+  // Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe 02.12.2026):
+  // Passiv-Engine (Eigenschafts-Wahl am Item, Stufenleiter +1/+2/+3 in
+  // die Bonus-Aggregation, Titel-Ersatz auf dem Aktor-Blatt) - das
+  // Skript-Badge und das .automatic-Icon der Kacheln kommen aus DIESER
+  // Liste (actor.js markScripted hasScript/script), nicht aus Setups
+  "exceptionalattribute",
   "leader",
   "loremaster",
   "medicus",

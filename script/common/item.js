@@ -14421,6 +14421,42 @@ export function getBeastloreDamageBonus(actor, targetActor) {
   };
 }
 
+/* Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe 02.12.2026): Die
+   Faehigkeit existierte bisher nur als Item OHNE Mechanik. Die Engine
+   hier ist passiv und schema-los wie das R5-Muster (system.exceptional-
+   Attribute, "none" = Nicht gewaehlt, Muster alternativeDamageAttribute):
+   JE Eigenschafts-Wahl liefert die Stufenleiter Novize +1 / Adept +2 /
+   Meister +3 einen ECHTEN Bonus, der in der Actor-Neuberechnung ueber den
+   _addBonusData-Kanal in die Bonus-Aggregation fliesst (Bonus-Spalte und
+   Gesamt im Eigenschaften-Dialog gratis, Herkunfts-Nachweis "Itemname
+   (+X)"); das gespeicherte Item bleibt unberuehrt (rein abgeleitete
+   Daten, kein Legacy-bonus-Feld, kein temporaryMod). Der Anzeigetitel
+   wird bei gewaehlter Eigenschaft ERSETZT (Muster Bestienkunde/Alterna-
+   tiver Schaden, nur anzeigeseitig): "Aussergewoehnliche {Eigenschafts-
+   name}", EINZIGE Genus-Abweichung Scharfsinn maskulin ("Aussergewoehn-
+   licher Scharfsinn"). */
+export function getExceptionalAttributeChoice(item) {
+  const chosen = String(item.system?.exceptionalAttribute ?? "").trim();
+  if (!chosen || chosen === "none") return null;
+  return game.symbaroum.config.ATTRIBUTE_SELECTION[chosen] ? chosen : null;
+}
+
+export function getExceptionalAttributeBonus(item) {
+  const chosen = getExceptionalAttributeChoice(item);
+  if (!chosen) return null;
+  const level = item.getLevel?.()?.level ?? 0;
+  const value = level >= 3 ? 3 : level >= 2 ? 2 : level >= 1 ? 1 : 0;
+  return value > 0 ? { attribute: chosen, value } : null;
+}
+
+export function getExceptionalAttributeTitle(item) {
+  const chosen = getExceptionalAttributeChoice(item);
+  if (!chosen) return null;
+  if (chosen === "cunning") return game.i18n.localize("ABILITY.EXATTRIBUTE_TITLE_CUNNING");
+  const label = game.i18n.localize(game.symbaroum.config.ATTRIBUTE_SELECTION[chosen].label);
+  return game.i18n.format("ABILITY.EXATTRIBUTE_TITLE", { attribute: label });
+}
+
 async function attackResult(rollData, functionStuff) {
   let namesForText = { actorname: functionStuff.actingCharName, targetname: functionStuff.targetData?.name ?? "" };
   let damage;
