@@ -18,6 +18,11 @@ import { createRollData, getAttributeValue, getOwnerPlayer, createModifyTokenCha
 // A29: the maintain reminder is a small dialog, rendered via the system's
 // DialogV2 compatibility helper
 import { symbDialog } from './symbDialog.js';
+// Geistform-Paket v1.2 (Rudolfs Sterbend-Freigabe 02.12.): Todesproben-
+// Dialog-Starter fuer den Klick-Handler der Sterbend-Aufforderungs-
+// Karte (prepareRollDeathTest). Import bewusst HIER: dialog.js bindest
+// hooks.js nicht ein, es gibt keinen Zirkelbezug.
+import { prepareRollDeathTest } from './dialog.js';
 // Übergabe v1 (spielimmersive Aktionen): Socket-Handler des Item-/Geld-
 // transfers (Consent-Prompt am Empfänger, Ausführung beim Ziel-Besitzer)
 import { transferSocketHandler } from './transfer.js';
@@ -1269,6 +1274,38 @@ Hooks.on('updateCombat', async (combat, changed) => {
 	if (expireIds.length > 0) await actor.deleteEmbeddedDocuments('ActiveEffect', expireIds);
 });
 
+/* Geistform-Paket v1.2 (Rudolfs Sterbend-Freigabe 02.12., Vault-RAW
+   "Sterbende Charaktere"): Takt am Zugbeginn - fuer jeden SPIELER-
+   CHARAKTER mit Bedingung "Sterbend" (Condition "dying", beide
+   Todespfade) postet der aktive GM zum Start seines Kampftakts
+   Chat EINE Aufforderungs-Karte mit Button (CHAT.DEATH_REQUEST_BUTTON)
+   - der Klick oeffnet den normalen Todesprobe-Dialog (prepareRollDeathTest,
+   Zaeh/Kraenklich-Vorauswahl inklusive). Dedup: Der Takt-Key
+   (combat/round/turn) haelt die Karte je Takt EINMAL, egal wie oft
+   der Hook feuert; nur der aktive GM postet. Ausserhalb eines Kampfs
+   gibt es keinen Takt (dokumentierte Grenze): Karte und Icon bleiben,
+   der Wurf laeuft manuell ueber den Schaedel-Knopf im Blattkopf.
+   Bestandsschutz: Ohne Condition "Sterbend" (manuelle Todeswuerfe,
+   NPCs, unberuehrte Altlasten) greift nichts. */
+const sterbendDeathRequestSeen = new Set();
+Hooks.on('updateCombat', async (combat, changed) => {
+	if (!game.user.isActiveGM) return;
+	if (!('turn' in changed) && !('round' in changed)) return;
+	const combatant = combat.combatant;
+	const actor = combatant?.actor;
+	if (!actor || actor.type !== 'character' || !actor.hasCondition?.('dying')) return;
+	const seenKey = `${combat.id}:${combat.round}:${combat.turn}`;
+	if (sterbendDeathRequestSeen.has(seenKey)) return;
+	sterbendDeathRequestSeen.add(seenKey);
+	const deathName = combatant.token?.name ?? actor.token?.name ?? actor.name ?? '';
+	await ChatMessage.create({
+		speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('CHAT.DEATH_REQUEST', {
+			name: deathName,
+		})}</p><p><button class="death-test-request" data-actor-id="${actor.id}">${game.i18n.localize('CHAT.DEATH_REQUEST_BUTTON')}</button></p></div></div></div>`,
+	});
+});
+
 /* v2.14 — WELTZEIT-ENGINE (Rudolfs Festlegung, Testrunde 13: „alle Kräfte
    außerhalb von Kämpfen lassen ihre Rundenwirkung über Weltzeit laufen";
    eine Runde Weltzeit = 15 Minuten, derselbe Rhythmus wie der temporäre
@@ -2138,6 +2175,18 @@ async function applyDeadOverlay(actor) {
 	await actor.toggleStatusEffect('dead', { active: true, overlay: true });
 }
 
+/* Geistform-Paket v1.2 (Rudolfs C.2-Freigabe 02.12.): loescht ALLE
+   "Tot"-Effekte eines Akteurs - das grosse Overlay (toggleStatusEffect
+   dead) wie auch die kleine Bedingung (addCondition dead), damit die
+   Stabilisierung den Zustand vollstaendig aufloest (Spiegel zu
+   applyDeadOverlay, fuer den Heilungs-Revert beider Todespfade). */
+async function removeDeadOverlay(actor) {
+	const deadEffects = actor.effects.filter((e) => e.statuses.has('dead'));
+	for (const effect of deadEffects) {
+		await effect.delete();
+	}
+}
+
 /* Effekte-Tab v1.5.1 (Rudolfs Hymnen-Befund, Fix 1): Verbrauchs-Guard
    fuer GM-Anwenden-Karten. Bis v1.5 liess sich die Karte im Chat-Log
    beliebig oft ausfuehren: Der Klick-Handler lief komplett async, das
@@ -2156,6 +2205,25 @@ async function applyDeadOverlay(actor) {
    die Widerstands-Karte (resistRoll) ist eine eigene Karten-Klasse
    ohne Effekt-Anwendung und bleibt unberuehrt. */
 const gmApplyInFlight = new Set();
+
+/* Geistform-Paket v1.2 (Rudolfs Sterbend-Freigabe 02.12.): Klick-Handler
+   fuer die Todesproben-Aufforderung der Sterbend-Karte (updateCombat-
+   Zugbeginn-Takt oben). Spieler ODER SL duerfen klicken - der Dialog ist
+   derselbe wie der Schaedel-Knopf im Blattkopf (prepareRollDeathTest,
+   Zaeh/Kraenklich-Vorauswahl inklusive). Bewusst KEIN Verbrauchs-Flag
+   (Muster gm-apply-guard): Die Probe ist je Zug angesagt, die Karte
+   bleibt klickbar, bis sie aus dem Chat scrollt - die Buchung und der
+   Marker-Zaehler uebernimmt rollDeathTest. */
+Hooks.on('renderChatMessageHTML', async (chatItem, html) => {
+	const requestButtons = html.querySelectorAll('button.death-test-request');
+	for (const btn of requestButtons) {
+		btn.addEventListener('click', async () => {
+			const actor = game.actors?.get(btn.dataset.actorId);
+			if (!actor) return;
+			await prepareRollDeathTest(actor);
+		});
+	}
+});
 
 /*Hook for the chatMessage that contain a button for the GM to apply status icons or damage to a token.*/
 Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
@@ -2326,11 +2394,24 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 								speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 								content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${dyingName}${game.i18n.localize('COMBAT.CHAT_DAMAGE_DYING')}</p></div></div></div>`,
 							});
-							// A25 F11 (Rudolf's test round): the skull form is now consistent -
-							// ALWAYS the big overlay skull via the shared helper, no more small
-							// dead condition outside the combat tracker; this also drops the
-							// deprecated V14 Combat#getCombatantByToken call
-							await applyDeadOverlay(actor);
+							/* Geistform-Paket v1.2 (Rudolfs Sterbend-Freigabe 02.12., Vault-RAW
+							   "Sterbende Charaktere", gilt fuer BEIDE Todespfade):
+							   SPIELERCHARAKTERE bekommen bei Zaehigkeit 0 die Bedingung
+							   "Sterbend" statt des Sofort-Totenschaedels (kein Overlay,
+							   keine Bedingung "Tot", kein defeated) - die Todesprobe
+							   wird je Zug zum Zugbeginn angefordert (updateCombat-Takt),
+							   bis eine Heilung ueber 0 stabilisiert oder der Wurf
+							   entscheidet (rollDeathTest-Ausgaenge). NPCs/Monster
+							   sterben unveraendert sofort (A25 F11 Overlay unten). */
+							if (actor.type !== "character") {
+								// A25 F11 (Rudolf's test round): the skull form is now consistent -
+								// ALWAYS the big overlay skull via the shared helper, no more small
+								// dead condition outside the combat tracker; this also drops the
+								// deprecated V14 Combat#getCombatantByToken call
+								await applyDeadOverlay(actor);
+							} else {
+								await actor.addCondition("dying");
+							}
 						}
 						// Ressourcen v1.4 (Rudolfs Entscheidung, 31.10.): Eine tatsaechlich
 						// angewandte Heilung (toughnessChange > 0) stabilisiert sterbende
@@ -2341,8 +2422,20 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						// gesetzt sind; die Notification nennt den Namen. (Hymnen-Paket
 						// 1.1: der direkte confirmDialog-Pfad in item.js ist entfallen,
 						// dieser Handler ist seit 1.1 der EINZIGE Heilungspfad.)
+						/* Geistform-Paket v1.2 (Rudolfs C.2-Freigabe 02.12.): Heilung ueber
+						   0 hebt die Sterbend-Bedingung auf (beide Todespfade); die
+						   Info-Zeile kommt EINMAL, egal ob Sterbend endete, der Marker
+						   zurueckgesetzt wurde oder beides. */
+						let sterbendStabilized = false;
+						if (flagData.toughnessChange > 0 && newToughness > 0 && actor.hasCondition?.("dying")) {
+							await actor.removeCondition("dying");
+							sterbendStabilized = true;
+						}
 						if (flagData.toughnessChange > 0 && actor.system.nbrOfFailedDeathRoll > 0) {
 							await actor.update({ 'system.nbrOfFailedDeathRoll': 0 });
+							sterbendStabilized = true;
+						}
+						if (sterbendStabilized) {
 							ui.notifications.info(game.i18n.format('CHAT.STABILIZED', { name: token?.name ?? actor.name ?? '' }));
 						}
 					}
@@ -2359,23 +2452,62 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						   bekommen NUR die Tod-Karte - KEIN Overlay, KEINE Bedin-
 						   gung "Tot"; der SL startet die Todesproben bewusst
 						   (RAW "stirbt am Ende der Runde" gilt erst, wenn sie
-						   ausfallen). NPCs/Monster sterben sofort wie bisher. */
+						   ausfallen). NPCs/Monster sterben sofort wie bisher.
+						   v1.2 (Rudolfs Sterbend-Freigabe 02.12., Vault-RAW
+						   "Sterbende Charaktere"): SPIELERCHARAKTERE gelten bei
+						   Eigenschaft 0 als STERBEND - Bedingung "Sterbend"
+						   (Condition "dying", KEIN Overlay, KEINE Bedingung
+						   "Tot"), Karte mit Sterbend-Text; die Todesprobe wird
+						   je Zug zum Zugbeginn angefordert (updateCombat-Takt),
+						   eine Heilung ueber 0 stabilisiert (Revert-Zweig
+						   unten). NPCs/Monster sterben sofort wie bisher. */
 						if (
 							flagData.attributeChange < 0 &&
 							(Number(actor.system.attributes[flagData.attributeName]?.total ?? 0) <= 0)
 						) {
 							const deathName = token?.name ?? actor.name ?? '';
-							await ChatMessage.create({
-								speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
-								content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('COMBAT.CHAT_ATTRIBUTE_DRAINED', {
-									name: deathName,
-									attribute: game.i18n.localize(actor.system.attributes[flagData.attributeName].label),
-								})}</p></div></div></div>`,
-							});
-							/* v1.1 5a Option A: Overlay + Bedingung "Tot" nur bei
-							   Nicht-Spielercharakteren (siehe Kommentar oben). */
 							if (actor.type !== "character") {
+								await ChatMessage.create({
+									speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+									content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('COMBAT.CHAT_ATTRIBUTE_DRAINED', {
+										name: deathName,
+										attribute: game.i18n.localize(actor.system.attributes[flagData.attributeName].label),
+									})}</p></div></div></div>`,
+								});
 								await applyDeadOverlay(actor);
+							} else {
+								await ChatMessage.create({
+									speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+									content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('COMBAT.CHAT_ATTRIBUTE_DYING', {
+										name: deathName,
+										attribute: game.i18n.localize(actor.system.attributes[flagData.attributeName].label),
+									})}</p></div></div></div>`,
+								});
+								await actor.addCondition("dying");
+							}
+						}
+						/* Geistform-Paket v1.2 (Rudolfs C.2-Freigabe 02.12.): Heilungs-
+						   Revert - steigt das Eigenschafts-Total durch die Heilung
+						   wieder ueber 0, endet der Sterbend-/Tot-Zustand: Bedingung
+						   "Sterbend" bzw. "Tot" samt Overlay entfernen, Info-Zeile
+						   (CHAT.STABILIZED), Todesproben-Marker zuruecksetzen
+						   (Muster des toughnessChange-Heilpfads). Die Mechanik
+						   folgt der Heilung fuer SC UND NPC; die SL entscheidet
+						   weiterhin erzaehlerisch. */
+						if (
+							flagData.attributeChange > 0 &&
+							(Number(actor.system.attributes[flagData.attributeName]?.total ?? 0) > 0)
+						) {
+							const healedName = token?.name ?? actor.name ?? '';
+							if (actor.hasCondition?.("dying")) {
+								await actor.removeCondition("dying");
+								if (Number(actor.system.nbrOfFailedDeathRoll ?? 0) > 0) {
+									await actor.update({ "system.nbrOfFailedDeathRoll": 0 });
+								}
+								ui.notifications.info(game.i18n.format("CHAT.STABILIZED", { name: healedName }));
+							} else if (actor.hasCondition?.("dead")) {
+								await removeDeadOverlay(actor);
+								ui.notifications.info(game.i18n.format("CHAT.STABILIZED", { name: healedName }));
 							}
 						}
 					}

@@ -232,11 +232,16 @@
         <div class="m-roll-check{{#unless package.mm1TraitRef}}{{#unless package.mm2TraitRef}} freeattack-suppress{{/unless}}{{/unless}}">
           <label for="pgkid-{{../did}}-{{package.id}}">{{package.label}}</label>
           <input class="checkbox" type="checkbox" id="pgkid-{{../did}}-{{package.id}}" value="{{package.value}}" data-dtype="Text" {{#if package.preselect}}checked{{/if}}>
-          {{!-- Geistform-Paket v1.1: Bonus-Eingabefeld (Zahl oder
-               Wuerfel-Formel) nur beim Alternativer-Schaden-Block --}}
+          {{!-- Geistform-Paket v1.2 (Rudolfs 4a-Befund, Testrunde v1.1): Das
+               Bonus-Feld ist eine EIGENE m-roll-check-Zeile unter der
+               Checkbox-Zeile - vorher teilte es sich den Container mit der
+               Checkbox und haengt beide Felder aneinander. Zeile 1 =
+               Checkbox (Merkmal), Zeile 2 = Bonus-Schaden. --}}
           {{#if package.mm1AltDmgBonus}}
-          <label class="lblfavour" for="altdmgbonus-{{../did}}">{{localize "DIALOG.ALTDAMAGE_BONUS"}}</label>
-          <input id="altdmgbonus-{{../did}}" type="text" value="" data-dtype="Text"/>
+          <div class="m-roll-check m-altdmg-bonus-line">
+            <label class="lblfavour" for="altdmgbonus-{{../did}}">{{localize "DIALOG.ALTDAMAGE_BONUS"}}</label>
+            <input id="altdmgbonus-{{../did}}" class="altdmgbonus-input" type="text" value="" data-dtype="Text" style="flex: 1 1 6em;"/>
+          </div>
           {{/if}}
         </div>
       {{/ife}}

@@ -2653,15 +2653,27 @@ async function applyAlternativeDamageToTokens(type, damageInput) {
 		   entscheidet ueber die Erzaehlung, die Mechanik steht. */
 		const newTotal = Number(attrData.total ?? 0) - amount;
 		if (newTotal <= 0) {
-			await ChatMessage.create({
-				speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
-				content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_DEATH", { name: actor.name, attribute: attrLabel })}</p></div></div></div>`,
-			});
-			/* v1.1 (Rudolfs Auswahl 5a Option A): Bedingung "Tot" nur bei
-			   Nicht-Spielercharakteren - SCs bekommen nur die Tod-Karte,
-			   der SL entscheidet ueber Todesproben. */
+			/* Geistform-Paket v1, A2 (RAW): Erreicht die Eigenschaft 0,
+			   wird die Lebenskraft verschlungen; die SL entscheidet ueber
+			   die Erzaehlung, die Mechanik steht.
+			   v1.2 (Rudolfs Sterbend-Freigabe 02.12., Vault-RAW "Sterbende
+			   Charaktere"): NPCs/Monster sterben sofort (Tod-Karte +
+			   Bedingung "Tot"), SPIELERCHARAKTERE gelten als sterbend -
+			   Sterbend-Karte + Bedingung "Sterbend", die Todesprobe wird
+			   je Zug zum Zugbeginn angefordert (hooks.js updateCombat-
+			   Takt), eine Heilung ueber 0 stabilisiert. */
 			if (actor.type !== "character") {
+				await ChatMessage.create({
+					speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+					content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_DEATH", { name: actor.name, attribute: attrLabel })}</p></div></div></div>`,
+				});
 				await actor.addCondition(foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "dead")));
+			} else {
+				await ChatMessage.create({
+					speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
+					content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_DYING", { name: actor.name, attribute: attrLabel })}</p></div></div></div>`,
+				});
+				await actor.addCondition("dying");
 			}
 		}
 	}

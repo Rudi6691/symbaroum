@@ -157,7 +157,14 @@
              Entscheidung) - nur Fähigkeits-Pakete behalten die
              freeattack-suppress-Klasse. MM-Paket 2 v1: MM2-Reaktions-
              Merkmale (mm2TraitRef) folgen derselben Semantik. --}}
-        <div class="advantage{{#unless package.mm1TraitRef}}{{#unless package.mm2TraitRef}} freeattack-suppress{{/unless}}{{/unless}}"><label for="pgkid-{{../did}}-{{package.id}}">{{package.label}}</label><div class="packageInfo"><input class="checkbox" type="checkbox" id="pgkid-{{../did}}-{{package.id}}" value="{{package.value}}" data-dtype="Text" {{#if package.preselect}}checked{{/if}}><input for="pgkid-{{../did}}-{{package.id}}" class="packageDetail" type="text" value="{{package.value}}" data-dtype="Text" disabled/>{{#if package.mm1AltDmgBonus}}<div class="packageInfo"><label class="lblfavour" for="altdmgbonus-{{../did}}">{{localize "DIALOG.ALTDAMAGE_BONUS"}}</label><input id="altdmgbonus-{{../did}}" type="text" value="" data-dtype="Text"/></div>{{/if}}</div></div>
+        <div class="advantage{{#unless package.mm1TraitRef}}{{#unless package.mm2TraitRef}} freeattack-suppress{{/unless}}{{/unless}}"><label for="pgkid-{{../did}}-{{package.id}}">{{package.label}}</label><div class="packageInfo"><input class="checkbox" type="checkbox" id="pgkid-{{../did}}-{{package.id}}" value="{{package.value}}" data-dtype="Text" {{#if package.preselect}}checked{{/if}}><input for="pgkid-{{../did}}-{{package.id}}" class="packageDetail" type="text" value="{{package.value}}" data-dtype="Text" disabled/></div></div>
+        {{!-- Geistform-Paket v1.2 (Rudolfs 4a-Befund, Testrunde v1.1): Das
+             Bonus-Feld ist eine EIGENE Zeile unter der Checkbox-Zeile -
+             vorher hing es als verschachteltes packageInfo IN der Checkbox-
+             Zeile (ungueltiges HTML, Resize-Bruch, Dialog nur nach
+             Neu-Oeffnen bedienbar). Die Checkbox-Zeile bleibt unveraendert,
+             der Bonus liest sich wie eine paketInfo-Zeile darunter. --}}
+        {{#if package.mm1AltDmgBonus}}<div class="advantage altdmg-bonus-line"><label class="lblfavour" for="altdmgbonus-{{../did}}">{{localize "DIALOG.ALTDAMAGE_BONUS"}}</label><input id="altdmgbonus-{{../did}}" class="altdmgbonus-input" type="text" value="" data-dtype="Text" style="flex: 1 1 6em; margin-left: 10px;"/></div>{{/if}}
       {{/ife}}
     {{/each}}
     {{!-- Axtkünstler v1.1 (Rudolfs Testrunde 1): Technik-Auswahl im

@@ -262,6 +262,26 @@ export async function rollDeathTest(actor, withFavour, modifier, manualFavour = 
   if(actor.system.nbrOfFailedDeathRoll != nbrOfFailedDeathRoll) {
     await actor.update({"system.nbrOfFailedDeathRoll":nbrOfFailedDeathRoll });
   }
+  /* Geistform-Paket v1.2 (Rudolfs Sterbend-Freigabe 02.12., Vault-RAW
+     "Sterbende Charaktere"): Ausgaenge der Todesprobe an der Bedingung
+     "Sterbend" (Condition "dying", beide Todespfade). Kritischer
+     Erfolg (1): Der Charakter waecht auf - Sterbend verschwindet (der
+     Marker-Reset laeuft bereits oben). 20 oder 3 Fehlschlaege: Das
+     Opfer stirbt - Sterbend wird gegen das Tot-Overlay getauscht
+     (inline wie applyDeadOverlay/A25 F11, weil roll.js den hooks.js-
+     Helfer nicht importieren kann, ohne einen Zirkelbezug zu bauen).
+     Bestandsschutz: Ohne Bedingung "Sterbend" (manueller Todeswurf
+     am Blattkopf, NPCs, Altlasten) aendert sich nichts. */
+  if (actor.hasCondition?.('dying')) {
+    if (isCriticalSuccess) {
+      await actor.removeCondition('dying');
+    } else if (isCriticalFailure) {
+      await actor.removeCondition('dying');
+      const existingDead = actor.effects.find((e) => e.statuses.has('dead') && e.getFlag('core', 'overlay') !== true);
+      if (existingDead) await existingDead.delete();
+      await actor.toggleStatusEffect('dead', { active: true, overlay: true });
+    }
+  }
 }
 
 //this function returns the value of the attribute, modified by the its bonus, and also accept defense.

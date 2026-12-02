@@ -783,6 +783,21 @@ SYMBAROUM.systemConditionEffects = [
     icon: "icons/svg/stoned.svg",
   },
   {
+    /* Geistform-Paket v1.2 (Rudolfs Freigabe 02.12., Vault-RAW "Sterbende
+       Charaktere"): Bedingung "Sterbend" - ein SPIELERCHARAKTER, dessen
+       Zaehigkeit ODER gebuchte Eigenschaft 0 erreicht, bricht zusammen
+       und gilt als sterbend (kein Sofort-Totenschaedel mehr); die
+       Todesprobe wird je Zug zum Zugbeginn angefordert (hooks.js
+       updateCombat), bis eine Heilung stabilisiert oder der Wurf
+       entscheidet. NPCs/Monster sterben weiterhin sofort (RAW). Icon:
+       das Core-Ohnmacht-Symbol, der Totenschaedel bleibt "Tot"
+       vorbehalten - bewusst nur garantierte Core-Assets, austauschbar. */
+    id: "dying",
+    label: "CONDITION.DYING",
+    name: "CONDITION.DYING",
+    icon: "icons/svg/unconscious.svg",
+  },
+  {
     // S3 „Todesprobe & Reaktion" (Rudolfs Freigabe 07.11.2026): Last
     // Epileptisch, Phase 1 — nach einer natürlichen 20 auf einer
     // Attributs-/Angriffsprobe ist der Charakter für 1W6 Runden

@@ -45,9 +45,10 @@ export class SymbaroumCommsListener
                Schadensfall-Text des Bannsiegels), sonst Zusatz-Symbol,
                Entfernen, Temporäre Korruption oder Schaden/Heilung. */
             const entries = (comData.data ?? []).map((flagData) => {
-                const tokenName = flagData.tokenId
-                    ? canvas.tokens?.objects?.children?.find((t) => t.id === flagData.tokenId)?.name
+                const gmCardToken = flagData.tokenId
+                    ? canvas.tokens?.objects?.children?.find((t) => t.id === flagData.tokenId)
                     : null;
+                const tokenName = gmCardToken?.name ?? null;
                 const name =
                     tokenName ??
                     (flagData.actorId ? game.actors?.get(flagData.actorId)?.name : null) ??
@@ -70,6 +71,26 @@ export class SymbaroumCommsListener
                         description = game.i18n.format(
                             value < 0 ? "AOE.GMCARD_DAMAGE" : "AOE.GMCARD_HEALING",
                             { count: Math.abs(value) }
+                        );
+                    } else if (flagData.attributeChange != null) {
+                        /* Geistform-Paket v1.2 (Rudolfs GM-Karten-Befund,
+                           Testrunde v1.1): Alternativer Schaden und Eigen-
+                           schafts-Heilung hatten keinen eigenen Zweig - die
+                           Bullets der GM-Anwenden-Karte blieben leer. Das
+                           Attribut-Label kommt aus derselben Quelle wie die
+                           Angriffskarte (getAttributeLabel), Fallback ist
+                           der rohe Eigenschafts-Name. */
+                        const value = Math.round(Number(flagData.attributeChange) || 0);
+                        const attrActor =
+                            gmCardToken?.actor ??
+                            (flagData.actorId ? game.actors?.get(flagData.actorId) : null);
+                        const attrLabel =
+                            attrActor && flagData.attributeName
+                                ? game.symbaroum.api.getAttributeLabel(attrActor, flagData.attributeName)
+                                : (flagData.attributeName ?? "");
+                        description = game.i18n.format(
+                            value < 0 ? "AOE.GMCARD_ATTRIBUTE_DAMAGE" : "AOE.GMCARD_ATTRIBUTE_HEALING",
+                            { count: Math.abs(value), attribute: attrLabel }
                         );
                     }
                 }

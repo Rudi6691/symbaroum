@@ -14689,6 +14689,24 @@ async function attackResult(rollData, functionStuff) {
     damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_NUL");
   } else {
     if (damageTot >= targetValue) {
+      /* Geistform-Paket v1.2 (Rudolfs 9-Befund a + Sterbend-Freigabe
+         02.12., Testrunde v1.1): Der Zaehigkeits-Sterbeblock ist bei
+         ALTERNATIVEM SCHADEN komplett stumm - Alt-Schaden senkt keine
+         Zaehigkeit, der Vergleich gegen den Zaehigkeits-Schwellenwert
+         war mechanisch falsch und setzte SCs/NPCs den Sofort-
+         Totenschaedel. Tod entscheidet sich bei Alt-Schaden allein an
+         der EIGENSCHAFT (hooks.js-Block bei der Buchung). Fuer SC-Ziele
+         im NORMALEN Angriff gilt seit v1.2 das Vault-RAW "Sterbende
+         Charaktere": KEIN defeated, keine "Tot"-Bedingung, kein
+         Overlay - der toughnessChange-Block (hooks.js) setzt bei der
+         Buchung auf 0 die Sterbend-Condition. NPCs/Monster sterben
+         im normalen Angriff unveraendert sofort. */
+      if (functionStuff.isAlternativeDamage) {
+        // stumm: kein targetDies, kein Flag, kein Text (siehe Kommentar)
+      } else if (functionStuff.targetData.actor?.type === "character") {
+        targetDies = true;
+        damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_DYING");
+      } else {
       targetDies = true;
       // A25 F11: Foundry V14 API - Combat#getCombatantByToken is deprecated
       // (V15 removes it), getCombatantsByToken returns the matching combatants
@@ -14706,6 +14724,7 @@ async function attackResult(rollData, functionStuff) {
         });
       }
       damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_DYING");
+      }
     } else if (pain) {
       damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_PAIN");
       flagDataArray.push({
@@ -17133,6 +17152,19 @@ export async function standardPowerResult(rollData, functionStuff) {
       damageText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_NUL");
     } else {
       if (damageTot >= targetValue) {
+        /* Geistform-Paket v1.2 (Rudolfs 9-Befund a + Sterbend-Freigabe
+           02.12., Testrunde v1.1): Gegenstueck zum Angriffspfad - bei
+           ALTERNATIVEM SCHADEN ist der Zaehigkeits-Sterbeblock stumm
+           (Tod entscheidet die Eigenschaft im hooks.js-Block), SC-Ziele
+           im normalen Schaden brechen zusammen und werden im
+           toughnessChange-Block (hooks.js) sterbend, NPCs/Monster
+           sterben unveraendert sofort. */
+        if (functionStuff.isAlternativeDamage) {
+          // stumm: kein targetDies, kein Flag, kein Text (siehe Kommentar)
+        } else if (functionStuff.targetData.actor?.type === "character") {
+          targetDies = true;
+          damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_DYING");
+        } else {
         targetDies = true;
         damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_DYING");
         // A25 F11: Foundry V14 API - Combat#getCombatantByToken is deprecated
@@ -17149,6 +17181,7 @@ export async function standardPowerResult(rollData, functionStuff) {
             overlay: true,
             effectDuration: 1,
           });
+        }
         }
       } else if (pain) {
         damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_PAIN");

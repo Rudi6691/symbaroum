@@ -489,14 +489,20 @@ describe("A2: addAlternativeDamage - einziger Name + GM-Utility (v1.1)", () => {
 		}
 	});
 
-	it("Tod-Check bei Eigenschaft 0: Karte + dead-Zustand NUR bei Nicht-Spielern (5a Option A)", () => {
+	it("Tod-Check bei Eigenschaft 0: NPC sofort tot, SC sterbend (v1.2 Vault-RAW)", () => {
 		const deathIdx = macroJs.indexOf("MACRO.ALTDMG_DEATH");
 		expect(deathIdx).toBeGreaterThan(-1);
-		const block = macroJs.slice(deathIdx, deathIdx + 600);
-		expect(block).toContain('actor.type !== "character"');
-		expect(block).toContain('e.id === "dead"');
-		/*_Gate liegt VOR der Bedingung:*/
-		expect(block.indexOf('actor.type !== "character"')).toBeLessThan(block.indexOf('e.id === "dead"'));
+		const dyingIdx = macroJs.indexOf("MACRO.ALTDMG_DYING");
+		expect(dyingIdx).toBeGreaterThan(deathIdx);
+		/*_Gate liegt VOR beiden Karten (NPC-Zweig zuerst):*/
+		const gateIdx = macroJs.indexOf('actor.type !== "character"');
+		expect(gateIdx).toBeGreaterThan(-1);
+		expect(gateIdx).toBeLessThan(deathIdx);
+		/*_NPC-Zweig: Tod-Karte + Bedingung "Tot"; SC-Zweig: Sterbend-Karte + Condition:*/
+		const npcBlock = macroJs.slice(deathIdx, dyingIdx);
+		expect(npcBlock).toContain('e.id === "dead"');
+		const scBlock = macroJs.slice(dyingIdx, dyingIdx + 400);
+		expect(scBlock).toContain('addCondition("dying")');
 	});
 });
 
@@ -519,13 +525,21 @@ describe("A1: hooks.js - Tod bei Eigenschaft 0 (GM-Anwenden-Karte, 5a Option A)"
 		expect(nextBlockIdx).toBeGreaterThan(skullIdx);
 	});
 
-	it("SC-Gate: Overlay nur bei Nicht-Spielern (Option A, Rudolfs Auswahl 5a)", () => {
+	it("SC-Gate: NPC sofort tot (Karte + Overlay), SC nur Sterbend-Condition (v1.2 Vault-RAW)", () => {
 		const drainedIdx = hooksJs.indexOf("COMBAT.CHAT_ATTRIBUTE_DRAINED");
 		expect(drainedIdx).toBeGreaterThan(-1);
 		const skullIdx = hooksJs.indexOf("applyDeadOverlay", drainedIdx);
 		expect(skullIdx).toBeGreaterThan(drainedIdx);
-		const block = hooksJs.slice(drainedIdx, skullIdx);
-		expect(block).toContain('if (actor.type !== "character") {');
+		/*_Gate liegt VOR der NPC-Karte (NPC-Zweig zuerst):*/
+		const gateIdx = hooksJs.indexOf('if (actor.type !== "character") {');
+		expect(gateIdx).toBeGreaterThan(-1);
+		expect(gateIdx).toBeLessThan(drainedIdx);
+		/*_SC-Zweig: Sterbend-Karte + Condition "Sterbend", KEIN Overlay:*/
+		const dyingIdx = hooksJs.indexOf("COMBAT.CHAT_ATTRIBUTE_DYING");
+		expect(dyingIdx).toBeGreaterThan(skullIdx);
+		const scBlock = hooksJs.slice(dyingIdx, dyingIdx + 400);
+		expect(scBlock).toContain('addCondition("dying")');
+		expect(scBlock).not.toContain("applyDeadOverlay");
 	});
 });
 

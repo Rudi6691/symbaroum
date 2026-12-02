@@ -1,0 +1,322 @@
+/**
+ * GEISTFORM-PAKET v1.2 (Rudolfs Sterbend-Freigabe 02.12.2026, Vault-RAW
+ * "Sterbende Charaktere"): Unit-Suite fuer das Sterbend-Modell, die
+ * Testrunden-Fixes 4a (Dialog-Layout) und die GM-Karten-Bullets.
+ *
+ * v1.2-Kern (gilt fuer BEIDE Todespfade - Zaehigkeit 0 und gebuchte
+ * Eigenschaft 0):
+ *  - SPIELERCHARAKTERE brechen bei 0 zusammen und gelten als STERBEND
+ *    (Bedingung "Sterbend", Condition id "dying", Core-Icon unconscious,
+ *    KEIN Sofort-Totenschaedel, kein defeated, keine Bedingung "Tot").
+ *  - Die Todesprobe wird je Zug zum Zugbeginn angefordert: updateCombat-
+ *    Takt postet EINE Aufforderungs-Karte mit Button (Dedup je Takt,
+ *    nur aktiver GM), der Klick oeffnet den normalen Todesprobe-Dialog
+ *    (prepareRollDeathTest, Spieler ODER SL, kein Verbrauchs-Flag).
+ *  - Heilung ueber 0 stabilisiert: Sterbend/Overlay + Tot-Bedingung
+ *    werden entfernt, Todesproben-Marker (nbrOfFailedDeathRoll)
+ *    zurueckgesetzt, EINE Info-Zeile (CHAT.STABILIZED).
+ *  - Todesproben-Ausgaenge (roll.js): 1 = aufwachen (Sterbend weg),
+ *    20 oder 3 Fehlschlaege = tot (Sterbend gegen Tot-Overlay getauscht).
+ *  - NPCs/Monster sterben UNVERAENDERT sofort (Bestandsschutz A25 F11).
+ *  - Fix 4a: Das Bonus-Feld des Alternativen Schadens ist im Dialog
+ *    eine EIGENE Zeile unter der Checkbox-Zeile (beide Designs).
+ *  - GM-Karte: Alternativer Schaden / Eigenschafts-Heilung bekommen
+ *    eigene Bullets (symbcomms.js attributeChange-Zweig).
+ *
+ * Muster: statische Anker (Stil gm-apply-guard/geistform), nur die
+ * config.js-Registry wird behavioral gegen die echten Exporte geprueft
+ * (hooks.js/roll.js/item.js/symbcomms.js sind im Harness nicht ladbar).
+ */
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { repoPath } from "../helpers/repo-paths.mjs";
+import { SYMBAROUM } from "../../script/common/config.js";
+
+const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
+const hooksJs = readSrc("script", "common", "hooks.js");
+const rollJs = readSrc("script", "common", "roll.js");
+const itemJs = readSrc("script", "common", "item.js");
+const commsJs = readSrc("script", "common", "symbcomms.js");
+const configJs = readSrc("script", "common", "config.js");
+const dialogHbs = readSrc("template", "chat", "dialog.hbs");
+const dialogModernHbs = readSrc("template", "chat", "dialog-modern.hbs");
+const deJson = JSON.parse(readSrc("lang", "de.json"));
+const enJson = JSON.parse(readSrc("lang", "en.json"));
+/*_lang/*.json fuehrt die Keys FLAT (ausgeschrieben mit Punkt) im Root-Objekt:*/
+const lookup = (dict, key) => dict[key];
+
+describe("config.js: Bedingung Sterbend (Condition dying)", () => {
+	it("Registry-Eintrag dying existiert mit Label/Name CONDITION.DYING und Core-Icon", () => {
+		const entries = SYMBAROUM.systemConditionEffects;
+		const dying = entries.filter((e) => e.id === "dying");
+		expect(dying).toHaveLength(1);
+		expect(dying[0].label).toBe("CONDITION.DYING");
+		expect(dying[0].name).toBe("CONDITION.DYING");
+		expect(dying[0].icon).toBe("icons/svg/unconscious.svg");
+	});
+	it("dying sitzt NACH dazed (Nachbarschaft im Quellcode erhalten)", () => {
+		const dazedIdx = configJs.indexOf('id: "dazed"');
+		const dyingIdx = configJs.indexOf('id: "dying"');
+		expect(dazedIdx).toBeGreaterThan(-1);
+		expect(dyingIdx).toBeGreaterThan(dazedIdx);
+	});
+});
+
+describe("hooks.js: updateCombat-Takt (Todesproben-Aufforderung je Zug)", () => {
+	it("Hook ist registriert und gate-t NUR SC mit Bedingung Sterbend", () => {
+		/*_Der A28-DoT-Hook feuert ebenfalls auf updateCombat - der Sterbend-
+		  Takt ist die Registration unmittelbar VOR dem sterbend-Set:*/
+		const seenSetIdx = hooksJs.indexOf("const sterbendDeathRequestSeen = new Set();");
+		const regIdx = hooksJs.lastIndexOf("Hooks.on('updateCombat'", seenSetIdx);
+		expect(seenSetIdx).toBeGreaterThan(-1);
+		expect(regIdx).toBeGreaterThan(-1);
+		expect(regIdx).toBeLessThan(seenSetIdx);
+		const block = hooksJs.slice(regIdx, seenSetIdx + 400);
+		expect(block).toContain("game.user.isActiveGM");
+		expect(block).toContain("'turn' in changed");
+		expect(block).toContain("'round' in changed");
+		expect(block).toContain("actor.type !== 'character'");
+		expect(block).toContain("actor.hasCondition?.('dying')");
+		/*_Gate-Reihenfolge: aktiver GM zuerst, dann Takt, dann SC+Sterbend:*/
+		expect(block.indexOf("game.user.isActiveGM")).toBeLessThan(block.indexOf("'turn' in changed"));
+		expect(block.indexOf("actor.type !== 'character'")).toBeLessThan(block.indexOf("hasCondition?.('dying')"));
+	});
+	it("Dedup je Takt: seenKey aus combat/round/turn, Set-Abfrage VOR dem Posten", () => {
+		const seenIdx = hooksJs.indexOf("sterbendDeathRequestSeen.has(seenKey)");
+		expect(seenIdx).toBeGreaterThan(-1);
+		expect(hooksJs).toContain("const sterbendDeathRequestSeen = new Set();");
+		expect(hooksJs).toContain("${combat.id}:${combat.round}:${combat.turn}");
+		const block = hooksJs.slice(seenIdx - 200, seenIdx + 200);
+		expect(block.indexOf(".has(seenKey)")).toBeGreaterThan(-1);
+		expect(block.indexOf(".add(seenKey)")).toBeGreaterThan(-1);
+		expect(block.indexOf(".has(seenKey)")).toBeLessThan(block.indexOf(".add(seenKey)"));
+	});
+	it("Aufforderungs-Karte: DEATH_REQUEST-Text + Button mit Actor-ID + Button-Label", () => {
+		const reqIdx = hooksJs.indexOf("CHAT.DEATH_REQUEST'");
+		expect(reqIdx).toBeGreaterThan(-1);
+		const block = hooksJs.slice(reqIdx, reqIdx + 500);
+		expect(block).toContain('<button class="death-test-request"');
+		expect(block).toContain("data-actor-id=\"${actor.id}\"");
+		expect(block).toContain("CHAT.DEATH_REQUEST_BUTTON");
+	});
+});
+
+describe("hooks.js: Klick-Handler fuer die Todesproben-Aufforderung", () => {
+	it("renderChatMessageHTML-Handler sitzt VOR dem GM-Anwenden-Hook", () => {
+		const firstIdx = hooksJs.indexOf("Hooks.on('renderChatMessageHTML'");
+		const secondIdx = hooksJs.indexOf("Hooks.on('renderChatMessageHTML'", firstIdx + 1);
+		expect(firstIdx).toBeGreaterThan(-1);
+		expect(secondIdx).toBeGreaterThan(firstIdx);
+		const firstBlock = hooksJs.slice(firstIdx, secondIdx);
+		expect(firstBlock).toContain("button.death-test-request");
+	});
+	it("Klick laeuft ueber prepareRollDeathTest (Import ohne Zirkel), KEIN Verbrauchs-Flag", () => {
+		expect(hooksJs).toContain("import { prepareRollDeathTest } from './dialog.js'");
+		const btnIdx = hooksJs.indexOf("btn.dataset.actorId");
+		expect(btnIdx).toBeGreaterThan(-1);
+		const block = hooksJs.slice(btnIdx, btnIdx + 300);
+		expect(block).toContain("prepareRollDeathTest(actor)");
+		/*_Muster gm-apply-guard: keine Seen-/InFlight-Buchung im Klick-Pfad:*/
+		expect(block).not.toContain("Seen");
+		expect(block).not.toContain("InFlight");
+	});
+});
+
+describe("roll.js: Todesproben-Ausgaenge an der Bedingung Sterbend", () => {
+	it("Nur mit Bedingung Sterbend greift der Ausgangs-Block (Bestandsschutz)", () => {
+		const gateIdx = rollJs.indexOf("actor.hasCondition?.('dying')");
+		expect(gateIdx).toBeGreaterThan(-1);
+		expect(rollJs).toContain("isCriticalSuccess");
+		expect(rollJs).toContain("isCriticalFailure");
+	});
+	it("Kritischer Erfolg (1): Sterbend wird entfernt - der Charakter waechst auf", () => {
+		const gateIdx = rollJs.indexOf("actor.hasCondition?.('dying')");
+		const block = rollJs.slice(gateIdx, gateIdx + 700);
+		const succIdx = block.indexOf("if (isCriticalSuccess)");
+		expect(succIdx).toBeGreaterThan(-1);
+		const succBlock = block.slice(succIdx, block.indexOf("} else if (isCriticalFailure)"));
+		expect(succBlock).toContain("await actor.removeCondition('dying')");
+	});
+	it("20 oder 3 Fehlschlaege: Sterbend raus, Tot-Overlay inline rein", () => {
+		const failIdx = rollJs.indexOf("} else if (isCriticalFailure)");
+		expect(failIdx).toBeGreaterThan(-1);
+		const block = rollJs.slice(failIdx, failIdx + 700);
+		expect(block).toContain("await actor.removeCondition('dying')");
+		expect(block).toContain("statuses.has('dead')");
+		expect(block).toContain("toggleStatusEffect('dead', { active: true, overlay: true })");
+		/*_Inline-Stil bewusst OHNE applyDeadOverlay (kein Zirkelbezug):*/
+		expect(block).not.toContain("applyDeadOverlay");
+	});
+});
+
+describe("item.js: Zaehigkeits-Sterbebloecke (Angriff + Widerstandsprobe)", () => {
+	it("BEIDE Bloecke: bei Alternativem Schaden komplett stumm (2 Marker)", () => {
+		const first = itemJs.indexOf("stumm: kein targetDies");
+		const second = itemJs.indexOf("stumm: kein targetDies", first + 1);
+		expect(first).toBeGreaterThan(-1);
+		expect(second).toBeGreaterThan(first);
+		expect(itemJs.indexOf("stumm: kein targetDies", second + 1)).toBe(-1);
+		for (const idx of [first, second]) {
+			const block = itemJs.slice(idx - 400, idx + 200);
+			expect(block).toContain("functionStuff.isAlternativeDamage");
+		}
+	});
+	it("Beide Bloecke: SC-Ziel im Normalangriff NUR targetDies + DYING-Text (kein Overlay)", () => {
+		let from = 0;
+		for (let i = 0; i < 2; i++) {
+			const scIdx = itemJs.indexOf('else if (functionStuff.targetData.actor?.type === "character")', from);
+			expect(scIdx).toBeGreaterThan(-1);
+			const block = itemJs.slice(scIdx, itemJs.indexOf("} else {", scIdx));
+			expect(block).toContain("targetDies = true");
+			expect(block).toContain("COMBAT.CHAT_DAMAGE_DYING");
+			expect(block).not.toContain("defeated");
+			expect(block).not.toContain("addEffect");
+			from = scIdx + 1;
+		}
+	});
+	it("Bestandsschutz: NPC-Zweig beider Bloecke unveraendert (defeated/Overlay, A25 F11)", () => {
+		expect(itemJs).toContain("A25 F11: Foundry V14 API");
+		expect(itemJs).toContain("getCombatantsByToken");
+		let from = 0;
+		for (let i = 0; i < 2; i++) {
+			const npcIdx = itemJs.indexOf("defeated: true", from);
+			expect(npcIdx).toBeGreaterThan(-1);
+			from = npcIdx + 1;
+		}
+	});
+});
+
+describe("hooks.js: toughnessChange-Pfad (Zaehigkeit 0 und Stabilisierung)", () => {
+	it("Zaehigkeit 0: Karte danach NPC sofort tot, SC nur Sterbend-Condition", () => {
+		const gateIdx = hooksJs.indexOf("newToughness === 0 && oldToughness > 0");
+		expect(gateIdx).toBeGreaterThan(-1);
+		const block = hooksJs.slice(gateIdx, gateIdx + 2200);
+		expect(block).toContain("COMBAT.CHAT_DAMAGE_DYING");
+		const npcGate = block.indexOf('if (actor.type !== "character")');
+		expect(npcGate).toBeGreaterThan(-1);
+		const npcBlock = block.slice(npcGate, block.indexOf("} else {", npcGate));
+		expect(npcBlock).toContain("applyDeadOverlay(actor)");
+		const scBlock = block.slice(block.indexOf("} else {", npcGate), npcGate + 2200);
+		expect(scBlock).toContain('await actor.addCondition("dying")');
+		expect(scBlock).not.toContain("applyDeadOverlay");
+	});
+	it("Heilung ueber 0 stabilisiert: Sterbend weg, Marker-Reset, EINE Info-Zeile", () => {
+		const stabIdx = hooksJs.indexOf("sterbendStabilized");
+		expect(stabIdx).toBeGreaterThan(-1);
+		const block = hooksJs.slice(stabIdx, stabIdx + 1400);
+		expect(block).toContain('removeCondition("dying")');
+		expect(block).toContain("'system.nbrOfFailedDeathRoll': 0");
+		/*_Einheitliche Info (kein Doppel-Post je Zweig):*/
+		expect(block.match(/CHAT\.STABILIZED/g)).toHaveLength(1);
+		expect(block).toContain("sterbendStabilized = true");
+	});
+});
+
+describe("hooks.js: attributeChange-Pfad (Eigenschaft 0 und Revert)", () => {
+	it("Eigenschaft 0: NPC sofort tot (Karte + Overlay), SC Sterbend-Karte + Condition", () => {
+		const drainedIdx = hooksJs.indexOf("COMBAT.CHAT_ATTRIBUTE_DRAINED");
+		expect(drainedIdx).toBeGreaterThan(-1);
+		/*_Gate liegt VOR der NPC-Karte (NPC-Zweig zuerst):*/
+		const npcGateAbs = hooksJs.lastIndexOf('if (actor.type !== "character")', drainedIdx);
+		expect(npcGateAbs).toBeGreaterThan(-1);
+		expect(npcGateAbs).toBeLessThan(drainedIdx);
+		const block = hooksJs.slice(npcGateAbs, drainedIdx + 1600);
+		const npcGate = npcGateAbs - npcGateAbs;
+		const scIdx = block.indexOf("COMBAT.CHAT_ATTRIBUTE_DYING");
+		expect(scIdx).toBeGreaterThan(npcGate);
+		expect(block.slice(npcGate, block.indexOf("} else {", npcGate))).toContain("applyDeadOverlay(actor)");
+		const scBlock = block.slice(scIdx, scIdx + 500);
+		expect(scBlock).toContain('await actor.addCondition("dying")');
+		expect(scBlock).not.toContain("applyDeadOverlay");
+	});
+	it("C.2-Revert: Heilung ueber 0 hebt Sterbend UND Tot samt Overlay auf", () => {
+		const revertIdx = hooksJs.indexOf("flagData.attributeChange > 0");
+		expect(revertIdx).toBeGreaterThan(-1);
+		const block = hooksJs.slice(revertIdx, revertIdx + 1400);
+		const dyingBranch = block.slice(block.indexOf('hasCondition?.("dying")'), block.indexOf('} else if (actor.hasCondition?.("dead"))'));
+		expect(dyingBranch).toContain('removeCondition("dying")');
+		expect(dyingBranch).toContain('"system.nbrOfFailedDeathRoll": 0');
+		expect(dyingBranch).toContain("CHAT.STABILIZED");
+		const deadBranch = block.slice(block.indexOf('} else if (actor.hasCondition?.("dead"))'));
+		expect(deadBranch).toContain("removeDeadOverlay(actor)");
+		expect(deadBranch).toContain("CHAT.STABILIZED");
+	});
+	it("Helfer removeDeadOverlay existiert (loescht ALLE dead-Effekte)", () => {
+		const applyIdx = hooksJs.indexOf("async function applyDeadOverlay");
+		const rmIdx = hooksJs.indexOf("async function removeDeadOverlay");
+		expect(applyIdx).toBeGreaterThan(-1);
+		expect(rmIdx).toBeGreaterThan(applyIdx);
+		const block = hooksJs.slice(rmIdx, rmIdx + 500);
+		expect(block).toContain("statuses.has('dead')");
+	});
+});
+
+describe("symbcomms.js: GM-Karten-Bullets fuer Alternativen Schaden (Fix B)", () => {
+	it("gmCardToken wird aus flagData.tokenId aufgeloest (Name + Actor aus dem Token)", () => {
+		const tokIdx = commsJs.indexOf("const gmCardToken = flagData.tokenId");
+		expect(tokIdx).toBeGreaterThan(-1);
+		expect(commsJs).toContain("gmCardToken?.name");
+		expect(commsJs).toContain("gmCardToken?.actor");
+	});
+	it("attributeChange-Zweig: Label ueber getAttributeLabel, Schaden/Heilung getrennt", () => {
+		const branchIdx = commsJs.indexOf("flagData.attributeChange != null");
+		expect(branchIdx).toBeGreaterThan(-1);
+		const block = commsJs.slice(branchIdx, branchIdx + 1400);
+		expect(block).toContain("game.symbaroum.api.getAttributeLabel");
+		expect(block).toContain("AOE.GMCARD_ATTRIBUTE_DAMAGE");
+		expect(block).toContain("AOE.GMCARD_ATTRIBUTE_HEALING");
+		expect(block).toContain('value < 0 ? "AOE.GMCARD_ATTRIBUTE_DAMAGE" : "AOE.GMCARD_ATTRIBUTE_HEALING"');
+		expect(block).toContain("Math.abs(value)");
+	});
+});
+
+describe("i18n: die 7 neuen v1.2-Keys (Paritaet de/en)", () => {
+	const NEW_KEYS = [
+		"CONDITION.DYING",
+		"COMBAT.CHAT_ATTRIBUTE_DYING",
+		"CHAT.DEATH_REQUEST",
+		"CHAT.DEATH_REQUEST_BUTTON",
+		"MACRO.ALTDMG_DYING",
+		"AOE.GMCARD_ATTRIBUTE_DAMAGE",
+		"AOE.GMCARD_ATTRIBUTE_HEALING",
+	];
+	it("Alle 7 Keys existieren in de.json UND en.json mit nicht-leerem Wert", () => {
+		for (const key of NEW_KEYS) {
+			const de = lookup(deJson, key);
+			const en = lookup(enJson, key);
+			expect(de).toBeTruthy();
+			expect(en).toBeTruthy();
+		}
+	});
+	it("Bestandsschutz: CHAT.STABILIZED existiert weiterhin in beiden Sprachen", () => {
+		expect(lookup(deJson, "CHAT.STABILIZED")).toBeTruthy();
+		expect(lookup(enJson, "CHAT.STABILIZED")).toBeTruthy();
+	});
+});
+
+describe("Dialog-Layout v1.2 (Fix 4a, beide Designs)", () => {
+	it("dialog.hbs: Bonus-Feld ist EIGENE advantage-Zeile NACH der unveraenderten Checkbox-Zeile", () => {
+		const bonusIdx = dialogHbs.indexOf('class="advantage altdmg-bonus-line"');
+		expect(bonusIdx).toBeGreaterThan(-1);
+		const line = dialogHbs.slice(bonusIdx - 30, dialogHbs.indexOf("{{/if}}", bonusIdx));
+		expect(line).toContain('class="lblfavour"');
+		expect(line).toContain("DIALOG.ALTDAMAGE_BONUS");
+		expect(line).toContain('class="altdmgbonus-input"');
+		/*_Eigenstaendige Zeile: kein packageInfo im Bonus-Block:*/
+		expect(line).not.toContain("packageInfo");
+		const checkboxIdx = dialogHbs.indexOf('class="checkbox"', bonusIdx - 2500);
+		expect(checkboxIdx).toBeGreaterThan(-1);
+		expect(checkboxIdx).toBeLessThan(bonusIdx);
+	});
+	it("dialog-modern.hbs: Bonus-Feld ist EIGENE m-roll-check-Zeile NACH der Checkbox-Zeile", () => {
+		const bonusIdx = dialogModernHbs.indexOf('class="m-roll-check m-altdmg-bonus-line"');
+		expect(bonusIdx).toBeGreaterThan(-1);
+		const line = dialogModernHbs.slice(bonusIdx, dialogModernHbs.indexOf("{{/if}}", bonusIdx));
+		expect(line).toContain("DIALOG.ALTDAMAGE_BONUS");
+		expect(line).toContain('class="altdmgbonus-input"');
+		expect(line).not.toContain('class="checkbox"');
+		const checkboxIdx = dialogModernHbs.indexOf('class="checkbox"', bonusIdx - 2500);
+		expect(checkboxIdx).toBeGreaterThan(-1);
+		expect(checkboxIdx).toBeLessThan(bonusIdx);
+	});
+});
