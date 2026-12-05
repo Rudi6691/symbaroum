@@ -1,0 +1,44 @@
+{
+  "name": "Befestigung (Holz) (Fortification (wood))",
+  "type": "monster",
+  "system": {
+    "isObject": true,
+    "breakpoint": 20,
+    "creatureCategory": "",
+    "creatureSubtype": "",
+    "health": {
+      "toughness": {
+        "value": 50,
+        "max": 50,
+        "threshold": 0
+      }
+    },
+    "bio": {
+      "race": "",
+      "occupation": "",
+      "resistance": "",
+      "shadow": "",
+      "quote": "",
+      "age": "",
+      "height": "",
+      "weight": "",
+      "appearance": "",
+      "background": "",
+      "personalGoal": "",
+      "tactics": "",
+      "manner": ""
+    }
+  },
+  "items": [
+    {
+      "name": "Befestigung 15 (Fortification)",
+      "type": "armor",
+      "system": {
+        "baseProtection": "1d30",
+        "bonusProtection": ""
+      }
+    }
+  ],
+  "flags": {},
+  "_id": "NY7lZpcKapVfGtsi"
+}

@@ -26,6 +26,7 @@ import { aoeZoneEnter, aoeTriggerZone, aoeEndZone, aoeZoneRound, placeFreeZone, 
 // SL-DIALOG als oeffentlicher API-Pfad (Utility-Makro "Fallschaden"
 // und Zerstoerer-Adept-Schleuderungskarte), siehe item.js.
 import { applyFallDamage, openFallDamageDialog, mm2WebZoneEnter, mm2WebZoneExit } from './item.js';
+import { rootwallZoneEnter } from './rootwall.js';
 
 export class SymbaroumAPI
 {
@@ -79,6 +80,8 @@ export class SymbaroumAPI
         // Script-Behaviors (TOKEN_ENTER/TOKEN_EXIT) der Netz-Kachel
         this.mm2WebZoneEnter = mm2WebZoneEnter;
         this.mm2WebZoneExit = mm2WebZoneExit;
+        // MM-2a Commit 2: Wurzelwand-Aeste (Enter-Behavior, GM-routiert)
+        this.mm2RootwallZoneEnter = rootwallZoneEnter;
         this.aoeTriggerZone = aoeTriggerZone;
         this.aoeEndZone = aoeEndZone;
         this.aoeZoneRound = aoeZoneRound;

@@ -96,7 +96,9 @@ const bindFlag = (mm2Bind) => ({ mm2Bind });
 
 describe("Master-Bind: Quellen-Registry bindSources", () => {
 	it("fuehrt die bestehenden MM2-Quellen und den neuen Consumer fangend", () => {
-		expect(Object.keys(SYMBAROUM.bindSources).sort()).toEqual(["claws", "clawsMaster", "devoured", "earthbinding", "embrace", "entanglingvines", "fangend", "web"]);
+		/* MM-2a Commit 2: Quelle 'rootwall' (Wurzelwand-Meister, liberateRoller
+		   "victim", Netz-Muster) kommt hinzu. */
+		expect(Object.keys(SYMBAROUM.bindSources).sort()).toEqual(["claws", "clawsMaster", "devoured", "earthbinding", "embrace", "entanglingvines", "fangend", "rootwall", "web"]);
 	});
 
 	it("fangend: aktionsbasierter Rhythmus, ANGREIFER wuerfelt die Halte-Probe [Praezision<-Gewandtheit]", () => {
@@ -328,7 +330,9 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 		expect(hooksJs).toContain("probe.kind === 'fangend'");
 		expect(hooksJs).toContain("...bindFrameGmActions({");
 		expect(hooksJs).toContain("await bindFramePostWurfCard(wurfAttacker");
-		expect(hooksJs).toContain("bindFrameGmActions, bindFramePostWurfCard } from './item.js';");
+		/* MM-2a: der item.js-Import in hooks.js wurde um die Objekt-Engine- und
+		   13a-Helfer erweitert - der Anker folgt dem neuen Zeilenende. */
+		expect(hooksJs).toContain("bindFramePostWurfCard, isObjectActor, applyObjectToughnessChange, shapeshiftGrantFormItems, shapeshiftRemoveFormItems, shapeshiftSwapTokenImage, shapeshiftRestoreTokenImage } from './item.js';");
 	});
 
 	it("v1.3-B1: Abwahl-Checkbox im Waffenwuerfeldialog unterdrueckt den Rider komplett", () => {

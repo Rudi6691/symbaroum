@@ -1,0 +1,44 @@
+{
+  "name": "Schloss/Burg (Castle)",
+  "type": "monster",
+  "system": {
+    "isObject": true,
+    "breakpoint": 500,
+    "creatureCategory": "",
+    "creatureSubtype": "",
+    "health": {
+      "toughness": {
+        "value": 1000,
+        "max": 1000,
+        "threshold": 0
+      }
+    },
+    "bio": {
+      "race": "",
+      "occupation": "",
+      "resistance": "",
+      "shadow": "",
+      "quote": "",
+      "age": "",
+      "height": "",
+      "weight": "",
+      "appearance": "",
+      "background": "",
+      "personalGoal": "",
+      "tactics": "",
+      "manner": ""
+    }
+  },
+  "items": [
+    {
+      "name": "Befestigung 20 (Fortification)",
+      "type": "armor",
+      "system": {
+        "baseProtection": "1d40",
+        "bonusProtection": ""
+      }
+    }
+  ],
+  "flags": {},
+  "_id": "BFocIkCf7jhbBtvx"
+}

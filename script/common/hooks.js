@@ -12,7 +12,7 @@ import { ModernSheetConfig, MODERN_SHEET_DEFAULT_DESIGN, isModernDialogActive, m
 import { enrichTextEditors } from './enricher.js';
 
 import { SymbaroumActor, sumAttributeChangeEntries } from './actor.js';
-import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog, bindFrameGmActions, bindFramePostWurfCard } from './item.js';
+import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog, bindFrameGmActions, bindFramePostWurfCard, isObjectActor, applyObjectToughnessChange, shapeshiftGrantFormItems, shapeshiftRemoveFormItems, shapeshiftSwapTokenImage, shapeshiftRestoreTokenImage } from './item.js';
 // A28 Stufe 1: the round/DoT engine attaches its damage rolls to the tick card
 import { createRollData, getAttributeValue, getOwnerPlayer, createModifyTokenChatButton } from './roll.js';
 // A29: the maintain reminder is a small dialog, rendered via the system's
@@ -55,6 +55,7 @@ import { registerAmmoSettings } from './ammo.js';
 // mit Auto-Targeting aus dem Kraft-Item - Engine: aoe.js, Datenmodell
 // system.areaZone (template.json, additives Feld).
 import { registerAoeSettings, registerAoeHooks, aoeMaintainZoneRound, aoeFindZoneRegionFor, removeHymnZoneRegions, removeThornCloakZones, removeAuraZoneRegions } from './aoe.js';
+import { registerRootwallHooks } from './rootwall.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
 import { registerBrewSettings } from './brewing.js';
@@ -1612,6 +1613,83 @@ Hooks.on('deleteActiveEffect', async (effect) => {
 });
 
 /* ==================================================================
+   MM-2a Commit 3 = 13a (Rudolfs Bau-Freigabe 05.12.2026): Gestaltwandel
+   mit ECHTEN Form-Items + Form-Token-Bildtausch. Der Form-Marker
+   (Condition 'shapeshift', flagData {level, maintained, caster,
+   ability: 'shapeshift'}) steuert beides:
+   - createActiveEffect (Verwandeln): je Form-Qualitaet der Stufe, die
+     der Mystiker NICHT selbst gelernt hat, wird automatisch ein
+     Trait-Item Stufe I mit Herkunfts-Flag angelegt (item.js
+     shapeshiftGrantFormItems; die virtuelle Engine skippt diese
+     Referenzen, getItemModifierShapeshift); ist am Gestaltwandel-Item
+     ein Form-Token-Bild gepflegt, tauscht jedes aktive Token das
+     Bild (Original liegt im Token-Flag, Restore unten).
+   - deleteActiveEffect (Rueckverwandlung, Marker-Abbruch, Icon von
+     Hand entfernt): Form-Items raeumen sich selbst, das Token-Bild
+     wird zurueckgetauscht.
+   Der Marker-DoT (Regeneration), die Robust-Schwelle (robustBonus)
+   und die Sichtbarkeit (virtuelle Kacheln) bleiben unangetastet. */
+Hooks.on('createActiveEffect', async (effect) => {
+	const fd = effect?.getFlag?.(game.system.id, 'flagData');
+	if (fd?.ability !== 'shapeshift' || !effect.parent) return;
+	const actor = effect.parent;
+	const powerItem = actor.items?.find((it) => it.system?.reference === 'shapeshift') ?? null;
+	if (!powerItem) return;
+	try {
+		const granted = await shapeshiftGrantFormItems(actor, powerItem, Number(fd.level ?? 1));
+		if (granted.length > 0) {
+			ui.notifications.info(
+				game.i18n.format('POWER_SHAPESHIFT.NOTIFY_FORM_ITEMS', { count: granted.length })
+			);
+		}
+		const swapped = await shapeshiftSwapTokenImage(actor, powerItem);
+		if (swapped > 0) {
+			ui.notifications.info(game.i18n.format('POWER_SHAPESHIFT.NOTIFY_TOKEN_IMAGE', { count: swapped }));
+		}
+	} catch (formError) {
+		game.symbaroum.log('MM-2a 13a: Form-Item-Anlage fehlgeschlagen', formError);
+	}
+});
+
+Hooks.on('deleteActiveEffect', async (effect) => {
+	const fd = effect?.getFlag?.(game.system.id, 'flagData');
+	if (fd?.ability !== 'shapeshift' || !effect.parent) return;
+	const actor = effect.parent;
+	try {
+		const removed = await shapeshiftRemoveFormItems(actor);
+		if (removed > 0) {
+			ui.notifications.info(
+				game.i18n.format('POWER_SHAPESHIFT.NOTIFY_FORM_ITEMS_REMOVED', { count: removed })
+			);
+		}
+		await shapeshiftRestoreTokenImage(actor);
+	} catch (formError) {
+		game.symbaroum.log('MM-2a 13a: Form-Item-Raeumung fehlgeschlagen', formError);
+	}
+});
+
+/* MM-2a 13a Aufraeumdurchgang (Marker verloren - Import, Icon-Reset,
+   Actor-Loeschung zwischen den Sitzungen): Tokens mit gespeichertem
+   Original-Bild, deren Akteur KEINEN aktiven Gestaltwandel-Marker
+   mehr traegt, bekommen das Original zurueck (einmalig je Start). */
+Hooks.on('ready', async () => {
+	try {
+		for (const scene of game.scenes ?? []) {
+			for (const tokenDoc of scene.tokens ?? []) {
+				const original = await tokenDoc.getFlag?.('symbaroum', 'shapeshiftImg');
+				if (original === undefined || original === null) continue;
+				const actor = tokenDoc.actor;
+				if (actor?.hasCondition?.('shapeshift')) continue;
+				await tokenDoc.update({ 'texture.src': original });
+				await tokenDoc.unsetFlag('symbaroum', 'shapeshiftImg');
+			}
+		}
+	} catch (cleanupError) {
+		game.symbaroum.log('MM-2a 13a: Bild-Aufraeumdurchgang fehlgeschlagen', cleanupError);
+	}
+});
+
+/* ==================================================================
    A29 - Zug-Start-Maintain-Erinnerung (Rudolfs Idee; GO G1-G4, 23.10.)
    At the start of a combatant's turn the GM client scans the scene tokens
    for maintain symbols carrying this actor's author marker (A23
@@ -2116,6 +2194,9 @@ async function a29SocketHandler(message) {
    Zonen-Tick beendet abgelaufene Zonen (inkl. Symbol-Räumung) also
    RECHTZEITIG, bevor der Reminder-Scan hier die Maintain-Symbole sieht. */
 registerAoeHooks();
+/* MM-2a Commit 2: Wurzelwand-Hooks (Karten-Tasten + Regions-Raeumung,
+   Muster registerAoeHooks - alle Listener an einem Ort). */
+registerRootwallHooks();
 
 Hooks.on('updateCombat', async (combat, changed) => {
 	if (!game.user.isActiveGM) return;
@@ -2442,7 +2523,19 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						await applyDeadOverlay(actor);
 					}
 
-					if (flagData.toughnessChange) {
+					if (flagData.toughnessChange && isObjectActor(actor)) {
+						/* MM-2a Commit 1 (Rudolfs Bau-Freigabe 05.12.2026):
+						   Objekt-Buchungspfad (RAW "Schaden an Gebaeuden"):
+						   Rundensumme je Kampfrunde, Bruchpunkt-Ueberschrei-
+						   tung = sofort zerstoert, Zaehigkeit 0 = Bresche
+						   (1W4 Angreifer je Runde), KEIN Tot-Overlay, keine
+						   Sterbend-Mechanik; Wurzelwand-Raeumung laeuft ueber
+						   rootwall.js (item.js applyObjectToughnessChange).
+						   Der Standard-Block darunter bleibt Objekten
+						   verschlossen (Guard isObjectActor). */
+						await applyObjectToughnessChange(actor, token, flagData.toughnessChange);
+					}
+					if (flagData.toughnessChange && !isObjectActor(actor)) {
 						// A25 F9: capture the value BEFORE the update - every
 						// automated action that brings an actor DOWN to 0
 						// toughness now marks it heavily wounded like the

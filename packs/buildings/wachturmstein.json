@@ -1,0 +1,44 @@
+{
+  "name": "Wachturm (Stein) (Watchtower (stone))",
+  "type": "monster",
+  "system": {
+    "isObject": true,
+    "breakpoint": 5,
+    "creatureCategory": "",
+    "creatureSubtype": "",
+    "health": {
+      "toughness": {
+        "value": 40,
+        "max": 40,
+        "threshold": 0
+      }
+    },
+    "bio": {
+      "race": "",
+      "occupation": "",
+      "resistance": "",
+      "shadow": "",
+      "quote": "",
+      "age": "",
+      "height": "",
+      "weight": "",
+      "appearance": "",
+      "background": "",
+      "personalGoal": "",
+      "tactics": "",
+      "manner": ""
+    }
+  },
+  "items": [
+    {
+      "name": "Befestigung 20 (Fortification)",
+      "type": "armor",
+      "system": {
+        "baseProtection": "1d40",
+        "bonusProtection": ""
+      }
+    }
+  ],
+  "flags": {},
+  "_id": "0VD7LZSTz6fJAYvh"
+}

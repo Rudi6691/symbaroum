@@ -50,6 +50,24 @@
         </div>
     </div>
 
+    {{!-- MM-2a Commit 1 (Rudolfs Bau-Freigabe 05.12.2026): Objekt-Sektion
+        (nur Monster) - Objekt-Kennzeichen + Bruchpunkt fuer die RAW-
+        Regeln "Schaden an Gebaeuden" (keine Verteidigungsprobe,
+        Befestigung, Bruchpunkt-Rundensumme, Bresche 1W4; Details
+        siehe Auslieferungsdoc). Bruchpunkt 0 = halbe Zaehigkeit. --}}
+    {{#ife actor.type 'monster'}}
+    <div class="m-bio-cats">
+        <div class="m-field">
+            <label for="{{id}}-system.isObject" data-tooltip="{{localize "OBJECT.INFO_IS_OBJECT"}}">{{localize "OBJECT.FIELD_IS_OBJECT"}}</label>
+            <input id="{{id}}-system.isObject" name="system.isObject" type="checkbox" {{checked system.isObject}} />
+        </div>
+        <div class="m-field">
+            <label for="{{id}}-system.breakpoint" data-tooltip="{{localize "OBJECT.INFO_BREAKPOINT"}}">{{localize "OBJECT.FIELD_BREAKPOINT"}}</label>
+            <input id="{{id}}-system.breakpoint" name="system.breakpoint" type="number" min="0" value="{{system.breakpoint}}" />
+        </div>
+    </div>
+    {{/ife}}
+
     <div class="m-box">
         <div class="m-box-h"><span>{{localize "BIO.APPEARANCE"}}</span></div>
         <div class="m-box-b m-prose">

@@ -154,7 +154,9 @@
         "manner": ""
       },
       "creatureCategory": "",
-      "creatureSubtype": ""
+      "creatureSubtype": "",
+      "isObject": false,
+      "breakpoint": 0
     }
   },
   "Item": {
@@ -311,6 +313,7 @@
         "areaZone"
       ],
       "material": "",
+      "formTokenImage": "",
       "description": "",
       "reference": "",
       "novice": {

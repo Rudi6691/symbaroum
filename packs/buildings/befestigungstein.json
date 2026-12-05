@@ -1,0 +1,44 @@
+{
+  "name": "Befestigung (Stein) (Fortification (stone))",
+  "type": "monster",
+  "system": {
+    "isObject": true,
+    "breakpoint": 50,
+    "creatureCategory": "",
+    "creatureSubtype": "",
+    "health": {
+      "toughness": {
+        "value": 200,
+        "max": 200,
+        "threshold": 0
+      }
+    },
+    "bio": {
+      "race": "",
+      "occupation": "",
+      "resistance": "",
+      "shadow": "",
+      "quote": "",
+      "age": "",
+      "height": "",
+      "weight": "",
+      "appearance": "",
+      "background": "",
+      "personalGoal": "",
+      "tactics": "",
+      "manner": ""
+    }
+  },
+  "items": [
+    {
+      "name": "Befestigung 10 (Fortification)",
+      "type": "armor",
+      "system": {
+        "baseProtection": "1d20",
+        "bonusProtection": ""
+      }
+    }
+  ],
+  "flags": {},
+  "_id": "q2d7yCelcMmnfw6Q"
+}

@@ -100,3 +100,21 @@
                 {{/if}}
             </div>
         </div>
+
+{{!-- MM-2a Commit 3 (13a, Rudolfs Bau-Freigabe 05.12.2026):
+    Form-Token-Bild (Pflegefeld, nur Gestaltwandel, GM-only im Zonen-Tab):
+    Bild-Pfad des Tokens in Bestiengestalt - beim Verwandeln tauschen
+    alle aktiven Tokens das Bild (Original liegt im Token-Flag), bei
+    der Rueckverwandlung oder einem verlorenen Marker stellt ein
+    Restore-Hook das Original wieder her. Leer = kein Bildtausch. --}}
+{{#ife system.reference "shapeshift"}}
+<div class="m-box">
+    <div class="m-box-h"><span>{{localize "POWER_SHAPESHIFT.FORM_IMAGE_TITLE"}}</span></div>
+    <div class="m-box-b">
+        <div class="m-inline-field">
+            <label for="{{id}}-system.formTokenImage" data-tooltip="{{localize "POWER_SHAPESHIFT.INFO_FORM_TOKEN_IMAGE"}}">{{localize "POWER_SHAPESHIFT.FIELD_FORM_TOKEN_IMAGE"}}</label>
+            <input id="{{id}}-system.formTokenImage" name="system.formTokenImage" type="text" value="{{system.formTokenImage}}" placeholder="{{localize "POWER_SHAPESHIFT.PLACEHOLDER_FORM_TOKEN_IMAGE"}}" />
+        </div>
+    </div>
+</div>
+{{/ife}}

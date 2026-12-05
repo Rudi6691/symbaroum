@@ -855,7 +855,26 @@ export async function damageRollWithDiceParams(functionStuff, critSuccess, attac
       if(damageModFormula != ""){
         newRollDmgString += damageModFormula
       }
-      if(!functionStuff.ignoreArm){
+      // MM-2a Commit 1 (Rudolfs Bau-Freigabe 05.12.2026): Objekt-Engine -
+      // Befestigung = Ruestung des Objekts (Vault "Schaden an Gebaeu-
+      // den"): Zerstoerende Angriffe (objectWrecking, gesetzt in
+      // attackResult: Waffenqualitaet 'wrecking' oder Zerstoerer-
+      // Meister mit natuerlichem Angriff) ignorieren sie KOMPLETT,
+      // alle anderen Angriffe ziehen sie IMMER ab - auch panzer-
+      // brechende (ignoreArm) wirken gegen Objekte nicht (RAW), der
+      // No-Op bekommt sein eigenes Etikett.
+      if(functionStuff.targetIsObject){
+        if(functionStuff.objectWrecking){
+          damageAutoParams += ", " + game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_WRECKING');
+        }
+        else{
+          newRollDmgString += " - " + functionStuff.targetData.actor.system.combat.protectionNpc.toString();
+          if(functionStuff.ignoreArm){
+            damageAutoParams += ", " + game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_OBJECT_NO_PIERCE');
+          }
+        }
+      }
+      else if(!functionStuff.ignoreArm){
         newRollDmgString += " - " + functionStuff.targetData.actor.system.combat.protectionNpc.toString();
       }
     }

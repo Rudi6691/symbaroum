@@ -1698,6 +1698,16 @@ export class SymbaroumItem extends Item {
     if (formLevel === 0) return;
     this.system.isIntegrated = true;
     if (formLevel >= 2) {
+      /* MM-2a Commit 3 (13a): SKIP-GATES - existiert ein ECHTES Form-
+         Grant-Item (hasFormGrantItem) mit der Referenz, wirkt dessen
+         eigener Merkmals-Integrationspfad; die virtuelle Form-Engine
+         ueberspringt den Block komplett (kein Doppelschutz). Ohne
+         Grant (Alt-Marker vor der Item-Anlage, abgewaehlter Marker-
+         Wiederanstieg ohne Items) bleibt der virtuelle Bestandsschutz
+         wie bisher. */
+      if (hasFormGrantItem(this.actor, "armored")) {
+        // echtes Gepanzert-Item wirkt selbst (kein virtueller Doppler)
+      } else {
       /* "Natuerliche Waffe" v1.1 (Q2-Sichtbarkeit, Rudolfs Hausregel):
          Die Form-Gepanzert wirkt als GESAMTSTUFE statt pauschal als
          1W4-Zweitwahl - ohne eigenes Gepanzert-Merkmal bleibt es
@@ -1719,6 +1729,13 @@ export class SymbaroumItem extends Item {
           }
         }
       }
+      }
+      /* MM-2a 13a: SKIP-GATE Natuerliche Waffe - echtes Form-Grant-
+         Item wirkt selbst (eigener Integrationspfad), virtueller Block
+         aus (kein Doppelschutz). */
+      if (hasFormGrantItem(this.actor, "naturalweapon")) {
+        // echtes Natuerliche-Waffe-Item wirkt selbst
+      } else {
       /* "Natuerliche Waffe" v1 (Rudolfs Entscheidung 4; v1.1-Hausregel-
          Bestaetigung): Die Form erhoeht die MERKMALS-ZEILE um eine
          Stufe zusaetzlich (RAW-Leiter
@@ -1747,6 +1764,7 @@ export class SymbaroumItem extends Item {
           base.diceUpgrade = 2; // unbewaffnete Waffe +1 Stufe (Natürliche Waffe I)
           combatMods.weapons[weapons[i].id].package[0].member.push(base);
         }
+      }
       }
     }
   }
@@ -4244,6 +4262,18 @@ export class SymbaroumItem extends Item {
     return base;
   }
 
+  /* MM-2a Commit 2 (Rudolfs Bau-Freigabe 05.12.2026, RAW: Wurzelwand,
+     Monsterkodex): Klickbare Kachel ohne Wurf (CASTING_NOT, Web-Muster)
+     - die Ergebnis-Funktion rootwallWallResult (Dispatcher unten)
+     platziert die Wurzelwand (rootwall.js: Region mit Bewegungs-
+     restriction, Objekt-Actor mit Token, Wurzelwand-Karte mit
+     Aeste-Taste). Novize Aktion aktiv, Meister Aktion frei - die
+     Aktionsbuchung bleibt SL-Verantwortung. */
+  traitSetupRootwall(base) {
+    base.casting = game.symbaroum.config.CASTING_NOT;
+    return base;
+  }
+
   traitSetupGrapplingtongue(base) {
     base.casting = game.symbaroum.config.CASTING_NOT;
     return base;
@@ -5906,6 +5936,11 @@ function getPowerResultFunction(functionStuff) {
   switch (functionStuff.ability?.reference) {
     case "web":
       return mm2WebFlow;
+    /* MM-2a Commit 2: Wurzelwand (CASTING_NOT, Web-Muster) - der Klick
+       platziert die Wand ohne Wurf (rootwall.js, placement + Karte +
+       Objekt-Actor); keine Wurfeldialog, keine Kette. */
+    case "rootwall":
+      return rootwallWallResult;
     /* MM-Paket 2 v1.2 Cross-Flag-Waffen (Konzept Runde 3, Teil A - Commit 1,
        Rudolfs Entscheidung A-3 "Kachel behalten"): Kachel-Klick oeffnet den
        STANDARD-Waffendialog der Cross-Waffe - dieselbe Zeile wie im Kampf-Tab,
@@ -10272,6 +10307,132 @@ function mm2RobustLevel(actor) {
   return getActorAbilityLevel(actor, "robust");
 }
 
+/* ==================================================================
+   MM-2a Commit 3 = 13a (Rudolfs Bau-Freigabe 05.12.2026, Konzept
+   Idee (i) + Form-Bildtausch): ECHTE Trait-Items fuer Form-Qualitaeten,
+   die der Mystiker NICHT selbst gelernt hat. Auto-Anlage Stufe I beim
+   Verwandeln (Marker-Setup, hooks.js createActiveEffect), Auto-
+   Entfernung bei der Rueckverwandlung (deleteActiveEffect); Herkunfts-
+   Nachweis flags.symbaroum.formGrant {sourceItemUuid, powerLevel}.
+   Die virtuelle Engine (getItemModifierShapeshift) ueberspringt die
+   Referenz-Blocke, sobald ein Form-Grant-Item existiert (kein
+   Doppelschutz) - das echte Item wirkt ueber seinen eigenen
+   Merkmals-Integrationspfad (Gepanzert I, Natuerliche Waffe I,
+   Robust I). Regeneration bleibt Marker-DoT (das echte Item ist
+   reine Anzeige), Robust-Schwelle bleibt Marker-robustBonus
+   (actor.js, kein Doppler). */
+export function shapeshiftFormQualitiesForLevel(level) {
+  const lvl = Number(level ?? 0);
+  if (lvl < 2) return [];
+  const references = ["armored", "naturalweapon"];
+  if (lvl >= 3) references.push("regeneration", "robust");
+  return references;
+}
+
+/* Hat der Akteur ein Form-Grant-Item MIT DIESER Referenz (Herkunfts-
+   flag gesetzt)? Rein, testbar: items kann ein Array oder die Foundry-
+   Collection sein. */
+export function hasFormGrantItem(actorOrItems, reference) {
+  const items = Array.isArray(actorOrItems)
+    ? actorOrItems
+    : actorOrItems?.items
+      ? Array.from(actorOrItems.items)
+      : [];
+  return items.some(
+    (item) =>
+      String(item?.system?.reference ?? "") === String(reference) &&
+      !!item?.flags?.symbaroum?.formGrant
+  );
+}
+
+/* Auto-Anlage beim Verwandeln: je Form-Qualitaet der Stufe, die der
+   Akteur NICHT selbst besitzt, ein Trait-Item Stufe I mit Herkunfts-
+   flag. Rueckgabe: angelegte Referenzen (fuer die Chat-Zeile). */
+export async function shapeshiftGrantFormItems(actor, powerItem, level) {
+  const granted = [];
+  if (!actor?.createEmbeddedDocuments) return granted;
+  const references = shapeshiftFormQualitiesForLevel(level);
+  for (const reference of references) {
+    if (getActorAbilityLevel(actor, reference) > 0) continue;
+    const labelKey = game.symbaroum.config.traitsList?.[reference];
+    const label = labelKey ? game.i18n.localize(labelKey) : reference;
+    await actor.createEmbeddedDocuments("Item", [
+      {
+        name: `${label} (${game.i18n.localize("POWER_SHAPESHIFT.FORM_ITEM_SUFFIX")})`,
+        type: "trait",
+        system: {
+          description: game.i18n.format("POWER_SHAPESHIFT.FORM_ITEM_DESCRIPTION", { powername: powerItem?.name ?? "" }),
+          reference,
+          novice: { isActive: true, action: "", description: "" },
+          adept: { isActive: false, action: "", description: "" },
+          master: { isActive: false, action: "", description: "" },
+          marker: false,
+        },
+        flags: {
+          symbaroum: {
+            formGrant: { sourceItemUuid: powerItem?.uuid ?? null, powerLevel: Number(level ?? 1) },
+          },
+        },
+      },
+    ]);
+    granted.push(reference);
+  }
+  return granted;
+}
+
+/* Auto-Entfernung bei der Rueckverwandlung: ALLE Form-Grant-Items des
+   Akteurs (unabhaengig von der Quelle - auch verwaiste Grants ohne
+   noch existierendes Kraft-Item raeumen sich selbst). */
+export async function shapeshiftRemoveFormItems(actor) {
+  if (!actor?.items || typeof actor.deleteEmbeddedDocuments !== "function") return 0;
+  const orphans = Array.from(actor.items).filter((item) => !!item?.flags?.symbaroum?.formGrant);
+  if (orphans.length === 0) return 0;
+  await actor.deleteEmbeddedDocuments("Item", orphans.map((item) => item.id));
+  return orphans.length;
+}
+
+/* Form-Token-Bildtausch (Pflegefeld formTokenImage am Gestaltwandel-
+   Item): jedes AKTIVE Token des Akteurs bekommt das Form-Bild, das
+   Original liegt als Token-Flag flags.symbaroum.shapeshiftImg (Restore
+   bei Rueckverwandlung/verwaisten Markern, hooks.js). */
+export async function shapeshiftSwapTokenImage(actor, powerItem) {
+  const img = String(powerItem?.system?.formTokenImage ?? "").trim();
+  if (!img) return 0;
+  let swapped = 0;
+  for (const token of actor.getActiveTokens?.() ?? []) {
+    const doc = token?.document;
+    if (!doc?.id) continue;
+    const current = doc.texture?.src ?? doc.img ?? "";
+    if (current === img) continue;
+    const existing = await doc.getFlag?.("symbaroum", "shapeshiftImg");
+    if (existing === undefined || existing === null) {
+      await doc.setFlag("symbaroum", "shapeshiftImg", current);
+    }
+    await doc.update({ "texture.src": img });
+    swapped += 1;
+  }
+  return swapped;
+}
+
+/* Ruecktausch des Original-Bilds (Rueckverwandlung oder Aufraeum-
+   durchgang): nur Tokens mit gesetztem Original-Flag. */
+export async function shapeshiftRestoreTokenImage(actorOrTokenDoc) {
+  let restored = 0;
+  const tokenDocs = Array.isArray(actorOrTokenDoc)
+    ? actorOrTokenDoc
+    : actorOrTokenDoc?.getActiveTokens
+      ? (actorOrTokenDoc.getActiveTokens?.() ?? []).map((t) => t?.document).filter((d) => !!d)
+      : [actorOrTokenDoc].filter((d) => !!d?.id);
+  for (const doc of tokenDocs) {
+    const original = await doc.getFlag?.("symbaroum", "shapeshiftImg");
+    if (original === undefined || original === null) continue;
+    await doc.update({ "texture.src": original });
+    await doc.unsetFlag("symbaroum", "shapeshiftImg");
+    restored += 1;
+  }
+  return restored;
+}
+
 /* MM-Paket 2 v1.2 Cross-Flag-Waffen (Konzept Runde 3, Teil A - Commit 1):
    Der Kachel-Klick sucht die VORBEREITETE Cross-Waffe in
    actor.system.weapons (v1.1-Nachtest-D1-Lernweis bleibt bestehen:
@@ -10387,6 +10548,14 @@ export async function mm2PostLiberateCard(
    Zone PLUS Geschosse je Belieben. */
 async function mm2WebFlow(_null, functionStuff) {
   return mm2WebZonePlace(functionStuff);
+}
+
+/* MM-2a Commit 2: duenner Delegations-Wrapper auf das rootwall-Modul
+   (dynamischer Import wie aoe.js->item.js, kein Kreis-Import im
+   Modul-Graph); aufgerufen aus dem Merkmals-Dispatcher oben. */
+async function rootwallWallResult(_null, functionStuff) {
+  const { rootwallWallPlace } = await import("./rootwall.js");
+  return rootwallWallPlace(functionStuff);
 }
 
 /* Behavior-Skripte der Netzzone (Region-Script-Behaviors, V14-Typname
@@ -14457,6 +14626,112 @@ export function getExceptionalAttributeTitle(item) {
   return game.i18n.format("ABILITY.EXATTRIBUTE_TITLE", { attribute: label });
 }
 
+/* ==================================================================
+   MM-2a Commit 1 (Rudolfs Bau-Freigabe 05.12.2026): Objekt-Engine -
+   RAW "Schaden an Gebaeuden" (APG, Vault-Abgleich). Ein Monster-Actor
+   mit Objekt-Kennzeichen (system.isObject) ist ein ZERSTOERBARES
+   OBJEKT: Zaehegkeit (O) = Strukturpunkte, Bruchpunkt = Rundenschaden-
+   Limit, Befestigung = Ruestung des Objekts (Ruestungs-Item,
+   baseProtection; NSC-Festwert npcFixedFromSides macht Befestigung 5
+   zu 1W10, 10 zu 1W20, 15 zu 1W30, 20 zu 1W40). RAW-Festpunkte:
+   - KEINE Verteidigungsprobe gegen Objekte: Angriffe treffen
+     automatisch (attackResult setzt den Erfolg je Wurf), ein Kritischer
+     Erfolg entfaellt (kein Wurf), Schmerz/prone entfaellt.
+   - Zerstoerende Angriffe (Waffenqualitaet 'wrecking' oder Zerstoerer-
+     Meister mit natuerlichem Angriff) ignorieren die Befestigung; ALLE
+     anderen Angriffe ziehen sie IMMER ab, panzerbrechende Faehigkeiten
+     sind gegen Objekte wirkungslos (Verbraucher roll.js).
+   - Bruchpunkt: Ueberschreitet die SCHADENSSUMME DER RUNDE den
+     Bruchpunkt, ist das Objekt sofort zerstoert (Buchungspfad unten,
+     applyObjectToughnessChange, aufgerufen aus dem GM-Anwenden-Handler
+     hooks.js). Default-Bruchpunkt = halbe Zaehegkeit (RAW-Formel), die
+     Gebaeude-Compendium-Packs und die Wurzelwand tragen ihre
+     TABELLENWERTE explizit im Feld system.breakpoint.
+   - Zaehegkeit (O) 0: das Objekt ist zugaenglich (Bresche, pro Runde
+     dringen 1W4 Angreifer ein) - Chat-Meldung, KEIN Tot-Overlay, keine
+     Bedingung "Tot", keine Sterbend-Mechanik. */
+export function isObjectActor(actor) {
+  return actor?.type === "monster" && actor?.system?.isObject === true;
+}
+
+/* Effektiver Bruchpunkt eines Objekt-Actors: explizites Feld (Tabellen-
+   wert), sonst Haelfte der Zaehegkeit (RAW "die Haelfte seiner
+   Zaehegkeit (O)"). */
+export function getObjectBreakpoint(actor) {
+  if (!isObjectActor(actor)) return 0;
+  const explicit = Number(actor.system?.breakpoint ?? 0);
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  return Math.ceil(Number(actor.system?.health?.toughness?.max ?? 0) / 2);
+}
+
+/* Reine Rundensummen-Logik (testbar ohne Foundry): Zustand
+   {round, total} am Actor-Flag flags.symbaroum.objectDamage. Schaden
+   (negativer Betrag) summiert sich innerhalb derselben Kampfrunde,
+   ein Rundenwechsel startet bei 0; Heilung und andere Buchungen
+   summieren NICHT, setzen aber auch nichts zurueck (RAW: "den ganzen
+   Schaden in dieser Runde"). Ohne Kampf bleibt die Runde konstant 0,
+   die Summe laeuft szenenweit bis zum ersten Kampf. */
+export function objectDamageNextState(state, change, round) {
+  const currentRound = Number(round ?? 0);
+  const sameRound = Number(state?.round ?? 0) === currentRound;
+  const prevTotal = sameRound ? Math.max(0, Number(state?.total ?? 0)) : 0;
+  const changeValue = Number(change ?? 0);
+  const damage = changeValue < 0 ? -changeValue : 0;
+  return { round: currentRound, total: prevTotal + damage };
+}
+
+/* Bruchpunkt-Ueberschreitung: strikt GROESSER als der Bruchpunkt
+   (RAW "ueberschritten wird"), 0-Breakpoints blockieren nie. */
+export function objectBreakpointExceeded(total, breakpoint) {
+  const bp = Number(breakpoint ?? 0);
+  if (bp <= 0) return false;
+  return Number(total ?? 0) > bp;
+}
+
+/* Buchungspfad fuer Objekte (Hooks-GM-Anwenden-Karte, toughnessChange-
+   Eintrag): Rundensumme fortschreiben, Zaehegkeit buchen, dann
+   - Bruchpunkt ueberschritten: Objekt SOFORT ZERSTOERT (Karte, kein
+     Overlay; Wurzelwand-Raeumung ueber rootwall.js, no-op sonst).
+   - Zaehegkeit 0 (Bresche): ZUGAENGLICH-Karte mit 1W4 Angreifern je
+     Runde; Wurzelwand endet auch hier (durchbrochene Wand), normale
+     Gebaeude bleiben als Objekt stehen (SL entscheidet weiter).
+   - sonst: stiller SL-Fortschritt (Rundenschaden vs Bruchpunkt). */
+export async function applyObjectToughnessChange(actor, token, change) {
+  if (!isObjectActor(actor)) return;
+  const oldToughness = Number(actor.system?.health?.toughness?.value ?? 0);
+  const maxToughness = Number(actor.system?.health?.toughness?.max ?? 0);
+  const newToughness = Math.max(0, Math.min(maxToughness, oldToughness + Number(change ?? 0)));
+  const round = game.combat?.active ? Number(game.combat.round ?? 0) : 0;
+  const prevState = (await actor.getFlag("symbaroum", "objectDamage")) ?? { round: 0, total: 0 };
+  const nextState = objectDamageNextState(prevState, change, round);
+  await actor.setFlag("symbaroum", "objectDamage", nextState);
+  await actor.update({ "system.health.toughness.value": newToughness });
+  const objectName = token?.name ?? actor.name ?? "";
+  const breakpoint = getObjectBreakpoint(actor);
+  if (objectBreakpointExceeded(nextState.total, breakpoint)) {
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
+      content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.symbaroum.htmlEscape(objectName)}${game.i18n.localize("OBJECT.CHAT_DESTROYED")}</p></div></div></div>`,
+    });
+    const { rootwallObjectDestroyed } = await import("./rootwall.js");
+    await rootwallObjectDestroyed(actor, false);
+    return;
+  }
+  if (newToughness === 0 && oldToughness > 0) {
+    const breachRoll = await new Roll("1d4").evaluate();
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
+      content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.symbaroum.htmlEscape(objectName)}${game.i18n.format("OBJECT.CHAT_BREACH", { count: breachRoll.total ?? 0 })}</p></div></div></div>`,
+    });
+    const { rootwallObjectDestroyed } = await import("./rootwall.js");
+    await rootwallObjectDestroyed(actor, true);
+    return;
+  }
+  if (Number(change ?? 0) < 0) {
+    ui.notifications.info(game.i18n.format("OBJECT.NOTIFY_ROUND_SUM", { name: objectName, total: nextState.total, breakpoint }));
+  }
+}
+
 async function attackResult(rollData, functionStuff) {
   let namesForText = { actorname: functionStuff.actingCharName, targetname: functionStuff.targetData?.name ?? "" };
   let damage;
@@ -14589,6 +14864,26 @@ async function attackResult(rollData, functionStuff) {
     functionStuff.introText = functionStuff.introText + game.i18n.localize("COMBAT.CHAT_CHEAPSHOT_STRIKE");
   }
 
+  /* MM-2a Commit 1: Objekt-Engine-Angriffsseite. Ziel ist ein
+     zerstoerbares Objekt (system.isObject): keine Verteidigungsprobe
+     (automatischer Treffer je Wurf unten), Zerstoerend-Aktivierung und
+     Panzerbrechend-No-Op gegen die Befestigung (Verbraucher
+     damageRollWithDiceParams, roll.js), kein Schmerz/prone, kein
+     Tot-Overlay. Zerstoernd (RAW Befestigung): Waffenqualitaet
+     'wrecking' ODER Zerstoerer-Meister mit natuerlichem Angriff. */
+  const targetIsObject = isObjectActor(functionStuff.targetData?.actor);
+  functionStuff.targetIsObject = targetIsObject;
+  functionStuff.objectWrecking = false;
+  if (targetIsObject) {
+    if (!functionStuff.isAlternativeDamage) {
+      const wreckingQuality =
+        functionStuff.weapon?.system?.qualities?.wrecking ?? functionStuff.weapon?.qualities?.wrecking ?? false;
+      const wreckerMasterNatural =
+        getActorAbilityLevel(functionStuff.actor, "wrecker") >= 3 && isNaturalAttack(functionStuff.weapon);
+      functionStuff.objectWrecking = wreckingQuality === true || wreckerMasterNatural;
+      functionStuff.introText = functionStuff.introText + game.i18n.localize("COMBAT.CHAT_OBJECT_NO_DEFENSE");
+    }
+  }
   for (let rollDataElement of rollData) {
     rolls = rolls.concat(rollDataElement.rolls);
 
@@ -14600,7 +14895,16 @@ async function attackResult(rollData, functionStuff) {
     // drehung (Etikett gehoert dem Wuerfelnden) steckt in
     // getRollResultLevelKey (roll.js). Der schlichte Erfolg/Fehlschlag
     // bleibt ohne Zusatzetikett.
-    const faLevelKey = getRollResultLevelKey(rollDataElement, functionStuff.resistRoll);
+    /* MM-2a Objekt-Engine: Objekte werden OHNE Verteidigungsprobe
+       getroffen (RAW: nur Schaden) - der Wurf gilt automatisch als
+       Erfolg, Kritischer Erfolg/Ergebnisstufen entfallen (kein Wurf
+       gegen ein Objekt). */
+    if (targetIsObject) {
+      rollDataElement.trueActorSucceeded = true;
+      rollDataElement.hasSucceed = true;
+      rollDataElement.critSuccess = false;
+    }
+    const faLevelKey = targetIsObject ? "CHAT.SUCCEED" : getRollResultLevelKey(rollDataElement, functionStuff.resistRoll);
     if (faLevelKey !== "CHAT.SUCCEED" && faLevelKey !== "CHAT.FAILED") {
       rollDataElement.resultText += " - " + game.i18n.localize(faLevelKey);
     }
@@ -14661,8 +14965,9 @@ async function attackResult(rollData, functionStuff) {
       let finalDmg = altDamageRoll
         ? { damage: damage.roll.total, text: game.i18n.localize("COMBAT.CHAT_ALTDAMAGE_NO_ARMOR") }
         : await mathDamageProt(functionStuff.targetData.actor, damage.roll.total, { mysticalWeapon: mysticalWeapon });
-      // pain (damage > toughness treshold)
-      pain = pain || checkPainEffect(functionStuff, finalDmg.damage);
+      // pain (damage > toughness treshold) - MM-2a Objekt-Engine: Objekte
+      // kennen keinen Schmerz, kein prone-Symbol
+      pain = pain || (!targetIsObject && checkPainEffect(functionStuff, finalDmg.damage));
       rollDataElement.dmg = finalDmg.damage;
       rollDataElement.dmgFormula += finalDmg.text;
       if (functionStuff.corruptingattack != "" && rollDataElement.dmg > 0) {
@@ -14739,6 +15044,13 @@ async function attackResult(rollData, functionStuff) {
          im normalen Angriff unveraendert sofort. */
       if (functionStuff.isAlternativeDamage) {
         // stumm: kein targetDies, kein Flag, kein Text (siehe Kommentar)
+      } else if (targetIsObject) {
+        /* MM-2a Objekt-Engine: KEIN "sterbend", KEIN Tot-Overlay, KEINE
+           defeated-Markierung - Bresche/Zerstoerung entscheidet die
+           Buchung (applyObjectToughnessChange: Rundensumme, Bruchpunkt,
+           Bresche 1W4). Die toughnessChange-Buchung unten laeuft ganz
+           normal. */
+        damageFinalText = functionStuff.targetData.name + game.i18n.localize("OBJECT.CHAT_DAMAGE_OBJECT");
       } else if (functionStuff.targetData.actor?.type === "player") {
         targetDies = true;
         damageFinalText = functionStuff.targetData.name + game.i18n.localize("COMBAT.CHAT_DAMAGE_DYING");

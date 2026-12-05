@@ -1,0 +1,44 @@
+{
+  "name": "Festung (Fortress)",
+  "type": "monster",
+  "system": {
+    "isObject": true,
+    "breakpoint": 250,
+    "creatureCategory": "",
+    "creatureSubtype": "",
+    "health": {
+      "toughness": {
+        "value": 500,
+        "max": 500,
+        "threshold": 0
+      }
+    },
+    "bio": {
+      "race": "",
+      "occupation": "",
+      "resistance": "",
+      "shadow": "",
+      "quote": "",
+      "age": "",
+      "height": "",
+      "weight": "",
+      "appearance": "",
+      "background": "",
+      "personalGoal": "",
+      "tactics": "",
+      "manner": ""
+    }
+  },
+  "items": [
+    {
+      "name": "Befestigung 20 (Fortification)",
+      "type": "armor",
+      "system": {
+        "baseProtection": "1d40",
+        "bonusProtection": ""
+      }
+    }
+  ],
+  "flags": {},
+  "_id": "OBqD8CWaEoWFaZHZ"
+}

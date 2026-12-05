@@ -2289,6 +2289,17 @@ SYMBAROUM.bindSources = {
     rhythm: "round",
     liberateRoller: "victim",
   },
+  /* MM-2a Commit 2 (Rudolfs Bau-Freigabe 05.12.2026, RAW Wurzelwand
+     Meister): Opfer rollt die Befreiungs-[ST<-ST]-Probe selbst
+     (liberateRoller "victim", Netz-Muster), Karte je Runde; die Wand
+     endet (zerstoert/verschoben) = Fessel loest automatisch
+     (rootwall.js releaseRootwallBinds). */
+  rootwall: {
+    conditionId: "bind",
+    labelKey: "TRAIT_LABEL.ROOTWALL",
+    rhythm: "round",
+    liberateRoller: "victim",
+  },
   claws: {
     conditionId: "bind",
     labelKey: "TRAIT_LABEL.PREHENSILECLAWS",

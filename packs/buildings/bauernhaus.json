@@ -1,0 +1,44 @@
+{
+  "name": "Bauernhaus (Farmhouse)",
+  "type": "monster",
+  "system": {
+    "isObject": true,
+    "breakpoint": 5,
+    "creatureCategory": "",
+    "creatureSubtype": "",
+    "health": {
+      "toughness": {
+        "value": 10,
+        "max": 10,
+        "threshold": 0
+      }
+    },
+    "bio": {
+      "race": "",
+      "occupation": "",
+      "resistance": "",
+      "shadow": "",
+      "quote": "",
+      "age": "",
+      "height": "",
+      "weight": "",
+      "appearance": "",
+      "background": "",
+      "personalGoal": "",
+      "tactics": "",
+      "manner": ""
+    }
+  },
+  "items": [
+    {
+      "name": "Befestigung 10 (Fortification)",
+      "type": "armor",
+      "system": {
+        "baseProtection": "1d20",
+        "bonusProtection": ""
+      }
+    }
+  ],
+  "flags": {},
+  "_id": "2dzzXgheO4hwvyX1"
+}

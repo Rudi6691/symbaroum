@@ -38,6 +38,15 @@
 			"module": "symbaroum",
 			"type": "Item",
 			"banner": "systems/symbaroum/asset/image/symbaroum-compendium-banner.webp"
+		},
+		{
+			"name": "buildings",
+			"label": "Gebaeude / Buildings (Objekt-Engine MM-2a)",
+			"path": "packs/buildings",
+			"system": "symbaroum",
+			"module": "symbaroum",
+			"type": "Actor",
+			"banner": "systems/symbaroum/asset/image/symbaroum-compendium-banner.webp"
 		}
 	],
 	"languages": [
