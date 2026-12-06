@@ -24,7 +24,7 @@ describe("MM-2a v1.3 A: IGN_ARMOR-Anhang im Normalisierungs-Muster (Komma-Fix)",
   it("haengt das Etikett hinter der ign-arm-Checkbox ueber die ternary-Normalisierung an", () => {
     const line = src.split("\n").find((entry) => entry.includes("CHAT_DMG_PARAMS_IGN_ARMOR"));
     expect(line).toBeDefined();
-    expect(line).toContain("if(ignoreArm)");
+    expect(line).toContain("if(ignoreArm && !isObjectActor(ecData.targetData?.actor))");
     expect(line).toContain("ecData.autoParams = (ecData.autoParams ?");
     expect(line).toMatch(/replace\(\/\[,\\s\]\+\$\//);
   });

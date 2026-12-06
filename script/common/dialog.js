@@ -1,5 +1,5 @@
 import { getOwnerPlayer, createResistRollChatButton, rollDeathTest } from './roll.js';
-import { buildRolls, isAxeArtistWeapon, getActorAbilityLevel, getActivePoisonCoatGrade, getPendingWeaponCoat, setPendingWeaponCoat, wipeWeaponPoisonCoats, isWeaponPoisonDose, resolveWeaponPoisonChoice } from './item.js';
+import { buildRolls, isAxeArtistWeapon, getActorAbilityLevel, getActivePoisonCoatGrade, getPendingWeaponCoat, setPendingWeaponCoat, wipeWeaponPoisonCoats, isWeaponPoisonDose, resolveWeaponPoisonChoice, isObjectActor } from './item.js';
 import { symbDialog } from './symbDialog.js';
 import { isModernDialogActive, modernDialogClasses } from './modernSheetConfig.js';
 // Segen & Lasten S2 (Rudolfs „Leg los“, 06.11.2026): Kontext-Zeilen im
@@ -981,7 +981,13 @@ export async function prepareRollAttribute(actor, attributeName, armor, weapon, 
                Labels oben, dialog.js 778/855) - vorher haengte das
                Ignoriert-Ruestung-Etikett ohne Trenner an eventuellem
                Vorinhalt an (z. B. "Zerstörend[Ignoriert Rüstung] ,"). */
-            if(ignoreArm) ecData.autoParams = (ecData.autoParams ? ecData.autoParams.replace(/[,\s]+$/, "") + ", " : "") + game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_IGN_ARMOR');
+            /* MM-2a v1.3-Nachtrag (Rudolfs Rueckfrage 06.12.): bei Objekt-
+               Zielen bleibt das Ignoriert-Ruestung-Etikett weg - die
+               Befestigung wird dort ohnehin abgezogen (bzw. von
+               Zerstoernd ignoriert); der Ausnahmefall erklaert das
+               eigene Objekt-Etikett in roll.js (OBJECT_NO_PIERCE),
+               vorher doppelt sich beides im subText. */
+            if(ignoreArm && !isObjectActor(ecData.targetData?.actor)) ecData.autoParams = (ecData.autoParams ? ecData.autoParams.replace(/[,\s]+$/, "") + ", " : "") + game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_IGN_ARMOR');
           }
           if(askAttackNb){
             let radioSelection = html[0].querySelectorAll(`input[name='attNbRadio']`);
