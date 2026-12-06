@@ -870,7 +870,13 @@ export async function damageRollWithDiceParams(functionStuff, critSuccess, attac
         else{
           newRollDmgString += " - " + functionStuff.targetData.actor.system.combat.protectionNpc.toString();
           if(functionStuff.ignoreArm){
-            damageAutoParams += ", " + game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_OBJECT_NO_PIERCE');
+            /* MM-2a v1.3 (Teil C, Rudolfs Freigabe 06.12.): das reine
+               Info-Etikett (kein Formelterm) wandert in den subText-
+               Kanal hinter den Waffennamen (functionStuff.autoParams,
+               Merge item.js) - die Schadensmodifikator-Zeile ist
+               zurueckgebaut; Komma-Normalisierung nach dem Dialog-
+               Muster (dialog.js 778/855). */
+            functionStuff.autoParams = (functionStuff.autoParams ? functionStuff.autoParams.replace(/[,\s]+$/, "") + ", " : "") + game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_OBJECT_NO_PIERCE');
           }
         }
       }

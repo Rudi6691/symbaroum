@@ -14,7 +14,8 @@
  *    Meister +regeneration+robust, Novize leer.
  *  - hasFormGrantItem: nur Referenz MIT Herkunfts-Flag.
  *  - shapeshiftGrantFormItems: nur NICHT selbst gelernte Qualitaeten,
- *    Stufe I (novice.isActive), Herkunfts-Flag sourceItemUuid.
+ *    Stufe I (novice.isActive), Herkunfts-Flag sourceItemUuid, v1.3
+ *    Teil E: Icon der Gestaltwandel-Kraft (powerItem.img).
  *  - shapeshiftRemoveFormItems: raeumt ALLE Grant-Items (auch Verwaiste).
  *  - Token-Bildtausch: Original liegt im Token-Flag, Restore hebt es
  *    auf und leert das Flag; ohne Flag kein Restore (Fremd-Token).
@@ -150,6 +151,26 @@ describe("MM-2a 13a: shapeshiftGrantFormItems", () => {
     expect(byReference.armored.system.bonusProtection).toBeUndefined();
     expect(byReference.naturalweapon.system.bonusProtection).toBeUndefined();
     expect(byReference.regeneration.system.bonusProtection).toBeUndefined();
+  });
+  it("MM-2a v1.3 Teil E: Form-Grants uebernehmen das Icon der Gestaltwandel-Kraft", async () => {
+    const captured = [];
+    const actor = {
+      items: [],
+      async createEmbeddedDocuments(_type, dataArray) {
+        captured.push(...dataArray);
+        return dataArray;
+      },
+    };
+    const granted = await shapeshiftGrantFormItems(
+      actor,
+      { uuid: "power-e1", name: "Gestaltwandel", img: "icons/magic/shapeshift.webp" },
+      3,
+    );
+    expect(granted).toEqual(["armored", "naturalweapon", "regeneration", "robust"]);
+    expect(captured.length).toBe(4);
+    for (const data of captured) {
+      expect(data.img).toBe("icons/magic/shapeshift.webp");
+    }
   });
   it("ohne createEmbeddedDocuments (leckere Leere) bleibt still", async () => {
     const granted = await shapeshiftGrantFormItems({}, { uuid: "p" }, 3);

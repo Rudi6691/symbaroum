@@ -976,7 +976,12 @@ export async function prepareRollAttribute(actor, attributeName, armor, weapon, 
           if(askIgnoreArmor){
             ignoreArm = html[0].querySelector("#ignarm-"+did).checked;
             ecData.ignoreArm = ignoreArm;
-            if(ignoreArm) ecData.autoParams += game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_IGN_ARMOR') + ", ";
+            /* MM-2a v1.3 (Teil A, Rudolfs Freigabe 06.12.): Komma-
+               Normalisierung (gleicher Ausdruck wie bei den Paket-
+               Labels oben, dialog.js 778/855) - vorher haengte das
+               Ignoriert-Ruestung-Etikett ohne Trenner an eventuellem
+               Vorinhalt an (z. B. "Zerstörend[Ignoriert Rüstung] ,"). */
+            if(ignoreArm) ecData.autoParams = (ecData.autoParams ? ecData.autoParams.replace(/[,\s]+$/, "") + ", " : "") + game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_IGN_ARMOR');
           }
           if(askAttackNb){
             let radioSelection = html[0].querySelectorAll(`input[name='attNbRadio']`);

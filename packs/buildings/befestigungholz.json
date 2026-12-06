@@ -35,7 +35,8 @@
       "type": "armor",
       "system": {
         "baseProtection": "1d30",
-        "bonusProtection": ""
+        "bonusProtection": "",
+        "state": "active"
       }
     }
   ],

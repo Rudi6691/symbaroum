@@ -1,7 +1,7 @@
 /*
  * MM-2a v1.2-Hotfix statischer Riegel (Rudolfs Freigabe 06.12.2026):
- * H1 combat.hbs Template-Scope-Fix (@root fuer hasDmgMod/damageRollMod,
- *    Upstream-Zeile war in #each toter Code), H2 CSS Dark-Theme-Kontrast
+ * H1 combat.hbs Schadensmodifikator-Zeile zurueckgebaut (v1.3 Punkt C;
+ *    der v1.2-Fix machte sie zunaechst @root-scoped), H2 CSS Dark-Theme-Kontrast
  *    fuer die freigegebene Zeile, H3 item.js Kreuz-bewusster
  *    Robust-Waffen-Filter (Punkt 6a), H4 item.js keine robustPreselect-
  *    Vorbelegung mehr (Punkt 6b). Statisch im Stil von
@@ -14,19 +14,18 @@ import { readFileSync } from "node:fs";
 
 const readSrc = (rel) => readFileSync(repoPath(rel), "utf8");
 
-describe("MM-2a v1.2 H1: combat.hbs Schadensmodifikator-Zeile ist @root-scoped", () => {
+describe("MM-2a v1.3 C: combat.hbs Schadensmodifikator-Zeile zurueckgebaut", () => {
   const src = readSrc("template/chat/combat.hbs");
-  it("referenziert @root.hasDmgMod und @root.damageRollMod", () => {
-    expect(src).toContain("{{#if @root.hasDmgMod}}");
-    expect(src).toContain("{{@root.damageRollMod}}");
+  it("enthaelt weder hasDmgMod noch damageRollMod mehr (v1.2-Zeile entfernt)", () => {
+    expect(src).not.toContain("hasDmgMod");
+    expect(src).not.toContain("damageRollMod");
   });
-  it("enthaelt keine unpraefixierten Varianten mehr (toter-Code-Rueckfall)", () => {
-    expect(src).not.toContain("{{#if hasDmgMod}}");
-    expect(src).not.toContain("{{damageRollMod}}");
+  it("dokumentiert den Rueckbau als Handlebars-Kommentar vor der Formelzeile", () => {
+    expect(src).toContain("Schadensmodifikator-Zeile zurueckgebaut");
   });
 });
 
-describe("MM-2a v1.2 H2: Dark-Theme-Kontrast der Schadensmodifikator-Zeile", () => {
+describe("MM-2a v1.2 H2: Dark-Theme-Kontrast der p-Elemente in combat-/ability-Karten", () => {
   it("erzwingt color black fuer nackte p in combat- und ability-Karten", () => {
     const css = readSrc("css/symbaroum.css");
     expect(css).toContain(".symbaroum.chat.combat p,");

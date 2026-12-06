@@ -26,9 +26,7 @@
         </div>
         <h4>{{rollDataElement.resultText}}</h4>
         {{#if rollDataElement.hasDamage}}
-        {{#if @root.hasDmgMod}}
-        <p>{{@root.damageRollMod}}</p>
-        {{/if}}
+        {{!-- MM-2a v1.3 (Punkt C, Rudolfs Freigabe 06.12.): Schadensmodifikator-Zeile zurueckgebaut (toter Upstream-Alt-Code; relevante Etiketten laufen ueber die Formelzeile bzw. hinter dem Waffennamen im subText-Kanal). --}}
         <div class="finalTxt">{{rollDataElement.dmgFormula}}
         </div>
         <div class="finalTxt">

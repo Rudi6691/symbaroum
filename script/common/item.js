@@ -669,6 +669,20 @@ export class SymbaroumItem extends Item {
         this.system.isIntegrated = true;
         combatMods.weapons[weapons[i].id].package[0].member.push(base);
       }
+      /* MM-2a v1.3 (Teil B, Rudolfs Freigabe 06.12.): Waffenqualitaet
+         Zerstoerend - Label-Paket (preselect, OHNE Mechanik-Mitglieder,
+         Muster getItemModifierWrecker "wreckerquality"): die Karte zeigt
+         "Zerstoerend" hinter dem Waffennamen (Dialog-Paket-Label ->
+         ecData.autoParams -> subText-Merge), die WIRKUNG (Ruestung und
+         Befestigung ignorieren, RAW) setzt der Einheits-Konsumer in
+         attackResult (wreckingActive). */
+      if (this.system.qualities.wrecking) {
+        const pack = this._getPackageFormat(game.i18n.localize("QUALITY.WRECKING"));
+        pack.mm2TraitRef = "wreckerquality";
+        pack.preselect = true;
+        pack.member = [];
+        combatMods.weapons[weapons[i].id].package.push(pack);
+      }
       if (this.system.qualities.precise) {
         // Add 1
         let base = this._getBaseFormat();
@@ -10387,6 +10401,11 @@ export async function shapeshiftGrantFormItems(actor, powerItem, level) {
       {
         name: `${label} (${game.i18n.localize("POWER_SHAPESHIFT.FORM_ITEM_SUFFIX")})`,
         type: "trait",
+        /* MM-2a v1.3 (Teil E, Rudolfs Nachlese-Punkt 1): Icon der Gestalt-
+           wandel-Kraft uebernehmen - die temporaeren Form-Merkmale zeigen
+           damit das Gestaltwandel-Icon statt des Default-Merkmal-Icons;
+           ohne Kraft-Icon (undefined) greift der Foundry-Default. */
+        img: powerItem?.img,
         system: {
           description: game.i18n.format("POWER_SHAPESHIFT.FORM_ITEM_DESCRIPTION", { powername: powerItem?.name ?? "" }),
           reference,
@@ -14769,8 +14788,6 @@ async function attackResult(rollData, functionStuff) {
   let damageTot = 0;
   let damageText = "";
   let damageFinalText = "";
-  let damageRollMod = "";
-  let hasDmgMod = "false";
   let attackNumber = 1;
   let mysticalWeapon = functionStuff.weapon.qualities.mystical;
   let corruptionDmgFormula = "";
@@ -14897,18 +14914,29 @@ async function attackResult(rollData, functionStuff) {
      Panzerbrechend-No-Op gegen die Befestigung (Verbraucher
      damageRollWithDiceParams, roll.js), kein Schmerz/prone, kein
      Tot-Overlay. Zerstoernd (RAW Befestigung): Waffenqualitaet
-     'wrecking' ODER Zerstoerer-Meister mit natuerlichem Angriff. */
+     'wrecking' ODER Zerstoerer-Meister mit natuerlichem Angriff.
+     MM-2a v1.3 (Teil B, Rudolfs Freigabe 06.12.): Zerstoernd wirkt
+     nach RAW IMMER gegen Befestigungen UND Ruestungen - gegen
+     normale Ziele setzt der Konsumer dasselbe ignoreArm-Flag, das
+     auch die Dialog-Checkbox "Ruestung ignorieren" setzt (beide
+     Pfade: SC-statisch, NSC-ausgewuerfelt); das Anzeige-Label
+     "Zerstoerend" laeuft ueber das Dialog-Label-Paket (Trait- und
+     Qualitaets-Seite identisch, siehe getItemModifierWrecker und
+     _getOwnWeaponBonuses). */
   const targetIsObject = isObjectActor(functionStuff.targetData?.actor);
   functionStuff.targetIsObject = targetIsObject;
   functionStuff.objectWrecking = false;
-  if (targetIsObject) {
-    if (!functionStuff.isAlternativeDamage) {
-      const wreckingQuality =
-        functionStuff.weapon?.system?.qualities?.wrecking ?? functionStuff.weapon?.qualities?.wrecking ?? false;
-      const wreckerMasterNatural =
-        getActorAbilityLevel(functionStuff.actor, "wrecker") >= 3 && isNaturalAttack(functionStuff.weapon);
-      functionStuff.objectWrecking = wreckingQuality === true || wreckerMasterNatural;
+  if (!functionStuff.isAlternativeDamage) {
+    const wreckingQuality =
+      functionStuff.weapon?.system?.qualities?.wrecking ?? functionStuff.weapon?.qualities?.wrecking ?? false;
+    const wreckerMasterNatural =
+      getActorAbilityLevel(functionStuff.actor, "wrecker") >= 3 && isNaturalAttack(functionStuff.weapon);
+    const wreckingActive = wreckingQuality === true || wreckerMasterNatural;
+    if (targetIsObject) {
+      functionStuff.objectWrecking = wreckingActive;
       functionStuff.introText = functionStuff.introText + game.i18n.localize("COMBAT.CHAT_OBJECT_NO_DEFENSE");
+    } else if (wreckingActive) {
+      functionStuff.ignoreArm = true;
     }
   }
   for (let rollDataElement of rollData) {
@@ -14986,8 +15014,10 @@ async function attackResult(rollData, functionStuff) {
       attackNumber += 1;
       rollDataElement.dmgFormula = game.i18n.localize("WEAPON.DAMAGE") + ": " + damage.roll._formula;
       rollDataElement.damageTooltip = new Handlebars.SafeString(await damage.roll.getTooltip());
-      damageRollMod = game.i18n.localize("COMBAT.CHAT_DMG_PARAMS") + damage.autoParams;
-      hasDmgMod = damage.autoParams.length > 0 ? true : false;
+      /* MM-2a v1.3 (Teil C, Rudolfs Freigabe 06.12.): die Schadensmodi-
+         fikator-Zeile ist zurueckgebaut; damage.autoParams bleibt als
+         toter Datenfluss unangetastet (roll.js), die Anzeige-Etiketten
+         laufen ueber die Formelzeile bzw. den subText-Kanal. */
       //damage reduction (Undead trait, swarm...)
       let finalDmg = altDamageRoll
         ? { damage: damage.roll.total, text: game.i18n.localize("COMBAT.CHAT_ALTDAMAGE_NO_ARMOR") }
@@ -15154,8 +15184,6 @@ async function attackResult(rollData, functionStuff) {
     rigged: rollData[0]?.rigged ?? 0,
     rollString: await formatRollString(rollData[0], functionStuff.targetData.hasTarget, rollData[0].modifier, { freeModifier: functionStuff.freeModifier ?? 0, boonLineChain: functionStuff.boonLineChain ?? [] }),
     hasDamage: hasDamage,
-    hasDmgMod: hasDmgMod,
-    damageRollMod: damageRollMod,
     damageText: damageText,
     damageFinalText: damageFinalText,
     printPoison: false,
@@ -17605,7 +17633,6 @@ export async function standardPowerResult(rollData, functionStuff) {
     damageText: damageText,
     damageRollResult: damageRollResult,
     dmgFormula: dmgFormula,
-    damageRollMod: "",
     damageTooltip: damageTooltip,
     damageFinalText: damageFinalText,
     haveCorruption: haveCorruption,
