@@ -778,3 +778,47 @@ describe("NW v1.1 Datenbasis (i18n: Form-Kachel-Kennung)", () => {
 		}
 	});
 });
+
+/* -------------------------------------------- */
+/*  MM-2a v1.1: NatKrieger/Korruptionsangriff   */
+/*  über isNaturalAttack (Naht-Klasse Rohfeld)  */
+/* -------------------------------------------- */
+
+describe("MM-2a v1.1 NatKrieger/Korruptionsangriff (Zentral-Gate statt Roh-Referenz)", () => {
+	it("Natürlicher Krieger trifft die Merkmals-Zeile (reference naturalweapon, kein SL-Feld)", () => {
+		const nw = makeTraitItem({ id: "nw13", level: 1 });
+		const unarmed = makeWeaponItem({ id: "waffe13", name: "Waffenlos" });
+		const warrior = makeTraitItem({ id: "nk1", reference: "naturalwarrior", level: 1, name: "Natürlicher Krieger" });
+		const combatMods = buildCombatMods([nw, unarmed]);
+		SymbaroumItem.prototype.getItemModifierNaturalwarrior.call(warrior, combatMods, [], [nw, unarmed], []);
+		const rowMembers = combatMods.weapons.nw13.package[0].member;
+		expect(rowMembers.some((m) => m.type === SYMBAROUM.DAM_DICEUPGRADE && m.diceUpgrade === 2)).toBe(true);
+		/* Bestandsschutz: die Waffenlos-Waffe bleibt ebenfalls Ziel. */
+		expect(combatMods.weapons.waffe13.package[0].member.some((m) => m.type === SYMBAROUM.DAM_DICEUPGRADE && m.diceUpgrade === 2)).toBe(true);
+	});
+
+	it("Korruptionsangriff trifft die Merkmals-Zeile (1d4 auf Novize-Stufe I)", () => {
+		const nw = makeTraitItem({ id: "nw14", level: 1 });
+		const corruptor = makeTraitItem({ id: "ca1", reference: "corruptingattack", level: 1, name: "Korruptionsangriff" });
+		const combatMods = buildCombatMods([nw]);
+		SymbaroumItem.prototype.getItemModifierCorruptingattack.call(corruptor, combatMods, [], [nw], []);
+		const rowMembers = combatMods.weapons.nw14.package[0].member;
+		expect(rowMembers.some((m) => m.type === SYMBAROUM.CORRUPTION_DAMAGE && m.damage === "1d4")).toBe(true);
+	});
+
+	it("Bestandsschutz: Nicht-natürliche Waffen bleiben draussen (Schwert 1handed)", () => {
+		const sword = makeWeaponItem({ id: "schwert13", name: "Schwert", reference: "1handed", baseDamage: "1d8" });
+		const warrior = makeTraitItem({ id: "nk2", reference: "naturalwarrior", level: 1, name: "Natürlicher Krieger" });
+		const combatMods = buildCombatMods([sword]);
+		SymbaroumItem.prototype.getItemModifierNaturalwarrior.call(warrior, combatMods, [], [sword], []);
+		expect(combatMods.weapons.schwert13.package[0].member.length).toBe(0);
+	});
+
+	it("SL-Pflege 'short' an der Merkmals-Zeile hebt die Zuordnung ab (Wert-Gate)", () => {
+		const nw = makeTraitItem({ id: "nw15", level: 1, system: { weaponReference: "short" } });
+		const warrior = makeTraitItem({ id: "nk3", reference: "naturalwarrior", level: 1, name: "Natürlicher Krieger" });
+		const combatMods = buildCombatMods([nw]);
+		SymbaroumItem.prototype.getItemModifierNaturalwarrior.call(warrior, combatMods, [], [nw], []);
+		expect(combatMods.weapons.nw15.package[0].member.length).toBe(0);
+	});
+});

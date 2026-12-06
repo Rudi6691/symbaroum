@@ -1176,7 +1176,11 @@ export class SymbaroumActor extends Actor {
 				(row) =>
 					row.id !== item.id &&
 					!row.system.isStackableArmor &&
-					(row.type === "armor" || /[0-9]d[0-9]+/.test(row.system?.baseProtection ?? ""))
+					/* MM-2a v1.1 (Punkt 13b, Rudolfs Freigabe 05.12.): EFFEKTIVER
+					   Grund-Schutz statt Rohfeld - stufenautomatische Gepanzert-
+					   Zeilen (v2.1-Kanonik, LEERES SL-Feld) sind jetzt Ziele des
+					   Robust-Bonus, genau wie SL-gepflegte Signatur-Zeilen. */
+					(row.type === "armor" || /[0-9]d[0-9]+/.test(this._getEffectiveCrossBaseProtection(row)))
 			);
 			// (a) Bonus-Schutz
 			if (bonus !== "") {

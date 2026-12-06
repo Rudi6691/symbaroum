@@ -111,9 +111,16 @@
 <div class="m-box">
     <div class="m-box-h"><span>{{localize "POWER_SHAPESHIFT.FORM_IMAGE_TITLE"}}</span></div>
     <div class="m-box-b">
+{{!-- MM-2a v1.1 (Rudolfs Freigabe 05.12.): FilePicker statt nacktem
+    Textfeld - der Kern-Filepicker (Foundry-V13+-Web-Component
+    <file-picker>) öffnet den Medienbrowser und schreibt den gewählten
+    Pfad in das verknüpfte Eingabefeld (for = Input-Id); das Textfeld
+    bleibt als Formular-Feld (name=system.formTokenImage) erhalten,
+    direkte Pfad-Eingabe bleibt möglich. --}}
         <div class="m-inline-field">
             <label for="{{id}}-system.formTokenImage" data-tooltip="{{localize "POWER_SHAPESHIFT.INFO_FORM_TOKEN_IMAGE"}}">{{localize "POWER_SHAPESHIFT.FIELD_FORM_TOKEN_IMAGE"}}</label>
             <input id="{{id}}-system.formTokenImage" name="system.formTokenImage" type="text" value="{{system.formTokenImage}}" placeholder="{{localize "POWER_SHAPESHIFT.PLACEHOLDER_FORM_TOKEN_IMAGE"}}" />
+            <file-picker type="image" for="{{id}}-system.formTokenImage"></file-picker>
         </div>
     </div>
 </div>

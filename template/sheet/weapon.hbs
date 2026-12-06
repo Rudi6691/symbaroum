@@ -176,7 +176,7 @@
                     {{#each qualities as | quality |}}
                     <div class="{{#if_even @index}}rightcolumn{{else}}leftcolumn{{/if_even}}">
                         <label for="{{id}}-system.qualities.{{quality}}">{{qualitylocalize quality}}{{#with (lookup @root.quality_secret_labels quality)}} <span class="trad-secret-chip" data-tooltip="{{this}}"><i class="fas fa-lock"></i></span>{{/with}}</label>
-                        <input id="{{id}}-system.qualities.{{quality}}" name="system.qualities.{{quality}}" type="checkbox" value="flexible" {{checked (lookup ../system.qualities quality)}}/>
+                        <input id="{{id}}-system.qualities.{{quality}}" name="system.qualities.{{quality}}" type="checkbox" {{checked (lookup ../system.qualities quality)}}/>
                     </div>
                     {{/each}}
                 </div>
@@ -186,7 +186,7 @@
                     {{#each compatibilities as | compatibility |}}
                     <div class="{{#if_even @index}}rightcolumn{{else}}leftcolumn{{/if_even}}">
                         <label for="{{id}}-system.qualities.{{compatibility}}">{{qualitylocalize compatibility}}{{#with (lookup @root.quality_secret_labels compatibility)}} <span class="trad-secret-chip" data-tooltip="{{this}}"><i class="fas fa-lock"></i></span>{{/with}}</label>
-                        <input id="{{id}}-system.qualities.{{compatibility}}" name="system.qualities.{{compatibility}}" type="checkbox" value="flexible" {{checked (lookup ../system.qualities compatibility)}}/>
+                        <input id="{{id}}-system.qualities.{{compatibility}}" name="system.qualities.{{compatibility}}" type="checkbox" {{checked (lookup ../system.qualities compatibility)}}/>
                     </div>
                     {{/each}}
                 </div>

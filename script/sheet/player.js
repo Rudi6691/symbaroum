@@ -25,7 +25,7 @@ import {
 } from '../common/container.js';
 // "Natürliche Waffe" v1.1 (Q2-Sichtbarkeit): Form-Qualitäten der aktiven
 // Gestalt als virtuelle Merkmals-Kacheln (Hausregel-Gesamtstufe).
-import { shapeshiftFormQualities, getExceptionalAttributeTitle } from '../common/item.js';
+import { shapeshiftFormQualities, hasFormGrantItem, getExceptionalAttributeTitle } from '../common/item.js';
 // AP2 Stapeln (Merge-on-Drop): Drops auf Behälterzeilen mergen mit einem
 // identischen Stapel INNERHALB des Behälters, statt ein zweites Item anzulegen.
 import { isStackableItem, mergeStackDrop, splitStackItem } from '../common/stacking.js';
@@ -718,8 +718,17 @@ export class PlayerSheet extends SymbaroumActorSheet {
 		   eigenem Merkmal erscheint die Form-Kachel ZUSÄTZLICH ("doppelt")
 		   und zeigt die HAUSREGEL-Gesamtstufe (eigenes Merkmal +1, Deckel
 		   Stufe III); die Engine wirkt in item.js/actor.js (Gepanzert-Wahl,
-		   Zeilen-Boost, Marker-DoT, Schwellen-Bonus). */
-		const formTiles = shapeshiftFormQualities(this.actor).map((quality) => ({
+		   Zeilen-Boost, Marker-DoT, Schwellen-Bonus).
+		   MM-2a v1.1 (Punkt 11, Rudolfs Freigabe 05.12.): Kachel-Aus-
+		   blendung bei vorhandenem Form-Grant-Item - sobald ein ECHTES
+		   Form-Item die Qualität vertritt (flags.symbaroum.formGrant,
+		   MM-2a Commit 3), entfällt die virtuelle Kachel dieser Referenz
+		   (das echte Item trägt die Anzeige selbst); Kachel BLEIBT für
+		   selbst gelernte Merkmale ohne Form-Item (Hausregel-Gesamtstufe
+		   sichtbar machen). */
+		const formTiles = shapeshiftFormQualities(this.actor)
+			.filter((quality) => !hasFormGrantItem(this.actor, quality.reference))
+			.map((quality) => ({
 			id: `shapeshift-form-${quality.reference}`,
 			virtual: true,
 			name: localize(quality.labelKey),

@@ -1269,6 +1269,20 @@ export class SymbaroumMacros {
 				command: "game.symbaroum.macros.addAlternativeDamage();",
 				img: "icons/svg/stoned.svg",
 			},
+			{
+				// MM-2a v1.1 (Punkt 6, Rudolfs Freigabe 05.12.): Qualitaets-
+				// Normalisierung als GM-Utility-Makro - die Waffen-/Ruestungs-
+				// Qualitaets-Checkboxen trugen bis v1.1 value="flexible"
+				// ohne data-dtype, Foundry V14 speicherte angehakte Quali-
+				// taeten deshalb als STRING. Das Template speichert ab v1.1
+				// echte Booleans; dieses Makro holt ALTDATEN worldsweit nach
+				// (Welt-Items + alle Inventare). GM-only, idempotent,
+				// wiederholbar - schon normalisierte Items erscheinen nicht
+				// mehr.
+				name: game.i18n.localize("MACRO.QUALITIES_NORMALIZE_NAME"),
+				command: "game.symbaroum.macros.qualitiesNormalize();",
+				img: "icons/svg/checkmark.svg",
+			},
 		];
 		for (const def of utilities) {
 			// create only once, never overwrite an edited macro
@@ -1868,6 +1882,108 @@ export class SymbaroumMacros {
 		});
 	}
 
+
+	/**********************************************
+	 * MM-2a v1.1 (Punkt 6, Rudolfs Freigabe 05.12.): Qualitaets-
+	 * Normalisierung - bis v1.1 trugen die Waffen-/Ruestungs-Qualitaets-
+	 * Checkboxen value="flexible" ohne data-dtype, Foundry V14 speichert
+	 * angehakte Qualitaeten deshalb als STRING ("flexible"); die Templates
+	 * speichern ab v1.1 echte Booleans. Dieses Makro holt ALTDATEN nach:
+	 * "flexible" und "true" -> true, "false" -> false; Booleans und null
+	 * bleiben unberuehrt, unbekannte Strings werden NICHT angefasst
+	 * (angezeigt bleibt nur die konvertierte Vorschau). Erfasst Welt-Items
+	 * UND Inventar-Items aller Welt-Akteure (Muster priceBaseMigration),
+	 * Vorschau-Dialog mit Besitzer-Label, idempotent, GM only.
+	 * Run as a script macro or from the console:
+	 * game.symbaroum.macros.qualitiesNormalize()
+	 */
+	async qualitiesNormalize() {
+		if (!game.user.isGM) {
+			ui.notifications.warn(game.i18n.localize("MACRO.GM_ONLY"));
+			return;
+		}
+		const gearTypes = ["weapon", "armor"];
+		const entries = [];
+		for (const item of game.items) {
+			if (gearTypes.includes(item.type)) entries.push({ item, owner: null });
+		}
+		for (const actor of game.actors) {
+			for (const item of actor.items) {
+				if (gearTypes.includes(item.type)) entries.push({ item, owner: actor.name });
+			}
+		}
+		/* Konvertierungs-Vorschau je Item: nur STRING-Artefakte ("flexible"
+		   aus der Checkbox-value, "true"/"false" aus aelteren Submits). */
+		const convert = (qualities) => {
+			const changes = {};
+			for (const [key, value] of Object.entries(qualities ?? {})) {
+				if (typeof value !== "string") continue;
+				if (value === "flexible" || value === "true") changes[key] = true;
+				else if (value === "false") changes[key] = false;
+			}
+			return changes;
+		};
+		const items = entries
+			.map((e) => ({ ...e, changes: convert(e.item.system?.qualities) }))
+			.filter((e) => Object.keys(e.changes).length > 0)
+			.sort(
+				(a, b) =>
+					(a.owner ?? "").localeCompare(b.owner ?? "") ||
+					a.item.name.localeCompare(b.item.name)
+			);
+		if (items.length === 0) {
+			ui.notifications.info(game.i18n.localize("MACRO.QUALITIES_NORMALIZE_NONE"));
+			return;
+		}
+		let itemRows = "";
+		for (const entry of items) {
+			const displayName = entry.owner ? `${entry.item.name} (${entry.owner})` : entry.item.name;
+			const fields = Object.entries(entry.changes)
+				.map(([key, value]) => `${foundry.utils.escapeHTML(key)} &rarr; ${value}`)
+				.join(", ");
+			itemRows = itemRows.concat(`<tr>
+                    <td style="padding:2px 6px 2px 0;">${foundry.utils.escapeHTML(displayName)}</td>
+                    <td style="padding:2px 6px;">${fields}</td>
+                </tr>`);
+		}
+		const dialog_content = `
+        <div style="display:flex; flex-direction:column;">
+        <p style="margin:0 0 6px 0;">${game.i18n.localize("MACRO.QUALITIES_NORMALIZE_HEADER")}</p>
+        <div style="width:100%; max-height:60vh; overflow-y:auto;">
+        <table style="width:100%; border-collapse:collapse;">
+            <tr>
+                <th style="text-align:left;">${game.i18n.localize("BIO.NAME")}</th>
+                <th style="text-align:left;">${game.i18n.localize("MACRO.QUALITIES_NORMALIZE_FIELDS")}</th>
+            </tr>
+            ${itemRows}
+        </table>
+        </div>
+        </div>`;
+		symbDialog({
+			width: 600,
+			title: game.i18n.localize("MACRO.QUALITIES_NORMALIZE_NAME"),
+			content: dialog_content,
+			buttons: {
+				Accept: {
+					label: game.i18n.localize("MACRO.QUALITIES_NORMALIZE_ACCEPT"),
+					callback: async () => {
+						let itemCount = 0;
+						let fieldCount = 0;
+						for (const entry of items) {
+							await entry.item.update({ "system.qualities": { ...entry.item.system.qualities, ...entry.changes } });
+							itemCount++;
+							fieldCount += Object.keys(entry.changes).length;
+						}
+						ui.notifications.info(game.i18n.format("MACRO.QUALITIES_NORMALIZE_DONE", { items: itemCount, fields: fieldCount }));
+					},
+				},
+				Cancel: {
+					label: game.i18n.localize("BUTTON.CANCEL"),
+				},
+			},
+			default: "Accept",
+		});
+	}
 
 	/**********************************************
 	 * A39 Belastungssystem: Weight Migration - opens an overview dialog with

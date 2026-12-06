@@ -1155,7 +1155,12 @@ export class SymbaroumItem extends Item {
     if (lvl.level == 0) return;
 
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.reference !== "unarmed") {
+      /* MM-2a v1.1 (Rudolfs Freigabe 05.12., Naht-Klasse „Rohfeld statt
+         effektives Feld“): Zentral-Gate isNaturalAttack statt Roh-
+         Referenz 'unarmed' - die Natuerliche-Waffe-Merkmals-Zeile
+         (reference 'naturalweapon') und gepflegte 'unarmed'-Cross-Waffen
+         sind jetzt Ziele, genau wie die Bestands-Waffenlos-Waffe. */
+      if (!isNaturalAttack(weapons[i])) {
         continue;
       }
       let base = this._getBaseFormat();
@@ -1488,7 +1493,11 @@ export class SymbaroumItem extends Item {
     if (lvl.level == 0) return;
 
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.alternativeDamage !== "none" || weapons[i].system.reference !== "unarmed") {
+      /* MM-2a v1.1 (Rudolfs Freigabe 05.12.): Zentral-Gate isNaturalAttack
+         statt Roh-Referenz 'unarmed' (Muster Korruptionsangriff) - die
+         Natuerliche-Waffe-Merkmals-Zeile wird mit der Waffenlos-Waffe
+         zusammen getroffen, SL-Pflege 'short' hebt beides ab. */
+      if (weapons[i].system.alternativeDamage !== "none" || !isNaturalAttack(weapons[i])) {
         continue;
       }
       if (lvl.level > 0) {
@@ -10356,6 +10365,14 @@ export async function shapeshiftGrantFormItems(actor, powerItem, level) {
     if (getActorAbilityLevel(actor, reference) > 0) continue;
     const labelKey = game.symbaroum.config.traitsList?.[reference];
     const label = labelKey ? game.i18n.localize(labelKey) : reference;
+    /* MM-2a v1.1 (Punkt 13a, Rudolfs Freigabe 05.12.): Robust-Form-Grant
+       bekommt die bonusProtection-VORBELEGUNG "1d4" mit auf den Weg -
+       Robust ist Bonus-only (kein Kanonik-GRUNDSchutz), ohne Vorbelegung
+       wirkt der Form-Robust nicht im Kreuz-Verteiler
+       (_applyCrossArmorBonuses liest system.bonusProtection). Nur die
+       Robust-Referenz; Gepanzert/Natürliche Waffe/Regeneration bleiben
+       unberührt (Signatur-/DoT-Wege wirken stufenautomatisch). */
+    const robustPreselect = reference === "robust" ? { bonusProtection: "1d4" } : {};
     await actor.createEmbeddedDocuments("Item", [
       {
         name: `${label} (${game.i18n.localize("POWER_SHAPESHIFT.FORM_ITEM_SUFFIX")})`,
@@ -10363,6 +10380,7 @@ export async function shapeshiftGrantFormItems(actor, powerItem, level) {
         system: {
           description: game.i18n.format("POWER_SHAPESHIFT.FORM_ITEM_DESCRIPTION", { powername: powerItem?.name ?? "" }),
           reference,
+          ...robustPreselect,
           novice: { isActive: true, action: "", description: "" },
           adept: { isActive: false, action: "", description: "" },
           master: { isActive: false, action: "", description: "" },

@@ -742,3 +742,38 @@ describe("B2 v2.1 Stapelbar-Checkbox defensiv (Foundry-Submit-Strings)", () => {
 		expect(combatMods.armors.w1.protectionChoices).toHaveLength(0);
 	});
 });
+
+/* --------------------------------------------------- */
+/*  10. MM-2a v1.1 Punkt 13b: Robust-Zielfilter        */
+/*     (EFFEKTIVER Grund-Schutz statt Rohfeld)         */
+/* --------------------------------------------------- */
+
+describe("MM-2a v1.1 Punkt 13b: Robust-Bonus trifft stufenautomatische Gepanzert-Zeile", () => {
+	it("Form-Robust (+1d4) verteilt auf die Gepanzert-Zeile mit LEEREM SL-Feld (Kanonik-Signatur)", () => {
+		const gepanzert = makeTrait({ id: "t1", name: "Gepanzert", reference: "armored", level: 2, baseProtection: "" });
+		const robust = makeTrait({ id: "r1", name: "Robust", reference: "robust", level: 1, bonusProtection: "1d4" });
+		const actor = makeProtoActor([gepanzert, robust]);
+		const combatMods = makeCombatMods(["t1", "r1"]);
+		actor._applyCrossArmorBonuses(combatMods, [gepanzert]);
+		expect(combatMods.armors.t1.protectionChoices).toHaveLength(1);
+		expect(combatMods.armors.t1.protectionChoices[0].label).toBe("Robust");
+		expect(combatMods.armors.t1.protectionChoices[0].alternatives[0].protectionMod).toBe("+1d4");
+	});
+
+	it("Kein Selbst-Schub bleibt: Robust allein (Bonus-only, keine Zeile) verteilt auf nichts", () => {
+		const robust = makeTrait({ id: "r1", name: "Robust", reference: "robust", level: 1, bonusProtection: "1d4" });
+		const actor = makeProtoActor([robust]);
+		const combatMods = makeCombatMods(["r1"]);
+		actor._applyCrossArmorBonuses(combatMods, [robust]);
+		expect(combatMods.armors.r1.protectionChoices).toHaveLength(0);
+	});
+
+	it("Bestandsschutz: SL-gepflegte Signatur-Zeilen bleiben Ziele (Chitinpanzer 1d8)", () => {
+		const chitin = makeTrait({ id: "c1", name: "Chitinpanzer", reference: "armored", level: 1, crossFlag: "armor", baseProtection: "1d8" });
+		const robust = makeTrait({ id: "r1", name: "Robust", reference: "robust", level: 1, bonusProtection: "+2" });
+		const actor = makeProtoActor([chitin, robust]);
+		const combatMods = makeCombatMods(["c1", "r1"]);
+		actor._applyCrossArmorBonuses(combatMods, [chitin]);
+		expect(combatMods.armors.c1.protectionChoices).toHaveLength(1);
+	});
+});
