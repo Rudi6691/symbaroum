@@ -560,7 +560,7 @@
   "COMBAT.CHAT_DMG_PARAMS_HALLOWED": "[Hallowed] ",
   "COMBAT.CHAT_DMG_PARAMS_IGN_ARMOR": "[Ignore armor] ",
   "COMBAT.CHAT_DMG_PARAMS_WRECKING": "[Wrecking ignores fortification] ",
-  "COMBAT.CHAT_DMG_PARAMS_OBJECT_NO_PIERCE": "[Armor-piercing has no effect on objects] ",
+  "COMBAT.CHAT_DMG_PARAMS_OBJECT_NO_PIERCE": "[Ignore armor has no effect on objects] ",
   "COMBAT.CHAT_DMG_PARAMS_AXEARTIST": "[Axe Artist +1d4]",
   "COMBAT.CHAT_AXEARTIST_SHORT_END": " — Short End Strike",
   "COMBAT.CHAT_AXEARTIST_DOUBLE": " — Double Strike (one die step lower each)",

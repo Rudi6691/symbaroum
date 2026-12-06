@@ -560,7 +560,7 @@
   "COMBAT.CHAT_DMG_PARAMS_HALLOWED": "[Geweiht] ",
   "COMBAT.CHAT_DMG_PARAMS_IGN_ARMOR": "[Ignoriert Rüstung] ",
   "COMBAT.CHAT_DMG_PARAMS_WRECKING": "[Zerstörend ignoriert Befestigung] ",
-  "COMBAT.CHAT_DMG_PARAMS_OBJECT_NO_PIERCE": "[Panzerbrechend wirkt nicht gegen Objekte] ",
+  "COMBAT.CHAT_DMG_PARAMS_OBJECT_NO_PIERCE": "[Ignoriert Rüstung wirkt nicht gegen Objekte] ",
   "COMBAT.CHAT_DMG_PARAMS_AXEARTIST": "[Axtkünstler +1W4]",
   "COMBAT.CHAT_AXEARTIST_SHORT_END": " — Kurzer Hieb (kurzes Ende)",
   "COMBAT.CHAT_AXEARTIST_DOUBLE": " — Doppelschlag (je 1 Würfelstufe niedriger)",
