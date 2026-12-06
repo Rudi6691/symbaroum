@@ -140,13 +140,13 @@ describe("MM-2a 13a: shapeshiftGrantFormItems", () => {
     const granted = await shapeshiftGrantFormItems(actor, { uuid: "power-2" }, 2);
     expect(granted).toEqual(["armored", "naturalweapon"]);
   });
-  it("MM-2a v1.1 Punkt 13a: Robust-Grant erhaelt bonusProtection-Vorbelegung '1d4', die anderen nicht", async () => {
+  it("MM-2a v1.2 Punkt 6b: KEINE bonusProtection-Vorbelegung mehr, alle vier Referenzen bleiben unberuehrt (Stufenautomat Stufe I wirkt allein)", async () => {
     const actor = new Actor({ id: "mystic-13a", items: [] });
     const granted = await shapeshiftGrantFormItems(actor, { uuid: "power-13a" }, 3);
     expect(granted).toEqual(["armored", "naturalweapon", "regeneration", "robust"]);
     const byReference = {};
     for (const created of actor.created) byReference[created.system.reference] = created;
-    expect(byReference.robust.system.bonusProtection).toBe("1d4");
+    expect(byReference.robust.system.bonusProtection).toBeUndefined();
     expect(byReference.armored.system.bonusProtection).toBeUndefined();
     expect(byReference.naturalweapon.system.bonusProtection).toBeUndefined();
     expect(byReference.regeneration.system.bonusProtection).toBeUndefined();

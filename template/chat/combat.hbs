@@ -26,8 +26,8 @@
         </div>
         <h4>{{rollDataElement.resultText}}</h4>
         {{#if rollDataElement.hasDamage}}
-        {{#if hasDmgMod}}
-        <p>{{damageRollMod}}</p>
+        {{#if @root.hasDmgMod}}
+        <p>{{@root.damageRollMod}}</p>
         {{/if}}
         <div class="finalTxt">{{rollDataElement.dmgFormula}}
         </div>

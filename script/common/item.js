@@ -1948,7 +1948,17 @@ export class SymbaroumItem extends Item {
       combatMods.armors[armors[i].id].defenseModifiers.push(base);
     }
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.alternativeDamage !== "none" || !weapons[i].system.isMelee) {
+      /* MM-2a v1.2 (Punkt 6a, Rudolfs Testrunde v1.1): Cross-Waffen-
+         Merkmals-Zeilen ("Natuerliche Waffe") tragen die Waffenebenen-
+         Felder isMelee/alternativeDamage NICHT am Roh-Item - isMelee
+         lebt nur in der Kanonik (CROSS_WEAPON_TRAITS). Ohne Bruecken-
+         schlag uebersprang der Raw-Filter die Merkmals-Zeile und der
+         Einmal-pro-Runde-Robust-Bonus erreichte sie nie (echtes Merkmal
+         wie Form-Grant). */
+      const crossCfg = game.symbaroum.config.CROSS_WEAPON_TRAITS[weapons[i].system.reference] ?? null;
+      const robustIsMelee = crossCfg !== null ? crossCfg.isMelee : weapons[i].system.isMelee;
+      const robustAltDamage = weapons[i].system.alternativeDamage ?? "none";
+      if (robustAltDamage !== "none" || !robustIsMelee) {
         continue;
       }
       let pack = this._getPackageFormat();
@@ -10365,14 +10375,14 @@ export async function shapeshiftGrantFormItems(actor, powerItem, level) {
     if (getActorAbilityLevel(actor, reference) > 0) continue;
     const labelKey = game.symbaroum.config.traitsList?.[reference];
     const label = labelKey ? game.i18n.localize(labelKey) : reference;
-    /* MM-2a v1.1 (Punkt 13a, Rudolfs Freigabe 05.12.): Robust-Form-Grant
-       bekommt die bonusProtection-VORBELEGUNG "1d4" mit auf den Weg -
-       Robust ist Bonus-only (kein Kanonik-GRUNDSchutz), ohne Vorbelegung
-       wirkt der Form-Robust nicht im Kreuz-Verteiler
-       (_applyCrossArmorBonuses liest system.bonusProtection). Nur die
-       Robust-Referenz; Gepanzert/Natürliche Waffe/Regeneration bleiben
-       unberührt (Signatur-/DoT-Wege wirken stufenautomatisch). */
-    const robustPreselect = reference === "robust" ? { bonusProtection: "1d4" } : {};
+    /* MM-2a v1.2 (Punkt 6b, Rudolfs Entscheidung 06.12.): KEINE Vorbelegung
+       mehr. Der Stufenautomat (getItemModifierRobust) liefert den Stufe-I-
+       Beitrag bereits vollstaendig (+1W4 Schutz, -2 Verteidigung, +1W4
+       beim ersten Nahkampfangriff der Runde); die v1.1-Vorbelegung "1d4"
+       addierte denselben Wert ein zweites Mal (+2W4 gesamt, Hover zeigte
+       "Robust (Form)" doppelt). Form-Grants wirken damit exakt wie das
+       echte Merkmal Stufe I; das bonusProtection-Feld bleibt der SL-Pflege
+       am echten Merkmal vorbehalten (B2-v2.2-Additiv-Kalibrierung). */
     await actor.createEmbeddedDocuments("Item", [
       {
         name: `${label} (${game.i18n.localize("POWER_SHAPESHIFT.FORM_ITEM_SUFFIX")})`,
@@ -10380,7 +10390,6 @@ export async function shapeshiftGrantFormItems(actor, powerItem, level) {
         system: {
           description: game.i18n.format("POWER_SHAPESHIFT.FORM_ITEM_DESCRIPTION", { powername: powerItem?.name ?? "" }),
           reference,
-          ...robustPreselect,
           novice: { isActive: true, action: "", description: "" },
           adept: { isActive: false, action: "", description: "" },
           master: { isActive: false, action: "", description: "" },

@@ -83,6 +83,16 @@
   margin: 15px 0 5px 0;
 }
 
+/* MM-2a v1.2 (Punkt 3, Rudolfs Testrunde v1.1): Nackte p-Zeilen der
+   Kampfkarten (Schadensmodifikator, Korruption, Gift) erben sonst
+   color: var(--color-text) vom Karten-Root und sind im Dark-Theme
+   kontrastarm bis unsichtbar auf dem Pergament - analog den
+   Bestands-Regeln fuer .introTxt/.finalTxt/.subText/h4 auf black. */
+.symbaroum.chat.combat p,
+.symbaroum.chat.ability p {
+  color: black;
+}
+
 .symbaroum.chat.combat img,
 .symbaroum.chat.ability img {
   border: 0;
