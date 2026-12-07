@@ -978,7 +978,7 @@ SYMBAROUM.systemConditionEffects = [
     id: "ruins",
     label: "OBJECT.RUINS",
     name: "OBJECT.RUINS",
-    icon: "systems/symbaroum/asset/image/ruins.svg",
+    icon: "icons/svg/ruins.svg",
   },
   {
     id: "maltransformation",
