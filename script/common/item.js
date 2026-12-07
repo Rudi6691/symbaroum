@@ -1057,7 +1057,16 @@ export class SymbaroumItem extends Item {
       }
     }
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.alternativeDamage !== "none" || !weapons[i].system.isMelee) {
+      /* Paket-2 QA-Runde (Rudolfs Freigabe 06.12., Raw-Filter-Audit):
+         Cross-Waffen-Merkmals-Zeilen ("Natuerliche Waffe", Form-Grants)
+         tragen isMelee/alternativeDamage NICHT am Roh-Item (Lernweis aus
+         Robust-6a); isMelee lebt in der CROSS_WEAPON_TRAITS-Kanonik.
+         Rudolfs RAW-Entscheidung 06.12.: Berserker wirkt auch auf
+         natuerliche Waffen ("im Nahkampf" pauschal, ohne Waffen-Bindung). */
+      const berserkerCrossCfg = game.symbaroum.config.CROSS_WEAPON_TRAITS[weapons[i].system.reference] ?? null;
+      const berserkerIsMelee = berserkerCrossCfg !== null ? berserkerCrossCfg.isMelee : weapons[i].system.isMelee;
+      const berserkerAltDamage = weapons[i].system.alternativeDamage ?? "none";
+      if (berserkerAltDamage !== "none" || !berserkerIsMelee) {
         continue;
       }
       let base = this._getBaseFormat();
@@ -1361,7 +1370,14 @@ export class SymbaroumItem extends Item {
     if (lvl.level == 0) return;
 
     for (let i = 0; i < weapons.length; i++) {
-      if (weapons[i].system.alternativeDamage !== "none" || !weapons[i].system.isMelee) {
+      /* Paket-2 QA-Runde (Rudolfs Freigabe 06.12., Raw-Filter-Audit):
+         Rudolfs RAW-Entscheidung 06.12.: Eisenfaust wirkt auch auf
+         natuerliche Waffen ("bei Nahkampfangriffen", ohne Waffen-Bindung);
+         Cross-Bruecke nach Robust-6a-Muster (siehe getItemModifierRobust). */
+      const ironfistCrossCfg = game.symbaroum.config.CROSS_WEAPON_TRAITS[weapons[i].system.reference] ?? null;
+      const ironfistIsMelee = ironfistCrossCfg !== null ? ironfistCrossCfg.isMelee : weapons[i].system.isMelee;
+      const ironfistAltDamage = weapons[i].system.alternativeDamage ?? "none";
+      if (ironfistAltDamage !== "none" || !ironfistIsMelee) {
         continue;
       }
       if (lvl.level > 0) {

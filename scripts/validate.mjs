@@ -22,6 +22,9 @@
  *  6. i18n-Key-Existenz: statisch referenzierte Keys ({{localize "..."}}
  *     in Templates, i18n.localize("...")/format in Skripten) existieren
  *     in de.json UND en.json
+ *  7. HBS-Scope-Lint: unqualifizierte Pfad-Referenzen in
+ *     {{#each ... as |var|}}-Blöcken (combat.hbs-Bug-Klasse); chat/
+ *     kritisch (FAIL), sonst Hinweis
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -214,6 +217,217 @@ function record(name, problems, detail) {
 			if (en[key] === undefined) problems.push(`en.json fehlt: ${key} (z. B. ${sources[0]})`);
 		}
 		record("i18n-Key-Existenz (statische Referenzen)", problems, `${referenced.size} Keys geprüft`);
+	}
+}
+
+/* -------------------------------------------- */
+/*  7. HBS-Scope-Lint                            */
+/* -------------------------------------------- */
+
+/*
+ * combat.hbs-Bug-Klasse (MM-2a v1.2, 1,5-h-Fall): In {{#each ... as |var|}}-
+ * Blöcken lösen unqualifizierte Pfad-Referenzen (erste Segment ist weder
+ * deklarierte Loop-Variable noch @-Spezial noch this/../-Präfix noch
+ * Literal) nur über den Context-Stack auf - nach Umbauten der Daten-
+ * struktur brechen sie lautlos. Der Lint listet solche Referenzen
+ * statisch auf.
+ * Bewertung: chat/-Templates (Kampfkarten) sind KRITISCH - ein Fund dort
+ * lässt validate ROT laufen (aktuell 0 Funde, als Regressions-Wächter
+ * beabsichtigt). Alle übrigen Templates zählen als Hinweis; die Liste
+ * erscheint mit SCOPE_LINT_VERBOSE=1, die Zusammenfassung immer.
+ */
+{
+	const KNOWN_HELPERS = new Set([
+		"localize",
+		"removeMarkup",
+		"removeStyling",
+		"numberFormat",
+		"enrich",
+		"eq",
+		"unless",
+	]);
+	const isLiteral = (token) =>
+		/^-?\d+(\.\d+)?$/.test(token) ||
+		token === "true" ||
+		token === "false" ||
+		token === "null" ||
+		token === "undefined" ||
+		(/^["']/.test(token) && /["']$/.test(token));
+
+	/* Alle {{...}}-Ausdrücke je Datei; Kommentare ({{!-- --}}, {{! }})
+	   entfallen. Liefert { inner, line } mit 1-basierter Zeile. */
+	function* scanExpressions(content) {
+		let i = 0;
+		let line = 1;
+		while (i < content.length) {
+			const start = content.indexOf("{{", i);
+			if (start === -1) break;
+			line += content.slice(i, start).split("\n").length - 1;
+			if (content.startsWith("{{!--", start) || content.startsWith("{{!", start)) {
+				const marker = content.startsWith("{{!--", start) ? "--}}" : "!}}";
+				const end = content.indexOf(marker, start);
+				if (end === -1) break; /* unbalanciert: Check 2 meldet das */
+				i = end + marker.length;
+				continue;
+			}
+			const triple = content.startsWith("{{{", start);
+			const closer = triple ? "}}}" : "}}";
+			const end = content.indexOf(closer, start + 2);
+			if (end === -1) break;
+			yield { inner: content.slice(start + (triple ? 3 : 2), end), line };
+			i = end + closer.length;
+		}
+	}
+
+	/* Top-Level-Token eines Parameter-Strings: respektiert "..." '...'
+	   und (...) sowie key=value (als ein Token). */
+	function tokenizeParams(text) {
+		const tokens = [];
+		let current = "";
+		let depth = 0;
+		let quote = null;
+		for (const ch of text) {
+			if (quote) {
+				current += ch;
+				if (ch === quote) quote = null;
+				continue;
+			}
+			if (ch === '"' || ch === "'") {
+				quote = ch;
+				current += ch;
+				continue;
+			}
+			if (ch === "(") depth += 1;
+			if (ch === ")") depth -= 1;
+			if (depth === 0 && /\s/.test(ch)) {
+				if (current) tokens.push(current);
+				current = "";
+				continue;
+			}
+			current += ch;
+		}
+		if (current) tokens.push(current);
+		return tokens;
+	}
+
+	/* Pfad-Referenzen aus einem Token; @-Spezials, this/../-Präfixe,
+	   Literale und Hash-Keys entfallen, Sub-Ausdrücke öffnen sich. */
+	function collectRefs(token, refs) {
+		const t = token;
+		if (t.startsWith("(") && t.endsWith(")")) {
+			const parts = tokenizeParams(t.slice(1, -1));
+			for (let idx = 0; idx < parts.length; idx += 1) {
+				if (idx === 0) continue; /* Helper-Name */
+				collectRefs(parts[idx], refs);
+			}
+			return;
+		}
+		if (t.includes("=")) {
+			collectRefs(t.slice(t.indexOf("=") + 1), refs);
+			return;
+		}
+		if (isLiteral(t)) return;
+		if (t.startsWith("@") || t.startsWith("./") || t === "." || t === "this" || t.startsWith("this.") || t.startsWith("../")) return;
+		refs.push(t);
+	}
+
+	/* Kernprüfung: Fundstellen { line, ref, eachVars } je Template-Inhalt. */
+	function lintHbsScope(content) {
+		const findings = [];
+		const stack = [];
+		const eachActive = () => {
+			const frames = stack.filter((frame) => frame.isEach);
+			return frames.length > 0 && frames.every((frame) => frame.vars !== null);
+		};
+		const eachVars = () => {
+			const vars = new Set();
+			for (const frame of stack) if (frame.isEach && frame.vars) for (const v of frame.vars) vars.add(v);
+			return vars;
+		};
+		const check = (refs, line) => {
+			if (!eachActive()) return;
+			const vars = eachVars();
+			for (const ref of refs) {
+				if (KNOWN_HELPERS.has(ref)) continue;
+				if (vars.has(ref.split(".")[0].split("[")[0])) continue;
+				findings.push({ line, ref, eachVars: [...vars].join(" ") });
+			}
+		};
+		for (const { inner, line } of scanExpressions(content)) {
+			const trimmed = inner.trim();
+			if (trimmed.startsWith("/")) {
+				const name = trimmed.slice(1).split(".")[0].split("[")[0];
+				for (let idx = stack.length - 1; idx >= 0; idx -= 1) {
+					if (stack[idx].name === name) {
+						stack.length = idx;
+						break;
+					}
+				}
+				continue;
+			}
+			if (trimmed.startsWith("#")) {
+				const parts = tokenizeParams(trimmed.slice(1));
+				const name = parts.shift();
+				const refs = [];
+				let vars = null;
+				for (let idx = 0; idx < parts.length; idx += 1) {
+					if (parts[idx] === "as") {
+						vars = new Set();
+						for (let j = idx + 1; j < parts.length && parts[j].startsWith("|"); j += 1) {
+							for (const v of parts[j].split("|")) if (v) vars.add(v);
+						}
+						break;
+					}
+					collectRefs(parts[idx], refs);
+				}
+				check(refs, line);
+				stack.push({ name, isEach: name === "each", vars });
+				continue;
+			}
+			if (trimmed.startsWith("else")) {
+				if (trimmed.startsWith("else if")) {
+					const refs = [];
+					for (const t of tokenizeParams(trimmed.slice("else if".length))) collectRefs(t, refs);
+					check(refs, line);
+				}
+				continue;
+			}
+			const parts = tokenizeParams(trimmed);
+			if (parts.length === 0) continue;
+			const refs = [];
+			if (parts.length === 1) {
+				collectRefs(parts[0], refs);
+			} else {
+				for (let idx = 1; idx < parts.length; idx += 1) collectRefs(parts[idx], refs);
+			}
+			check(refs, line);
+		}
+		return findings;
+	}
+
+	{
+		const files = [...walk(path.join(ROOT, "template"), is(".hbs"))];
+		const critical = [];
+		const notices = [];
+		for (const file of files) {
+			const relFile = rel(file).replaceAll("\\", "/");
+			const isChat = relFile.startsWith("template/chat/");
+			for (const finding of lintHbsScope(read(file))) {
+				const entry = `${relFile}: L${finding.line} {{{${finding.ref}}}} (Loop-Variablen: ${finding.eachVars})`;
+				(isChat ? critical : notices).push(entry);
+			}
+		}
+		if (critical.length === 0) {
+			record("HBS-Scope-Lint (template/)", [], `${files.length} Templates, 0 kritische Fundstellen (chat/), ${notices.length} Hinweis(e) sonst${process.env.SCOPE_LINT_VERBOSE === "1" ? "" : " - SCOPE_LINT_VERBOSE=1 zeigt sie"}`);
+		} else {
+			failures.push("HBS-Scope-Lint");
+			console.log(`[FAIL] HBS-Scope-Lint - ${critical.length} kritische Fundstelle(n) in chat/:`);
+			for (const entry of critical.slice(0, 20)) console.log(`       - ${entry}`);
+			if (critical.length > 20) console.log(`       ... und ${critical.length - 20} weitere`);
+		}
+		if (process.env.SCOPE_LINT_VERBOSE === "1") {
+			for (const entry of notices) console.log(`       Hinweis - ${entry}`);
+		}
 	}
 }
 
