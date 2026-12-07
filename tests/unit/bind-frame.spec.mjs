@@ -333,8 +333,11 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 		/* MM-2a: der item.js-Import in hooks.js wurde um die Objekt-Engine- und
 		   13a-Helfer erweitert - der Anker folgt dem neuen Zeilenende.
 		   Objekt-Schutz-Paket (08.12.): Erweiterung um objectHealingBlocked
-		   (Teil 2 Heil-Blockade) - der Anker folgt wieder dem Zeilenende. */
-		expect(hooksJs).toContain("bindFramePostWurfCard, isObjectActor, objectHealingBlocked, applyObjectToughnessChange, shapeshiftGrantFormItems, shapeshiftRemoveFormItems, shapeshiftSwapTokenImage, shapeshiftRestoreTokenImage } from './item.js';");
+		   (Teil 2 Heil-Blockade) - der Anker folgt wieder dem Zeilenende.
+		   Ziel-Typ-Engine (08.12., Paket "Target type engine"): Umbenennung
+		   objectHealingBlocked -> objectEffectBlocked - der Anker folgt dem
+		   neuen Zeilenende. */
+		expect(hooksJs).toContain("bindFramePostWurfCard, isObjectActor, objectEffectBlocked, applyObjectToughnessChange, shapeshiftGrantFormItems, shapeshiftRemoveFormItems, shapeshiftSwapTokenImage, shapeshiftRestoreTokenImage } from './item.js';");
 	});
 
 	it("v1.3-B1: Abwahl-Checkbox im Waffenwuerfeldialog unterdrueckt den Rider komplett", () => {

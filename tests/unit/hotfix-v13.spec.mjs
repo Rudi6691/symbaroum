@@ -18,6 +18,15 @@
  * (statische Verdrahtung + i18n-Paritaet; die behaviorale Heil-Gate-
  * Matrix lebt in object-engine.spec.mjs), Teil 3 Prototyp-Kontextmenue
  * im Aktor-Verzeichnis (V14-Core hat KEINE Prototyp-Eintraege).
+ *
+ * Ziel-Typ-Engine-Paket (Rudolfs Freigabe 08.12., Konzept "Target type
+ * engine"): EINE kanonische Funktion objectEffectBlocked (Umbenennung
+ * von objectHealingBlocked) bewertet Heilung (immer blockiert),
+ * Schaden (ungeprueft) und Conditions (nur mit Whitelist-Eintrag,
+ * config.js OBJECT_CONDITION_WHITELIST v1 = ruins + dead) an vier
+ * Pruefpunkten: (a) Dialog-Preflight + Heil-Gate in modifierDialog,
+ * (b) Kandidaten-Sammlung (Auren/Hymnen/Zonen), (c) GM-Anwenden-
+ * Handler je Karteneintrag, (d) mm2-Einstiegschecks.
  */
 import { describe, it, expect } from "vitest";
 import { repoPath } from "../helpers/repo-paths.mjs";
@@ -122,13 +131,13 @@ describe("Objekt-Schutz Teil 1: glypheTokenDeleted laeuft nach Token-Delete nich
 
 describe("Objekt-Schutz Teil 2: Heil-Blockade ist zentral verdraeht", () => {
   it("Gate in healing() + Aura-Skip + Elixier-Gate + A35-Tick-Gate", () => {
-    expect(readSrc("script/common/item.js")).toContain("if (objectHealingBlocked(targetToken?.actor)) {");
+    expect(readSrc("script/common/item.js")).toContain("if (objectEffectBlocked(targetToken?.actor, { heal: true })) {");
     expect(readSrc("script/common/item.js")).toContain(
       'skipLines.push(`<p>${game.i18n.format("POWER_HOLYAURA.CHAT_ALLY_IS_OBJECT", { targetname: nextToken.name })}</p>`);'
     );
-    expect(readSrc("script/common/elixirs.js")).toContain("const healBlocked = objectHealingBlocked(targetActor);");
+    expect(readSrc("script/common/elixirs.js")).toContain("const healBlocked = objectEffectBlocked(targetActor, { heal: true });");
     expect(readSrc("script/common/hooks.js")).toContain(
-      "if (dot.resource === 'heal' && objectHealingBlocked(actor)) continue;"
+      "if (dot.resource === 'heal' && objectEffectBlocked(actor, { heal: true })) continue;"
     );
   });
   it("kennt die Hinweiszeile in beiden Sprachen (i18n-Paritaet)", () => {
@@ -138,6 +147,11 @@ describe("Objekt-Schutz Teil 2: Heil-Blockade ist zentral verdraeht", () => {
     expect(en["OBJECT.HEALING_BLOCKED"]).toBeTruthy();
     expect(de["POWER_HOLYAURA.CHAT_ALLY_IS_OBJECT"]).toBeTruthy();
     expect(en["POWER_HOLYAURA.CHAT_ALLY_IS_OBJECT"]).toBeTruthy();
+    /* Ziel-Typ-Engine: Block-Notification + Skip-Zeile. */
+    expect(de["OBJECT.EFFECT_BLOCKED"]).toBeTruthy();
+    expect(en["OBJECT.EFFECT_BLOCKED"]).toBeTruthy();
+    expect(de["OBJECT.EFFECT_SKIP_LINE"]).toBeTruthy();
+    expect(en["OBJECT.EFFECT_SKIP_LINE"]).toBeTruthy();
   });
 });
 
@@ -167,7 +181,7 @@ describe("Objekt-Schutz 2 Teil A: Heil-Dialog-Gate blockiert Einzelziel-Heilkrae
   const src = readSrc("script/common/item.js");
   it("Gate sitzt am Kopf von modifierDialog (vor hasTarget) mit OBJECT.HEALING_BLOCKED-Notification", () => {
     const fn = src.slice(src.indexOf("export async function modifierDialog(functionStuff) {"));
-    const gatePos = fn.indexOf("objectHealingBlocked(healGateActor)");
+    const gatePos = fn.indexOf("objectEffectBlocked(healGateActor, { heal: true })");
     const hasTargetPos = fn.indexOf("let hasTarget = functionStuff.targetData.hasTarget;");
     expect(gatePos).toBeGreaterThan(-1);
     expect(hasTargetPos).toBeGreaterThan(gatePos);
@@ -181,7 +195,7 @@ describe("Objekt-Schutz 2 Teil A: Heil-Dialog-Gate blockiert Einzelziel-Heilkrae
   });
   it("das Gate ist still fuer Nicht-Heil-Kraefte (healFormulaSucceed als kanonisches Heil-Merkmal)", () => {
     expect(readSrc("script/common/item.js")).toContain(
-      "if (functionStuff.healFormulaSucceed && objectHealingBlocked(healGateActor)) {"
+      "if (functionStuff.healFormulaSucceed && objectEffectBlocked(healGateActor, { heal: true })) {"
     );
   });
 });
@@ -192,13 +206,85 @@ describe("Objekt-Schutz 2 Teil B: Objekte sind keine Zonen-Kandidaten fuer Heilw
     expect(src).toContain(
       "const collected = region ? hymnRegionTokens(region).filter((t) => (opts?.collectFilter ? opts.collectFilter(t) : true)) : [];"
     );
-    expect(src).toContain("collectFilter: (t) => !isObjectActor(t?.actor),");
+    expect(src).toContain('collectFilter: (t) => !objectEffectBlocked(t?.actor, "holyaura"),');
   });
-  it("genau drei collectFilter-Vorkommen (Options-Doku, Sammel-Filter, Aura-Aufruf) - Hymnen unberuehrt", () => {
-    expect(src.split("collectFilter").length - 1).toBe(3);
+  it("genau vier collectFilter-Vorkommen (Options-Doku, Sammel-Filter, beide Aura-Aufrufe)", () => {
+    expect(src.split("collectFilter").length - 1).toBe(4);
   });
   it("executeZonePower filtert Objekt-Token bei Zonen-Heilkraeften (healFormulaSucceed + TARGET_TOKEN)", () => {
     expect(src).toContain("if (stuff.healFormulaSucceed && stuff.healedToken === game.symbaroum.config.TARGET_TOKEN) {");
-    expect(src).toContain("targetTokens = targetTokens.filter((tokenDoc) => !isObjectActor(tokenDoc?.actor));");
+    expect(src).toContain("targetTokens = targetTokens.filter((tokenDoc) => !objectEffectBlocked(tokenDoc?.actor, { heal: true }));");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Ziel-Typ-Engine (Rudolfs Freigabe 08.12., Konzept "Target type      */
+/* engine"): Umbenennung objectHealingBlocked -> objectEffectBlocked,  */
+/* Whitelist in config.js, Pruefpunkte (a) Dialog-Preflight,           */
+/* (b) Kandidaten-Sammlung, (c) GM-Anwenden-Handler, (d) mm2-Checks.   */
+/* ------------------------------------------------------------------ */
+
+describe("Ziel-Typ-Engine: kanonische Funktion + Whitelist", () => {
+  it("objectEffectBlocked ersetzt objectHealingBlocked im Produktivcode komplett", () => {
+    for (const rel of ["script/common/item.js", "script/common/hooks.js", "script/common/elixirs.js"]) {
+      expect(readSrc(rel)).not.toContain("objectHealingBlocked");
+    }
+    expect(readSrc("script/common/item.js")).toContain("export function objectEffectBlocked(actor, payload) {");
+  });
+  it("Whitelist v1 = nur ruins + dead (config.js, nach systemConditionEffects)", () => {
+    expect(readSrc("script/common/config.js")).toContain(
+      'SYMBAROUM.OBJECT_CONDITION_WHITELIST = new Set(["ruins", "dead"]);'
+    );
+  });
+});
+
+describe("Ziel-Typ-Engine (a): Dialog-Preflight fuer reine Condition-Kraefte", () => {
+  const src = readSrc("script/common/item.js");
+  it("Preflight sitzt hinter dem Heil-Gate und VOR hasTarget", () => {
+    const fn = src.slice(src.indexOf("export async function modifierDialog(functionStuff) {"));
+    const healGatePos = fn.indexOf("objectEffectBlocked(healGateActor, { heal: true })");
+    const preflightPos = fn.indexOf("objectEffectBlocked(functionStuff.targetData?.actor, effectGateEntry.id)");
+    const hasTargetPos = fn.indexOf("let hasTarget = functionStuff.targetData.hasTarget;");
+    expect(healGatePos).toBeGreaterThan(-1);
+    expect(preflightPos).toBeGreaterThan(healGatePos);
+    expect(hasTargetPos).toBeGreaterThan(preflightPos);
+  });
+  it("blockt nur reine Condition-Kraefte (kein Heil-Merkmal, kein Schaden) mit Notification", () => {
+    expect(src).toContain("!functionStuff.healFormulaSucceed &&");
+    expect(src).toContain("!functionStuff.hasDamage &&");
+    expect(src).toContain("!functionStuff.damageDice &&");
+    expect(src).toContain('ui.notifications.warn(game.i18n.format("OBJECT.EFFECT_BLOCKED", { effektname: effectGateLabel }));');
+  });
+});
+
+describe("Ziel-Typ-Engine (b): Kandidaten-Sammlung fragt die Engine", () => {
+  const src = readSrc("script/common/item.js");
+  it("beide Auren-Erstgesaenge uebergeben den Engine-Filter", () => {
+    expect(src).toContain('collectFilter: (t) => !objectEffectBlocked(t?.actor, "holyaura"),');
+    expect(src).toContain('collectFilter: (t) => !objectEffectBlocked(t?.actor, "unholyaura"),');
+  });
+  it("Hymnen: beide Pfade des Verbundeten-Scan, Feind-Scan und Joiner fragen die Engine", () => {
+    expect(src).toContain("const hymnAbilityRef = functionStuff.ability?.reference;");
+    expect(src.split("objectEffectBlocked(token.actor, hymnAbilityRef)").length - 1).toBe(3);
+    expect(src).toContain("if (objectEffectBlocked(token.actor, abilityRef)) continue;");
+  });
+});
+
+describe("Ziel-Typ-Engine (c): GM-Anwenden-Handler filtert Karteneintraege", () => {
+  it("Engine-Check am Kopf des addEffect-Zweigs mit Skip-Chat-Zeile, KEIN continue", () => {
+    const src = readSrc("script/common/hooks.js");
+    expect(src).toContain("const effectGateBlocked = objectEffectBlocked(actor, flagData.addEffect.id);");
+    expect(src).toContain("game.i18n.format('OBJECT.EFFECT_SKIP_LINE', { targetname: effectSkipName })");
+    expect(src).toContain("if (!effectGateBlocked && flagData.addEffect.id === 'dead' && flagData.overlay) {");
+    expect(src).toContain("} else if (!effectGateBlocked) {");
+  });
+});
+
+describe("Ziel-Typ-Engine (d): mm2-Einstiegschecks sind still am Objekt", () => {
+  it("Fangend-Zug, Netz-Eintritt, Verschlingen (sofort + Zugbeginn) mit bind-Fruehcheck", () => {
+    const src = readSrc("script/common/item.js");
+    expect(src).toContain('if (objectEffectBlocked(movedToken?.actor, "bind")) return false;');
+    expect(src.split('if (objectEffectBlocked(victimActor, "bind")) return;').length - 1).toBe(2);
+    expect(src).toContain('if (objectEffectBlocked(victim?.actor, "bind")) return;');
   });
 });

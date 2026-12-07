@@ -36,7 +36,7 @@ import {
   objectDamageNextState,
   objectBreakpointExceeded,
   applyObjectToughnessChange,
-  objectHealingBlocked,
+  objectEffectBlocked,
 } from "../../script/common/item.js";
 
 /* Mock-Luecken (Muster bind-frame): setup.mjs deckt i18n (ECHTES
@@ -286,31 +286,31 @@ describe("MM-Paket-2 BW2: Objekt-Angriffe zwingen Krits/Etikett nicht mehr", () 
 /* -------------------------------------------- */
 /*  (7) Objekt-Schutz Teil 2: Heil-Gate-Matrix   */
 /* -------------------------------------------- */
-describe("Objekt-Schutz Teil 2: objectHealingBlocked Heil-Gate-Matrix", () => {
+describe("Objekt-Schutz Teil 2: objectEffectBlocked Heil-Gate-Matrix (Sonderfall Heilung)", () => {
   it("blockt alle Objekt-Formen (true und Altdaten-Strings)", () => {
-    expect(objectHealingBlocked(makeObjectActor())).toBe(true);
-    expect(objectHealingBlocked({ type: "monster", system: { isObject: "true" } })).toBe(true);
-    expect(objectHealingBlocked({ type: "monster", system: { isObject: "flexible" } })).toBe(true);
-    expect(objectHealingBlocked({ type: "monster", system: { isObject: true } })).toBe(true);
+    expect(objectEffectBlocked(makeObjectActor(), { heal: true })).toBe(true);
+    expect(objectEffectBlocked({ type: "monster", system: { isObject: "true" } }, { heal: true })).toBe(true);
+    expect(objectEffectBlocked({ type: "monster", system: { isObject: "flexible" } }, { heal: true })).toBe(true);
+    expect(objectEffectBlocked({ type: "monster", system: { isObject: true } }, { heal: true })).toBe(true);
   });
   it("laesst Nicht-Objekte heilbar (Spieler, Monster ohne Kennzeichen, Leerstellen)", () => {
-    expect(objectHealingBlocked({ type: "player", system: { isObject: true } })).toBe(false);
-    expect(objectHealingBlocked({ type: "monster", system: { isObject: false } })).toBe(false);
-    expect(objectHealingBlocked({ type: "monster", system: {} })).toBe(false);
-    expect(objectHealingBlocked({ type: "monster", system: { isObject: "false" } })).toBe(false);
-    expect(objectHealingBlocked(null)).toBe(false);
-    expect(objectHealingBlocked(undefined)).toBe(false);
+    expect(objectEffectBlocked({ type: "player", system: { isObject: true } }, { heal: true })).toBe(false);
+    expect(objectEffectBlocked({ type: "monster", system: { isObject: false } }, { heal: true })).toBe(false);
+    expect(objectEffectBlocked({ type: "monster", system: {} }, { heal: true })).toBe(false);
+    expect(objectEffectBlocked({ type: "monster", system: { isObject: "false" } }, { heal: true })).toBe(false);
+    expect(objectEffectBlocked(null, { heal: true })).toBe(false);
+    expect(objectEffectBlocked(undefined, { heal: true })).toBe(false);
   });
   it("verdraeht das Gate zentral: healing(), Heilige Aura, Elixier, A35-Engine", () => {
     const itemSource = readFileSync(repoPath("script/common/item.js"), "utf8");
-    expect(itemSource).toContain("export function objectHealingBlocked(actor) {");
-    expect(itemSource).toContain("if (objectHealingBlocked(targetToken?.actor)) {");
-    expect(itemSource).toContain("if (objectHealingBlocked(nextToken.actor)) {");
+    expect(itemSource).toContain("export function objectEffectBlocked(actor, payload) {");
+    expect(itemSource).toContain("if (objectEffectBlocked(targetToken?.actor, { heal: true })) {");
+    expect(itemSource).toContain("if (objectEffectBlocked(nextToken.actor, { heal: true })) {");
     expect(readFileSync(repoPath("script/common/elixirs.js"), "utf8")).toContain(
-      "const healBlocked = objectHealingBlocked(targetActor);"
+      "const healBlocked = objectEffectBlocked(targetActor, { heal: true });"
     );
     expect(readFileSync(repoPath("script/common/hooks.js"), "utf8")).toContain(
-      "if (dot.resource === 'heal' && objectHealingBlocked(actor)) continue;"
+      "if (dot.resource === 'heal' && objectEffectBlocked(actor, { heal: true })) continue;"
     );
   });
   it("zeigt die Hinweiszeile und haelt die blockierte Heilung aus der GM-Anwenden-Karte heraus", () => {
@@ -319,5 +319,42 @@ describe("Objekt-Schutz Teil 2: objectHealingBlocked Heil-Gate-Matrix", () => {
     expect(itemSource).toContain("flagData: null,");
     expect(itemSource).toContain("if (healResult.flagData) flagDataArray.push(healResult.flagData);");
     expect(itemSource).not.toContain("      flagDataArray.push(healResult.flagData);");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  (8) Ziel-Typ-Engine (Paket "Target type engine"):                  */
+/*  objectEffectBlocked-Matrix: Heilung immer blockiert, Condition     */
+/*  nur mit Whitelist-Eintrag (config.js v1 = ruins + dead),           */
+/*  Nicht-Objekte nie blockiert, payload-lose Aufrufe still.           */
+/* ------------------------------------------------------------------ */
+describe("Ziel-Typ-Engine: objectEffectBlocked Condition-Matrix", () => {
+  it("Heilung bleibt immer blockiert (Sonderfall des Objekt-Schutz-2-Heil-Gates)", () => {
+    expect(objectEffectBlocked(makeObjectActor(), true)).toBe(true);
+    expect(objectEffectBlocked(makeObjectActor(), { heal: true })).toBe(true);
+  });
+  it("whitelisted Conditions wirken auf Objekte (ruins, dead)", () => {
+    expect(objectEffectBlocked(makeObjectActor(), "ruins")).toBe(false);
+    expect(objectEffectBlocked(makeObjectActor(), "dead")).toBe(false);
+    expect(objectEffectBlocked(makeObjectActor(), { id: "ruins" })).toBe(false);
+    expect(objectEffectBlocked(makeObjectActor(), { id: "dead", overlay: true })).toBe(false);
+  });
+  it("nicht-whitelisted Kreaturen-Mechaniken bleiben blockiert", () => {
+    for (const effectId of ["bind", "paralysis", "fear", "curse", "combathymn", "holyaura", "bendwill", "dazed"]) {
+      expect(objectEffectBlocked(makeObjectActor(), effectId), `id: ${effectId}`).toBe(true);
+      expect(objectEffectBlocked(makeObjectActor(), { id: effectId }), `obj-id: ${effectId}`).toBe(true);
+    }
+  });
+  it("Nicht-Objekte werden nie blockiert, egal welcher Payload", () => {
+    const creature = { type: "monster", system: { isObject: false } };
+    expect(objectEffectBlocked(creature, { heal: true })).toBe(false);
+    expect(objectEffectBlocked(creature, "bind")).toBe(false);
+    expect(objectEffectBlocked(null, "bind")).toBe(false);
+    expect(objectEffectBlocked(undefined, { heal: true })).toBe(false);
+  });
+  it("ohne erkennbare Effect-Id bleibt die Engine still", () => {
+    expect(objectEffectBlocked(makeObjectActor(), null)).toBe(false);
+    expect(objectEffectBlocked(makeObjectActor(), undefined)).toBe(false);
+    expect(objectEffectBlocked(makeObjectActor(), {})).toBe(false);
   });
 });

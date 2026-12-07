@@ -4610,8 +4610,33 @@ export async function modifierDialog(functionStuff) {
      das Merkmal nicht, der Gate bleibt fuer sie still. */
   const healGateActor =
     functionStuff.healedToken === game.symbaroum.config.TARGET_TOKEN ? functionStuff.targetData?.actor : functionStuff.actor;
-  if (functionStuff.healFormulaSucceed && objectHealingBlocked(healGateActor)) {
+  if (functionStuff.healFormulaSucceed && objectEffectBlocked(healGateActor, { heal: true })) {
     ui.notifications.warn(game.i18n.localize("OBJECT.HEALING_BLOCKED"));
+    return;
+  }
+  /* Ziel-Typ-Engine Pruefpunkt (a) (Rudolfs Freigabe 08.12., Konzept
+     "Target type engine"): Dialog-Preflight fuer REINE Condition-
+     Kraefte - kein Heil-Merkmal, kein Schaden (hasDamage/damageDice),
+     aber ein Ziel-Symbol (addTargetEffect oder aktiv aufrecht-
+     erhaltenes Ziel-Symbol). Am Objekt-Ziel oeffnet der Wuerfeldialog
+     GAR NICHT (Notification OBJECT.EFFECT_BLOCKED nach Heil-Gate-
+     Muster): Wurf, Maintain-Runden und die GM-Anwenden-Karte samt
+     Condition-Antrag entfallen komplett, Whitelist-Effekte (ruins/
+     dead) laufen weiter. Kraefte MIT Schaden bleiben bewusst offen
+     (Schaden wirkt auf Objekte ueber den Buchungspfad), ihr
+     Condition-Anteil wird erst am Kartenpunkt gefiltert (hooks.js
+     GM-Handler, Pruefpunkt c). */
+  const effectGateEntry =
+    functionStuff.addTargetEffect?.[0] ?? functionStuff.activelyMaintainedTargetEffect?.[0] ?? null;
+  if (
+    !functionStuff.healFormulaSucceed &&
+    !functionStuff.hasDamage &&
+    !functionStuff.damageDice &&
+    effectGateEntry &&
+    objectEffectBlocked(functionStuff.targetData?.actor, effectGateEntry.id)
+  ) {
+    const effectGateLabel = effectGateEntry.label ? game.i18n.localize(effectGateEntry.label) : (effectGateEntry.name ?? "");
+    ui.notifications.warn(game.i18n.format("OBJECT.EFFECT_BLOCKED", { effektname: effectGateLabel }));
     return;
   }
   let hasTarget = functionStuff.targetData.hasTarget;
@@ -6792,13 +6817,14 @@ async function holyAuraResult(rollData, functionStuff) {
     refs: ["holyaura"],
     flagPrefix: "aurazone",
     flagLabel: "Auren-Flag",
-    /* Objekt-Schutz 2 Teil B: Objekt-Token werden fuer die Heilige
-       Aura NICHT als Zonen-Kandidaten aufgenommen - keine Ziel-
-       Markierung, kein zoneChainTargets-Eintrag (Gebaeude sind keine
-       Heil-empfaenger; der Aura-SCHADEN-Loop trifft sie ohnehin nie,
-       sein Kategorie-Filter laeuft unterhalb der Sammlung). Manuell
+    /* Ziel-Typ-Engine Pruefpunkt (b) (Rudolfs Freigabe 08.12., Konzept
+       "Target type engine"): Objekt-Token werden fuer die Heilige Aura
+       NICHT als Zonen-Kandidaten aufgenommen - keine Ziel-Markierung,
+       kein zoneChainTargets-Eintrag (Gebaeude sind keine Heil-empfaen-
+       ger; der Aura-SCHADEN-Loop trifft sie ohnehin nie, sein
+       Kategorie-Filter laeuft unterhalb der Sammlung). Manuell
        markierte Objekte bleiben ueber das healing()-Gate geskipt. */
-    collectFilter: (t) => !isObjectActor(t?.actor),
+    collectFilter: (t) => !objectEffectBlocked(t?.actor, "holyaura"),
     placeRegion: (frameCasterToken) =>
       placeAuraZone(frameCasterToken, functionStuff.actor, "holyaura", functionStuff.ability),
   });
@@ -6971,7 +6997,7 @@ async function holyAuraResult(rollData, functionStuff) {
          Objekt-Akteure sind KEINE Heil-Empfaenger - Regenerations-DoT
          und Sofort-Heilung entfallen, Skip-Diagnose-Karte mit Grund
          (Muster v2.15 Kategorie-Skip). */
-      if (objectHealingBlocked(nextToken.actor)) {
+      if (objectEffectBlocked(nextToken.actor, { heal: true })) {
         skipLines.push(`<p>${game.i18n.format("POWER_HOLYAURA.CHAT_ALLY_IS_OBJECT", { targetname: nextToken.name })}</p>`);
         return;
       }
@@ -7358,6 +7384,12 @@ function getHymnAffectedTokens(functionStuff) {
   const casterToken = functionStuff.token ?? canvas.tokens?.placeables?.find((t) => t.id === functionStuff.tokenId);
   if (!casterToken) return { tokens: [], skipLines: [] };
   const casterDisposition = casterToken.document?.disposition ?? 0;
+  /* Ziel-Typ-Engine Pruefpunkt (b) (Rudolfs Freigabe 08.12., Konzept
+     "Target type engine"): Hymnen-Symbole sind Kreaturen-Mechaniken
+     (Whitelist-NEIN) - Objekt-Token werden im Zonen- UND Fallback-
+     Pfad nicht als Kandidaten aufgenommen (nur der Sänger selbst
+     bleibt unprueft, Selbst-Effekt-SL-Sache). */
+  const hymnAbilityRef = functionStuff.ability?.reference;
   const skipLines = [];
   // S1: Schall-Blocker je Verbündetem (Sänger selbst immer betroffen)
   const soundPasses = (token) => {
@@ -7385,6 +7417,7 @@ function getHymnAffectedTokens(functionStuff) {
         if (token.id !== casterToken.id) {
           if ((token.document?.disposition ?? 0) < casterDisposition) continue;
           if (!inZone.has(token.id)) continue;
+          if (objectEffectBlocked(token.actor, hymnAbilityRef)) continue;
           /* v1.2 F8: Kein zweiter Strahl in der Flaeche - die geclippte
              Region ist die Wahrheit (Nur-Fallback-Filter unten). */
         }
@@ -7400,6 +7433,7 @@ function getHymnAffectedTokens(functionStuff) {
     if (!token.actor) continue;
     if (token.id !== casterToken.id) {
       if ((token.document?.disposition ?? 0) < casterDisposition) continue;
+      if (objectEffectBlocked(token.actor, hymnAbilityRef)) continue;
       try {
         if (canvas.grid.measureDistance(casterToken, token) > sightLimit) continue;
       } catch (distanceError) {
@@ -7735,10 +7769,11 @@ async function zoneErstgesangFrame(functionStuff, opts) {
      uebersprungenen Ids - Leer-Platzierung bleibt still. */
   const traceHandled = opts?.traceHandled ?? new Set();
   /* Objekt-Schutz 2 Teil B (Rudolfs Freigabe 08.12.): Optionale
-     Kandidaten-Filterung bei der Zonen-Sammlung - nutzt ihn aktuell NUR
-     die Heilige Aura (Heilweg: Objekte werden gar nicht erst aufgenommen
-     und markiert); Hymnen und andere Aufrufer uebergeben den Filter
-     nicht und sammeln unveraendert. */
+     Kandidaten-Filterung bei der Zonen-Sammlung - nutzen ihn die
+     Auren-Erstgesaenge (Ziel-Typ-Engine, Heilige und Unheilige
+     Aura, Pruefpunkt b); Hymnen und andere Aufrufer uebergeben den
+     Filter nicht und sammeln unveraendert (Hymnen-Kandidaten kommen
+     aus ihren eigenen Helfern, die die Engine direkt fragen). */
   const collected = region ? hymnRegionTokens(region).filter((t) => (opts?.collectFilter ? opts.collectFilter(t) : true)) : [];
   const traceTd = (t) => ({ id: t.id, disp: t.document?.disposition ?? t.disposition ?? 0 });
   console.info("Symbaroum Hymnen [trace] Zonen-Erstgesang", {
@@ -7820,6 +7855,12 @@ async function hymnZoneRescan(functionStuff) {
       flagDataArray.push({ tokenId: token.id, removeEffect: statusId });
       lines.push(`<p>${game.i18n.format("POWER_HYMN.ZONE_LEFT", { targetname: token.name })}</p>`);
     } else if (!hasBuff && inZone.has(token.id)) {
+      /* Ziel-Typ-Engine Pruefpunkt (b) (Rudolfs Freigabe 08.12., Konzept
+         "Target type engine"): Hymnen-Symbole sind Kreaturen-Mechaniken
+         (Whitelist-NEIN) - Objekt-Token werden als JOINER nicht nach-
+         gezogen (Buff- und Schwaeche-Zweig). Herausbewegte Objekte
+         mit Alt-Bestand raeumt der Leaver-Zweig oben weiter ab. */
+      if (objectEffectBlocked(token.actor, abilityRef)) continue;
       if (isWeakening) {
         /* Eingetreten (FEIND): opponierte Erstgesangs-Probe je Joiner
            (Messfehler schließen ein, baseRoll/SL-Urteil), Novize nur
@@ -9168,6 +9209,11 @@ function getWeakeningHymnTargets(functionStuff) {
   const casterToken = functionStuff.token ?? canvas.tokens?.placeables?.find((t) => t.id === functionStuff.tokenId);
   if (!casterToken) return { tokens: [], skipLines: [] };
   const casterDisposition = casterToken.document?.disposition ?? 0;
+  /* Ziel-Typ-Engine Pruefpunkt (b) (Rudolfs Freigabe 08.12., Konzept
+     "Target type engine"): Schwaechende-Hymne-Missgunst ist eine
+     Kreaturen-Mechanik (Whitelist-NEIN) - Objekt-Token werden im
+     Zonen- UND Fallback-Pfad nicht als Feind-Kandidaten aufgenommen. */
+  const hymnAbilityRef = functionStuff.ability?.reference;
   const inZone = new Set();
   if (functionStuff.hymnZone?.regionId) {
     const region = hymnRegionById(functionStuff.hymnZone.regionId);
@@ -9196,6 +9242,7 @@ function getWeakeningHymnTargets(functionStuff) {
   for (const token of canvas.tokens?.placeables ?? []) {
     if (!token.actor) continue;
     if ((token.document?.disposition ?? 0) >= casterDisposition) continue;
+    if (objectEffectBlocked(token.actor, hymnAbilityRef)) continue;
     if (functionStuff.hymnZone?.regionId) {
       if (!inZone.has(token.id)) continue;
     } else {
@@ -10573,6 +10620,12 @@ function mm2PreparedCrossWeapon(actor, reference) {
 export async function mm2PullTokenAdjacent(movedToken, anchorToken) {
   try {
     if (!movedToken || !anchorToken) return false;
+    /* Ziel-Typ-Engine Pruefpunkt (d) (Rudolfs Freigabe 08.12., Konzept
+       "Target type engine"): Der Fangend-Zug ist eine Kreaturen-
+       Mechanik (Whitelist-NEIN) - Objekt-Token werden nicht
+       herangezogen, der Zug entfaellt still (keine Karte, keine
+       Verschiebung). */
+    if (objectEffectBlocked(movedToken?.actor, "bind")) return false;
     const size = canvas.dimensions?.size ?? 100;
     const anchorDoc = anchorToken.document ?? anchorToken;
     const movedDoc = movedToken.document ?? movedToken;
@@ -11064,6 +11117,13 @@ export function mm2WebEntangleGmActions(tokenDoc, meta, regionId) {
 async function mm2WebEntangleResolve({ tokenDoc, meta, regionId, introLines = [] }) {
   try {
     const victimActor = tokenDoc.actor;
+    /* Ziel-Typ-Engine Pruefpunkt (d) (Rudolfs Freigabe 08.12., Konzept
+       "Target type engine"): Netz-Regionseintritt ist eine Kreaturen-
+       Mechanik (bind, Whitelist-NEIN) - Objekt-Token erhalten keine
+       Fessel und keine Resistenzprobe, der Eintritt bleibt fuer das
+       Objekt folgenlos (stiller Rueckzug wie bei den anderen mm2-
+       Einstiegschecks). */
+    if (objectEffectBlocked(victimActor, "bind")) return;
     const victimName = tokenDoc.name ?? victimActor.name ?? "";
     const traitsLabel = game.i18n.localize("TRAIT_LABEL.WEB");
     const bind = victimActor.hasCondition?.("bind");
@@ -11498,6 +11558,13 @@ async function mm2SwiftInfo(_null, functionStuff) {
    Zustands-Bind bis Ausspucken (freie Aktion der Kreatur), Ausspucken
    per GM-Rundendialog am Zugbeginn der Kreatur (hooks.js, MM2 v1.1). */
 async function mm2DevourSwallow(victim, devourer, traitLabel, result, lines) {
+  /* Ziel-Typ-Engine Pruefpunkt (d) (Rudolfs Freigabe 08.12., Konzept
+     "Target type engine"): Verschlucken ist eine Kreaturen-Mechanik
+     (bind + Bauch-DoT, Whitelist-NEIN) - Objekt-Opfer werden nicht
+     verschluckt, der Biss-Schaden davor bleibt normaler Angriffs-
+     schaden (Buchungspfad). Wirkungs-Kette R3: keine Condition, kein
+     Folgeeffekt, kein DoT-Tick. */
+  if (objectEffectBlocked(victim?.actor, "bind")) return;
   const swallowedLine = game.i18n.format("TRAIT_DEVOUR.CHAT_SWALLOWED", { targetname: victim.name });
   lines.push(`<p>${traitLabel}: ${swallowedLine}</p>`);
   result.flags.push({
@@ -11527,6 +11594,11 @@ export async function mm2ResolveDevourPending(victimToken, devourerActor) {
   try {
     const victimActor = victimToken?.actor;
     if (!victimActor || !devourerActor) return;
+    /* Ziel-Typ-Engine Pruefpunkt (d) (Rudolfs Freigabe 08.12., Konzept
+       "Target type engine"): Verschlingens-Loesung am Zugbeginn der
+       Kreatur ist eine Kreaturen-Mechanik (bind, Whitelist-NEIN) - auf
+       Objekt-Opfern laeuft sie still (keine Probe, kein bind). */
+    if (objectEffectBlocked(victimActor, "bind")) return;
     const bind = victimActor.hasCondition?.("bind");
     if (!bind) return;
     const fd = bind.getFlag(game.system.id, "flagData");
@@ -13120,10 +13192,18 @@ async function unholyAuraResult(rollData, functionStuff) {
      Regions-Token (Kategorie-Filter unterhalb der Geometrie). */
   /* v2.8 F39: Heilige-Aura-Zwilling - identischer Frame-Aufruf mit
      unholyaura (Twin-Funktionen, identische Bloecke). */
+  /* Ziel-Typ-Engine Pruefpunkt (b) (Rudolfs Freigabe 08.12., Konzept
+     "Target type engine"): Spiegel der Heiligen Aura - Objekt-Token
+     werden auch fuer die Unheilige Aura nicht als Zonen-Kandidaten
+     aufgenommen (keine Ziel-Markierung, kein zoneChainTargets-
+     Eintrag); der SCHADEN-Loop trifft sie ohnehin nie (Kategorie-
+     Filter), der HEIL-Loop der voellig Verdorbenen laeuft ueber die
+     Engine-Aufrufe der Heil-Pfade. */
   const auraFrame = await zoneErstgesangFrame(functionStuff, {
     refs: ["unholyaura"],
     flagPrefix: "aurazone",
     flagLabel: "Auren-Flag",
+    collectFilter: (t) => !objectEffectBlocked(t?.actor, "unholyaura"),
     placeRegion: (frameCasterToken) =>
       placeAuraZone(frameCasterToken, functionStuff.actor, "unholyaura", functionStuff.ability),
   });
@@ -14780,19 +14860,32 @@ export function isObjectActor(actor) {
   return flag === true || flag === "true" || flag === "flexible";
 }
 
-/* Objekt-Schutz Teil 2 (Rudolfs Entscheidung 08.12.: BLOCKIEREN +
-   HINWEISZEILE, keine SL-Rueckfrage): Uebliche Heilmoeglichkeiten wirken
-   NICHT auf Objekt-Akteure - Gebaeude sind keine Lebewesen, Medicus
-   (inkl. Kraeuterarznei-Basisheilung), Hand auflegen, Wunden uebertragen,
-   Erholung, Regeneration und Lebenselixier laufen ins Leere und zeigen
-   die Hinweiszeile OBJECT.HEALING_BLOCKED. Reine Hilfsfunktion als EINE
-   kanonische Gate-Stelle: healing(), Heilige-Aura-Verbuendeten-Scan
-   (item.js), Elixier-Verbrauch (elixirs.js) und die A35-Heil-DoT-Ticks
-   (hooks.js) fragen alle HIER ab; der SL-GM-Karten-Pfad (Objekt-
-   Reparatur) bleibt bewusst unberuehrt (Backlog, auf unbestimmte Zeit
-   zurueckgestellt). */
-export function objectHealingBlocked(actor) {
-  return isObjectActor(actor);
+/* Ziel-Typ-Engine (Rudolfs Freigabe 08.12., Konzept "Target type engine"):
+   EINE kanonische Ziel-Typ-Abfrage fuer alle Wirkungs-Arten. Semantik
+   (Konzept-Abschnitt 1): Heilung IMMER blockiert ({ heal: true }, der
+   Sonderfall des Objekt-Schutz-2-Heil-Gates); Schaden NICHT geprueft
+   (der Schadenspfad ist objektbewusst: Befestigung, Zerstoernd,
+   Objekt-Buchungspfad); Conditions nur mit Whitelist-Eintrag (config.js
+   OBJECT_CONDITION_WHITELIST, v1 = ruins + dead); Selbst-Effekte
+   UNGEPRUEFT (SL-Sache). KEIN stiller Rueckfall in addCondition
+   (Rudolfs R3-Entscheid): eine fehlende Whitelist-Pflege bleibt in
+   Testrunden SICHTBAR, statt still gefiltert zu werden. Payload:
+   { heal: true } fuer Heilungen, sonst die Effect-Id als String oder
+   als Objekt mit .id. Pruefpunkte (alle mit demselben Payload-Blick):
+   (a) Dialog-Preflight + Heil-Gate in modifierDialog, (b) Kandidaten-
+   Sammlung (Auren/Hymnen/Zonen), (c) GM-Anwenden-Handler (hooks.js,
+   je Karteneintrag VOR addCondition - traegt seine Effect-Id selbst,
+   deckt kuenftige Kraefte automatisch ab), (d) mm2-Einstiegschecks
+   (Netz/Verschlingen/Fangend). */
+export function objectEffectBlocked(actor, payload) {
+  if (!isObjectActor(actor)) return false;
+  if (payload === true || (payload && typeof payload === "object" && payload.heal === true)) return true;
+  let effectId = null;
+  if (typeof payload === "string") effectId = payload;
+  else if (payload && typeof payload === "object") effectId = payload.effectId ?? payload.id ?? null;
+  if (!effectId) return false;
+  const whitelist = game.symbaroum.config.OBJECT_CONDITION_WHITELIST;
+  return !(whitelist?.has?.(effectId) ?? false);
 }
 
 /* Effektiver Bruchpunkt eines Objekt-Actors: explizites Feld (Tabellen-
@@ -16431,7 +16524,7 @@ async function healing(healFormula, targetToken, attackFromPC, healAttributeName
      flagData null haelt die GM-Anwenden-Karte komplett heraus, damit
      Zähigkeits-Buchung und Ruinen-Overlay nicht über Heilungen
      auseinanderdriften (Overlay hängt am BUCHUNGS-Kanal). */
-  if (objectHealingBlocked(targetToken?.actor)) {
+  if (objectEffectBlocked(targetToken?.actor, { heal: true })) {
     return {
       hasDamage: true,
       roll: null,
@@ -18389,7 +18482,7 @@ export async function executeZonePower(
      Regeneration) laufen unberuehrt weiter. Nur-Zonen-Ziele-Objekt:
      stiller Rueckzug (nichts zu tun). */
   if (stuff.healFormulaSucceed && stuff.healedToken === game.symbaroum.config.TARGET_TOKEN) {
-    targetTokens = targetTokens.filter((tokenDoc) => !isObjectActor(tokenDoc?.actor));
+    targetTokens = targetTokens.filter((tokenDoc) => !objectEffectBlocked(tokenDoc?.actor, { heal: true }));
     if (targetTokens.length === 0) return;
   }
   // Wirkattribut-Alternativen wie usePower (höchstes Attribut gewinnt)

@@ -1718,6 +1718,8 @@
   "OBJECT.SPEAKER_ALIAS": "Objektschaden",
   "OBJECT.RUINS": "Ruinen",
   "OBJECT.HEALING_BLOCKED": "Heilung wirkt nicht auf Objekte.",
+  "OBJECT.EFFECT_BLOCKED": "{effektname} wirkt nicht auf Objekte.",
+  "OBJECT.EFFECT_SKIP_LINE": "{targetname} wird übersprungen: Wirkt nicht auf Objekte.",
   "TRAIT_SWIFT.CHAT_HINT": "{name} – Blitzschnell: {count} freie(r) Angriff(e) verfügbar.",
   "TRAIT_SWIFT.FA_BUTTON": "Freien Angriff würfeln",
   "TRAIT_SWIFT.INFO_TITLE": "Blitzschnell",

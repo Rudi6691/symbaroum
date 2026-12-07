@@ -41,7 +41,7 @@ import { getItemCount } from './resources.js';
 import { baseRoll, createRollData, createModifyTokenChatButton, getRollResultLevelKey } from './roll.js';
 import { symbDialog } from './symbDialog.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
-import { objectHealingBlocked } from './item.js';
+import { objectEffectBlocked } from './item.js';
 
 /* i18n-Helfer nach resources.js-Muster */
 const L = (key) => game.i18n.localize(key);
@@ -503,7 +503,7 @@ export async function useSelfElixir(item) {
 	// Anwendung selbst war erfolgreich, nur die Heilung läuft ins Leere
 	// (nicht-heilende Wirkungen wie Korruption/Attribute/Bedingungen
 	// wirken unverändert).
-	const healBlocked = objectHealingBlocked(targetActor);
+	const healBlocked = objectEffectBlocked(targetActor, { heal: true });
 	let healHintShown = false;
 	const noteHealBlocked = () => {
 		if (healHintShown) return;

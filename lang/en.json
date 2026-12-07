@@ -1718,6 +1718,8 @@
   "OBJECT.SPEAKER_ALIAS": "Object damage",
   "OBJECT.RUINS": "Ruins",
   "OBJECT.HEALING_BLOCKED": "Healing does not affect objects.",
+  "OBJECT.EFFECT_BLOCKED": "{effektname} does not affect objects.",
+  "OBJECT.EFFECT_SKIP_LINE": "{targetname} skipped: the effect does not affect objects.",
   "TRAIT_SWIFT.CHAT_HINT": "{name} – Swift: {count} free attack(s) available.",
   "TRAIT_SWIFT.FA_BUTTON": "Roll the free attack",
   "TRAIT_SWIFT.INFO_TITLE": "Swift",

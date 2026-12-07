@@ -1156,6 +1156,16 @@ SYMBAROUM.systemConditionEffects = [
   },
 ];
 
+/* Ziel-Typ-Engine (Rudolfs Freigabe 08.12., Konzept "Target type
+   engine"): Whitelist der Conditions, die AUF Objekt-Akteure wirken
+   duerfen. v1 = nur ruins (Ruinen-Overlay aus dem Objekt-Buchungspfad)
+   und dead (Zerstoert-Overlay); alle Kreaturen-Mechaniken (bind,
+   paralysis, fear, Hymnen-Symbole etc.) bleiben draussen. Kuenftige
+   Abdeckung laeuft NUR ueber diese Liste (z.B. das spaetere
+   Brandschaeden/Materialschaeden-Paket fuer acid/burning/firesoul
+   inkl. DoT-Buchungspfad-Frage). Auswertung: item.js objectEffectBlocked. */
+SYMBAROUM.OBJECT_CONDITION_WHITELIST = new Set(["ruins", "dead"]);
+
 /* A34-Fix (Rudolf's test round, Befund 6): "durch und durch verdorben" for
    power evaluations is NOT the sheet flag system.isThoroughlyCorrupt - that
    flag only marks the NO_TRESHOLD monster trait "has no corruption

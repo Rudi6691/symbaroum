@@ -12,7 +12,7 @@ import { ModernSheetConfig, MODERN_SHEET_DEFAULT_DESIGN, isModernDialogActive, m
 import { enrichTextEditors } from './enricher.js';
 
 import { SymbaroumActor, sumAttributeChangeEntries } from './actor.js';
-import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog, bindFrameGmActions, bindFramePostWurfCard, isObjectActor, objectHealingBlocked, applyObjectToughnessChange, shapeshiftGrantFormItems, shapeshiftRemoveFormItems, shapeshiftSwapTokenImage, shapeshiftRestoreTokenImage } from './item.js';
+import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog, bindFrameGmActions, bindFramePostWurfCard, isObjectActor, objectEffectBlocked, applyObjectToughnessChange, shapeshiftGrantFormItems, shapeshiftRemoveFormItems, shapeshiftSwapTokenImage, shapeshiftRestoreTokenImage } from './item.js';
 // A28 Stufe 1: the round/DoT engine attaches its damage rolls to the tick card
 import { createRollData, getAttributeValue, getOwnerPlayer, createModifyTokenChatButton } from './roll.js';
 // A29: the maintain reminder is a small dialog, rendered via the system's
@@ -1153,7 +1153,7 @@ async function a28TickActorDotEffects(actor, victimName) {
 		// auseinander (Overlay-Drift); Karte und Rundenablauf laufen
 		// unangetastet weiter, das Symbol verwaist nur sichtbar (SL-Handhabung
 		// wie bei allen Objekt-Manuals).
-		if (dot.resource === 'heal' && objectHealingBlocked(actor)) continue;
+		if (dot.resource === 'heal' && objectEffectBlocked(actor, { heal: true })) continue;
 		// A36V test round (Rudolf, 25.10. - Heilige Aura): a dot with a
 		// resist block is opposed EVERY round - the victim rolls 1d20
 		// against its attribute value + 10 - the caster's snapshotted value
@@ -2483,12 +2483,30 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						continue;
 					}
 					if (flagData.addEffect) {
+						// Ziel-Typ-Engine Pruefpunkt (c) (Rudolfs Freigabe 08.12., Konzept
+						// 'Target type engine'): Der Eintrag traegt seine Effect-Id selbst -
+						// objectEffectBlocked bewertet sie gegen die Whitelist (v1 nur
+						// ruins/dead) und deckt damit auch KUENFTIGE Kraefte automatisch ab.
+						// Geblockte Eintraege bekommen EINE Skip-Zeile als Chat-Zeile
+						// (OBJECT.EFFECT_SKIP_LINE), danach laeuft die Karte weiter:
+						// toughnessChange/defeated-Buchungen (Schaden/Zerstoerung auf
+						// Objekten) muessen ungefiltert weiterlaufen - deshalb KEIN
+						// continue, sondern die Neutralisierung des Condition-Antrags.
+						const effectGateBlocked = objectEffectBlocked(actor, flagData.addEffect.id);
+						if (effectGateBlocked) {
+							const effectSkipName = token?.name ?? actor.name ?? '';
+							await ChatMessage.create({
+								user: game.user.id,
+								speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
+								content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('OBJECT.EFFECT_SKIP_LINE', { targetname: effectSkipName })}</p></div></div></div>`,
+							});
+						}
 						// A25 F11: the standard paths' death entries carry the dead status
 						// with overlay:true - the big skull overlay is applied consistently
 						// instead of a small dead condition
-						if (flagData.addEffect.id === 'dead' && flagData.overlay) {
+						if (!effectGateBlocked && flagData.addEffect.id === 'dead' && flagData.overlay) {
 							await applyDeadOverlay(actor);
-						} else {
+						} else if (!effectGateBlocked) {
 							// A23: pass the author marker so the maintain chain only maintains own symbols
 							// A24: also pass the originator's snapshotted resolute and name (Anathema probes)
 							// A28 Stufe 1: a dot block opts the application into the round/DoT engine -
