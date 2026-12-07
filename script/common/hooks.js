@@ -12,7 +12,7 @@ import { ModernSheetConfig, MODERN_SHEET_DEFAULT_DESIGN, isModernDialogActive, m
 import { enrichTextEditors } from './enricher.js';
 
 import { SymbaroumActor, sumAttributeChangeEntries } from './actor.js';
-import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog, bindFrameGmActions, bindFramePostWurfCard, isObjectActor, applyObjectToughnessChange, shapeshiftGrantFormItems, shapeshiftRemoveFormItems, shapeshiftSwapTokenImage, shapeshiftRestoreTokenImage } from './item.js';
+import { SymbaroumItem, buildRolls, checkCorruptionThreshold, applyCorruptionMasterReactions, trollRerollInvoke, hymnPowerLabel, endActiveGlyph, endActiveSymbolZone, symbolZonePowerLabel, setSymbolMarkersUnmaintained, firesoulActiveLevel, sphereRescanMaintain, mm2ResolveDevourPending, mm2ResolveClawPull, mm2PostLiberateCard, mm2PullTokenAdjacent, mm2WebEntangleGmActions, mm2WebZoneRoundProbes, openFallDamageDialog, bindFrameGmActions, bindFramePostWurfCard, isObjectActor, objectHealingBlocked, applyObjectToughnessChange, shapeshiftGrantFormItems, shapeshiftRemoveFormItems, shapeshiftSwapTokenImage, shapeshiftRestoreTokenImage } from './item.js';
 // A28 Stufe 1: the round/DoT engine attaches its damage rolls to the tick card
 import { createRollData, getAttributeValue, getOwnerPlayer, createModifyTokenChatButton } from './roll.js';
 // A29: the maintain reminder is a small dialog, rendered via the system's
@@ -152,6 +152,66 @@ Hooks.once('init', () => {
 	// immer zu spät und der Eintrag erschien nie. Root-Cause-Analyse
 	// in travel.js (registerTravelContextMenu).
 	registerTravelContextMenu();
+
+	// Objekt-Schutz Teil 3 (Rudolfs Fund + Freigabe 08.12.): Die Prototyp-
+	// Einträge des Aktor-Sidebar-Kontextmenüs sind KEIN V14-Core-Bestand
+	// (foundry.mjs-Analyse Build 369: das Core-Menü hat nur Edit/Ownership/
+	// CharArt/TokenArt/Export/Import/Clear/Delete/Duplicate; „Prototyp-
+	// Figur“ (TOKEN.TitlePrototype) ist nur der Titelzeilen-Button des
+	// Aktorblatts, ein Bild-Sync-Eintrag existiert nirgends in V14 - die
+	// Erinnerung stammt aus V13 oder einem Modul). Zwei Eigenbau-Einträge
+	// im Travel-Muster (registerTravelContextMenu), registriert IM INIT
+	// (das Verzeichnis friert das Menü beim ersten Render ein), sichtbar
+	// für ALLE Nutzer (Rudolfs Entscheidung - Speichern/Sync scheitert
+	// serverseitig sauber an fehlenden Rechten):
+	// (1) „Prototyp-Figur“ öffnet die Prototyp-Token-Konfiguration nach
+	//     Core-Vorbild ActorSheetV2.#onConfigurePrototypeToken
+	//     (CONFIG.Token.prototypeSheetClass am actor.prototypeToken);
+	// (2) „Prototyp-Spielfigurenbild auf Szenen-Spielfiguren anwenden“
+	//     übernimmt die Prototyp-Textur auf die platzierten Spielfiguren
+	//     des Akteurs - NUR auf die AKTUELLE Szene und nur wenn dort
+	//     mindestens eine liegt (Rudolfs Entscheidung 08.12.: sonst wird
+	//     der Eintrag gar nicht erst angeboten).
+	Hooks.on('getActorContextOptions', (app, menuItems) => {
+		const actorFromContextLi = (li) => {
+			li = li instanceof HTMLElement ? li : li?.[0];
+			const id = li?.dataset?.documentId ?? li?.dataset?.entryId ?? li?.closest?.('[data-entry-id]')?.dataset?.entryId;
+			return id ? game.actors.get(id) : null;
+		};
+		menuItems.push({
+			name: game.i18n.localize('TOKEN.TitlePrototype'),
+			icon: '<i class="fa-solid fa-circle-user"></i>',
+			condition: (li) => !!actorFromContextLi(li),
+			callback: (li) => {
+				const actor = actorFromContextLi(li);
+				if (!actor) return;
+				new CONFIG.Token.prototypeSheetClass({ prototype: actor.prototypeToken }).render({ force: true });
+			},
+		});
+		menuItems.push({
+			name: game.i18n.localize('SYMBAROUM.CONTEXT_PROTOTYPE_IMAGE'),
+			icon: '<i class="fa-solid fa-clone"></i>',
+			condition: (li) => {
+				const actor = actorFromContextLi(li);
+				if (!actor) return false;
+				const scene = canvas.scene;
+				if (!scene) return false;
+				return scene.tokens.some((t) => t.actorId === actor.id);
+			},
+			callback: async (li) => {
+				const actor = actorFromContextLi(li);
+				const scene = canvas.scene;
+				if (!actor || !scene) return;
+				const src = actor.prototypeToken?.texture?.src;
+				if (!src) return;
+				const updates = scene.tokens
+					.filter((t) => t.actorId === actor.id && t.texture?.src !== src)
+					.map((t) => ({ _id: t.id, 'texture.src': src }));
+				if (updates.length === 0) return;
+				await scene.updateEmbeddedDocuments('Token', updates);
+			},
+		});
+	});
 
 	game.symbaroum = {
 		config: SYMBAROUM,
@@ -1087,6 +1147,13 @@ async function a28TickActorDotEffects(actor, victimName) {
 		// A33Fix2 (Befund 7) + A33Fix3: regeneration at full toughness or
 		// while dying (toughness 0) ticks nothing
 		if (dot.resource === 'heal' && suppressHeal) continue;
+		// Objekt-Schutz Teil 2 (Rudolfs Entscheidung 08.12.): Heil-DoTs
+		// (Regeneration, Lebenselixier-Träger) ticken NICHT auf Objekt-
+		// Combatanten - sonst driften Zähigkeits-Buchung und Ruinen-Overlay
+		// auseinander (Overlay-Drift); Karte und Rundenablauf laufen
+		// unangetastet weiter, das Symbol verwaist nur sichtbar (SL-Handhabung
+		// wie bei allen Objekt-Manuals).
+		if (dot.resource === 'heal' && objectHealingBlocked(actor)) continue;
 		// A36V test round (Rudolf, 25.10. - Heilige Aura): a dot with a
 		// resist block is opposed EVERY round - the victim rolls 1d20
 		// against its attribute value + 10 - the caster's snapshotted value

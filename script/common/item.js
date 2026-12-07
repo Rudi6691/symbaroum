@@ -6941,6 +6941,14 @@ async function holyAuraResult(rollData, functionStuff) {
   let allyCorruption = 0;
   if (functionStuff.powerLvl.level > 1) {
     const markHolyAuraAlly = async (nextToken) => {
+      /* Objekt-Schutz Teil 2 (Rudolfs Entscheidung 08.12., „sicher"):
+         Objekt-Akteure sind KEINE Heil-Empfaenger - Regenerations-DoT
+         und Sofort-Heilung entfallen, Skip-Diagnose-Karte mit Grund
+         (Muster v2.15 Kategorie-Skip). */
+      if (objectHealingBlocked(nextToken.actor)) {
+        skipLines.push(`<p>${game.i18n.format("POWER_HOLYAURA.CHAT_ALLY_IS_OBJECT", { targetname: nextToken.name })}</p>`);
+        return;
+      }
       const allyCategory = game.symbaroum.config.getCreatureCategory(nextToken.actor);
       if (allyCategory === "undead" || allyCategory === "abomination") {
         /* v2.15 (Rudolfs Testrunde 14, P13-max): der Kategorie-Skip läuft in
@@ -8885,32 +8893,50 @@ async function drainingGlyphMaintainResult(rollData, functionStuff) {
    und postet die kleine Ende-Karte. Ohne Glyphen-Bestand stiller
    No-Op (kein Karten-Spam bei gewoehnlichen Token-Loeschungen). */
 export async function glypheTokenDeleted(tokenDoc) {
-  const actor = tokenDoc?.actor ?? null;
-  if (!actor) return false;
+  const tokenActor = tokenDoc?.actor ?? null;
+  if (!tokenActor) return false;
   const glyphRefs = game.symbaroum.config.GLYPH_ZONE_REFERENCES ?? [];
   if (glyphRefs.length === 0) return false;
+  /* Objekt-Schutz Teil 1 (Rudolfs Freigabe 08.12.): Der aoe.js-Delete-
+     Hook feuert nach JEDEM GM-Token-Delete. Bei unlinked Tokens ist die
+     synthetic Actor-Adresse mit dem Token bereits TOD - jede Daten-
+     bank-Operation darueber (Effekt-Delete, unsetFlag) endete in
+     "undefined id does not exist in the EmbeddedCollection" (Konsole-
+     fehler plus Warnung, Rudolfs Objekt-Token-Test 08.12.). Zwei Fixes:
+     (a) Flags und Effekt-Loeschungen laufen nur noch ueber den ECHTEN
+         Welt-Akteur (game.actors.get); existiert der nicht (nur Comp-
+         endium-Akteur), stirbt der Synthetic-Bestand sauber mit dem
+         Token - nichts zu raeumen.
+     (b) Bestands-Guard nach endActiveHymns-Muster: Effekt-Delete und
+         unsetFlag nur, wenn der Bestand auf dem WELT-Akteur wirklich
+         liegt (Glyph-Bestand auf Synthetic-Kopien lebt im Token und
+         geht mit ihm unter). */
+  const actor = game.actors.get(tokenActor.id) ?? null;
   let changed = false;
-  for (const effect of [...(actor.effects ?? [])]) {
-    const fd = effect.getFlag(game.system.id, "flagData");
-    if (!fd || fd.caster !== actor.id || !glyphRefs.includes(fd.ability)) continue;
-    try {
-      await effect.delete();
-      changed = true;
-    } catch (error) {
-      console.warn("Symbaroum Hymnen: Glyphen-Symbol konnte nicht entfernt werden", error);
+  if (actor) {
+    for (const effect of [...(actor.effects ?? [])]) {
+      const fd = effect.getFlag(game.system.id, "flagData");
+      if (!fd || fd.caster !== actor.id || !glyphRefs.includes(fd.ability)) continue;
+      try {
+        await effect.delete();
+        changed = true;
+      } catch (error) {
+        console.warn("Symbaroum Hymnen: Glyphen-Symbol konnte nicht entfernt werden", error);
+      }
+    }
+    for (const ref of glyphRefs) {
+      if (!actor.getFlag(game.system.id, `glyphzone.${ref}`)) continue;
+      try {
+        await actor.unsetFlag(game.system.id, `glyphzone.${ref}`);
+        changed = true;
+      } catch (error) {
+        console.warn("Symbaroum Hymnen: Glyphen-Flag konnte nicht entfernt werden", error);
+      }
     }
   }
-  await removeGlyphZoneRegions(actor.id, glyphRefs);
-  for (const ref of glyphRefs) {
-    if (actor.getFlag(game.system.id, `glyphzone.${ref}`)) changed = true;
-    try {
-      await actor.unsetFlag(game.system.id, `glyphzone.${ref}`);
-    } catch (error) {
-      console.warn("Symbaroum Hymnen: Glyphen-Flag konnte nicht entfernt werden", error);
-    }
-  }
+  await removeGlyphZoneRegions(tokenActor.id, glyphRefs);
   /* v2.2 F26: Szenen-Sweep aus dem Master-Helfer (alle Glyphen-refs). */
-  const { flagDataArray, seen } = zoneAllMarkerRemovals(actor.id, glyphRefs);
+  const { flagDataArray, seen } = zoneAllMarkerRemovals(tokenActor.id, glyphRefs);
   if (seen.size > 0) changed = true;
   /* v2.7 F40: Ende-Raeumung automatisch (GM-Client, keine Karte). */
   if (flagDataArray.length > 0) {
@@ -8919,8 +8945,8 @@ export async function glypheTokenDeleted(tokenDoc) {
   if (!changed) return false;
   const powerLabel = game.i18n.localize("POWER_LABEL.DRAINING_GLYPH");
   const endTitle = `<h4>${game.i18n.format("POWER_HYMN.CHAT_END_POWER", { powername: powerLabel })}</h4>`;
-  const endLine = `<p>${game.i18n.format("POWER_DRAININGGLYPH.CHAT_TOKEN_DELETED", { actorname: actor.name })}</p>`;
-  await postMaintainChainCard({ actor: actor, actingCharName: actor.name }, endTitle, [endLine], []);
+  const endLine = `<p>${game.i18n.format("POWER_DRAININGGLYPH.CHAT_TOKEN_DELETED", { actorname: tokenActor.name })}</p>`;
+  await postMaintainChainCard({ actor: tokenActor, actingCharName: tokenActor.name }, endTitle, [endLine], []);
   return true;
 }
 
@@ -14723,6 +14749,21 @@ export function isObjectActor(actor) {
   return flag === true || flag === "true" || flag === "flexible";
 }
 
+/* Objekt-Schutz Teil 2 (Rudolfs Entscheidung 08.12.: BLOCKIEREN +
+   HINWEISZEILE, keine SL-Rueckfrage): Uebliche Heilmoeglichkeiten wirken
+   NICHT auf Objekt-Akteure - Gebaeude sind keine Lebewesen, Medicus
+   (inkl. Kraeuterarznei-Basisheilung), Hand auflegen, Wunden uebertragen,
+   Erholung, Regeneration und Lebenselixier laufen ins Leere und zeigen
+   die Hinweiszeile OBJECT.HEALING_BLOCKED. Reine Hilfsfunktion als EINE
+   kanonische Gate-Stelle: healing(), Heilige-Aura-Verbuendeten-Scan
+   (item.js), Elixier-Verbrauch (elixirs.js) und die A35-Heil-DoT-Ticks
+   (hooks.js) fragen alle HIER ab; der SL-GM-Karten-Pfad (Objekt-
+   Reparatur) bleibt bewusst unberuehrt (Backlog, auf unbestimmte Zeit
+   zurueckgestellt). */
+export function objectHealingBlocked(actor) {
+  return isObjectActor(actor);
+}
+
 /* Effektiver Bruchpunkt eines Objekt-Actors: explizites Feld (Tabellen-
    wert), sonst Haelfte der Zaehegkeit (RAW "die Haelfte seiner
    Zaehegkeit (O)"). */
@@ -16352,6 +16393,24 @@ export function buildHealTargetChoices(healActor, localizeLabel) {
 }
 
 async function healing(healFormula, targetToken, attackFromPC, healAttributeName = null) {
+  /* Objekt-Schutz Teil 2 (Rudolfs Entscheidung 08.12.): zentrales Heil-
+     Gate VOR dem Wurf - Objekt-Akteure sind nicht heilbar. KEIN Wurf,
+     KEINE Buchung, stattdessen die Hinweiszeile auf der Ergebniskarte
+     (damageText-Kanal, hasDamage wahr damit die Karte sie zeigt);
+     flagData null haelt die GM-Anwenden-Karte komplett heraus, damit
+     Zähigkeits-Buchung und Ruinen-Overlay nicht über Heilungen
+     auseinanderdriften (Overlay hängt am BUCHUNGS-Kanal). */
+  if (objectHealingBlocked(targetToken?.actor)) {
+    return {
+      hasDamage: true,
+      roll: null,
+      healed: 0,
+      dmgFormula: "",
+      damageText: game.i18n.localize("OBJECT.HEALING_BLOCKED"),
+      damageTooltip: "",
+      flagData: null,
+    };
+  }
   let healRoll;
   let totalResult = 0;
   let damageTooltip = "";
@@ -17711,10 +17770,10 @@ export async function standardPowerResult(rollData, functionStuff) {
     } else functionStuff.healedToken = functionStuff.token;
     if (trueActorSucceeded) {
       healResult = await healing(functionStuff.healFormulaSucceed + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC, functionStuff.healTargetAttribute);
-      if (functionStuff.attackFromPC) rolls.push(healResult.roll);
+      if (functionStuff.attackFromPC && healResult?.roll) rolls.push(healResult.roll);
     } else if (!trueActorSucceeded && functionStuff.healFormulaFailed) {
       healResult = await healing(functionStuff.healFormulaFailed + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC, functionStuff.healTargetAttribute);
-      if (functionStuff.attackFromPC) rolls.push(healResult.roll);
+      if (functionStuff.attackFromPC && healResult?.roll) rolls.push(healResult.roll);
     } else if (
       !trueActorSucceeded &&
       functionStuff.resourceConsumed &&
@@ -17732,7 +17791,7 @@ export async function standardPowerResult(rollData, functionStuff) {
       // Die Chat-Karte zeigt den Verbrauch im subText (autoParams-Label
       // „<Stapelname> -1" aus dem modifierDialog-Submit).
       healResult = await healing("1" + healingBonus, functionStuff.healedToken, functionStuff.attackFromPC, functionStuff.healTargetAttribute);
-      if (functionStuff.attackFromPC) rolls.push(healResult.roll);
+      if (functionStuff.attackFromPC && healResult?.roll) rolls.push(healResult.roll);
     }
     if (healResult) {
       // game.symbaroum.log(healResult)
@@ -17748,7 +17807,9 @@ export async function standardPowerResult(rollData, functionStuff) {
       // entfallen - die Heilung laeuft seit 1.1 immer ueber die GM-
       // Anwenden-Karte (healResult.flagData, Stabilisierung im hooks.js-
       // Handler).
-      flagDataArray.push(healResult.flagData);
+      /* Objekt-Schutz Teil 2: blockierte Heilung liefert KEIN flagData
+         (null) - die GM-Anwenden-Karte bleibt unberuehrt. */
+      if (healResult.flagData) flagDataArray.push(healResult.flagData);
 
       if (functionStuff.ability.reference === "inheritwound") {
         let inheritDamage = functionStuff.powerLvl.level > 1 ? Math.ceil(healResult.healed / 2) : healResult.healed;

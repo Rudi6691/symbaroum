@@ -12,6 +12,12 @@
  * E Form-Grants uebernehmen das Icon der Gestaltwandel-Kraft.
  * Statisch im Stil von hotfix-v12.spec.mjs; die behaviorale Abdeckung
  * von E lebt in rootwall-form.spec.mjs (Grant-Test mit powerItem.img).
+ *
+ * Objekt-Schutz-Paket (Rudolfs Freigabe 08.12.): Teil 1 Glyphen-Delete-
+ * Fix (toter Synthetic-Actor nach Token-Delete), Teil 2 Heil-Blockade
+ * (statische Verdrahtung + i18n-Paritaet; die behaviorale Heil-Gate-
+ * Matrix lebt in object-engine.spec.mjs), Teil 3 Prototyp-Kontextmenue
+ * im Aktor-Verzeichnis (V14-Core hat KEINE Prototyp-Eintraege).
  */
 import { describe, it, expect } from "vitest";
 import { repoPath } from "../helpers/repo-paths.mjs";
@@ -88,5 +94,64 @@ describe("MM-2a v1.3 D: Befestigungen der Gebaeude-Packs sind nach Import aktiv"
 describe("MM-2a v1.3 E: Form-Grants zeigen das Icon der Gestaltwandel-Kraft", () => {
   it("uebernimmt powerItem.img im Grant-Bau (shapeshiftGrantFormItems)", () => {
     expect(readSrc("script/common/item.js")).toContain("img: powerItem?.img,");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Objekt-Schutz-Paket (Rudolfs Freigabe 08.12.): Teil 1 Glyphen-      */
+/* Delete-Fix, Teil 2 Heil-Blockade, Teil 3 Kontextmenue Prototyp.     */
+/* ------------------------------------------------------------------ */
+
+describe("Objekt-Schutz Teil 1: glypheTokenDeleted laeuft nach Token-Delete nicht mehr auf toter Synthetic-Adresse", () => {
+  const src = readSrc("script/common/item.js");
+  it("holt den echten Welt-Akteur fuer Flags und Effekt-Loeschungen (game.actors.get)", () => {
+    expect(src).toContain("export async function glypheTokenDeleted(tokenDoc) {");
+    expect(src).toContain("const tokenActor = tokenDoc?.actor ?? null;");
+    expect(src).toContain("const actor = game.actors.get(tokenActor.id) ?? null;");
+  });
+  it("bewacht Effekt- und Flag-Bestand vor jeder Loesch-Operation (endActiveHymns-Muster)", () => {
+    const fn = src.slice(src.indexOf("export async function glypheTokenDeleted"));
+    const body = fn.slice(0, fn.indexOf("/* Hymnen-Anhang v1.1"));
+    expect(body).toContain("if (!fd || fd.caster !== actor.id || !glyphRefs.includes(fd.ability)) continue;");
+    expect(body).toContain("if (!actor.getFlag(game.system.id, `glyphzone.${ref}`)) continue;");
+    expect(body).not.toContain("for (const ref of glyphRefs) {\n    if (actor.getFlag(game.system.id, `glyphzone.${ref}`)) changed = true;");
+  });
+});
+
+describe("Objekt-Schutz Teil 2: Heil-Blockade ist zentral verdraeht", () => {
+  it("Gate in healing() + Aura-Skip + Elixier-Gate + A35-Tick-Gate", () => {
+    expect(readSrc("script/common/item.js")).toContain("if (objectHealingBlocked(targetToken?.actor)) {");
+    expect(readSrc("script/common/item.js")).toContain(
+      'skipLines.push(`<p>${game.i18n.format("POWER_HOLYAURA.CHAT_ALLY_IS_OBJECT", { targetname: nextToken.name })}</p>`);'
+    );
+    expect(readSrc("script/common/elixirs.js")).toContain("const healBlocked = objectHealingBlocked(targetActor);");
+    expect(readSrc("script/common/hooks.js")).toContain(
+      "if (dot.resource === 'heal' && objectHealingBlocked(actor)) continue;"
+    );
+  });
+  it("kennt die Hinweiszeile in beiden Sprachen (i18n-Paritaet)", () => {
+    const de = JSON.parse(readSrc("lang/de.json"));
+    const en = JSON.parse(readSrc("lang/en.json"));
+    expect(de["OBJECT.HEALING_BLOCKED"]).toBeTruthy();
+    expect(en["OBJECT.HEALING_BLOCKED"]).toBeTruthy();
+    expect(de["POWER_HOLYAURA.CHAT_ALLY_IS_OBJECT"]).toBeTruthy();
+    expect(en["POWER_HOLYAURA.CHAT_ALLY_IS_OBJECT"]).toBeTruthy();
+  });
+});
+
+describe("Objekt-Schutz Teil 3: Prototyp-Kontextmenue im Aktor-Verzeichnis", () => {
+  const src = readSrc("script/common/hooks.js");
+  it("registriert beide Eintraege im init am verifizierten V14-Hook (getActorContextOptions)", () => {
+    expect(src).toContain("Hooks.on('getActorContextOptions', (app, menuItems) => {");
+    expect(src).toContain("game.i18n.localize('TOKEN.TitlePrototype')");
+    expect(src).toContain("game.i18n.localize('SYMBAROUM.CONTEXT_PROTOTYPE_IMAGE')");
+    expect(src).toContain("new CONFIG.Token.prototypeSheetClass({ prototype: actor.prototypeToken })");
+  });
+  it("Bild-Sync wirkt nur auf die AKTUELLE Szene und nur mit dort platzierten Tokens", () => {
+    expect(src).toContain("return scene.tokens.some((t) => t.actorId === actor.id);");
+    expect(src).toContain("if (updates.length === 0) return;");
+    expect(src).toContain("await scene.updateEmbeddedDocuments('Token', updates);");
+    expect(src).toContain("scene.updateEmbeddedDocuments");
+    expect(src).not.toContain("for (const scene of game.scenes)");
   });
 });

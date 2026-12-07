@@ -41,6 +41,7 @@ import { getItemCount } from './resources.js';
 import { baseRoll, createRollData, createModifyTokenChatButton, getRollResultLevelKey } from './roll.js';
 import { symbDialog } from './symbDialog.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
+import { objectHealingBlocked } from './item.js';
 
 /* i18n-Helfer nach resources.js-Muster */
 const L = (key) => game.i18n.localize(key);
@@ -494,10 +495,28 @@ export async function useSelfElixir(item) {
 	// sterbende Charaktere generisch mit (Ressourcen v1.4-Regel).
 	// Elixiere v1.5: alle Wirkungen laufen auf den GEWAEHLTEN Empfaenger
 	// (targetActor.id) - Selbst wie Ziel, derselbe Code.
+	// Objekt-Schutz Teil 2 (Rudolfs Entscheidung 08.12.): Heilung wirkt
+	// nicht auf Objekt-Akteure - ALLE Heil-Buchungen (Sofort-Heilung,
+	// Einmalwirkung bei Wirkdauer 0, volle Summe außerhalb des Kampfs,
+	// Lebenselixier-Träger im Kampf) entfallen, EINE Hinweiszeile auf
+	// der Karte stattdessen. Die Dosis bleibt bewusst verbraucht: Die
+	// Anwendung selbst war erfolgreich, nur die Heilung läuft ins Leere
+	// (nicht-heilende Wirkungen wie Korruption/Attribute/Bedingungen
+	// wirken unverändert).
+	const healBlocked = objectHealingBlocked(targetActor);
+	let healHintShown = false;
+	const noteHealBlocked = () => {
+		if (healHintShown) return;
+		healHintShown = true;
+		lines.push(L('OBJECT.HEALING_BLOCKED'));
+	};
 	const heal = Number(eff.heal);
 	if (Number.isFinite(heal) && heal > 0) {
-		flagDataArray.push({ actorId: targetActor.id, toughnessChange: heal });
-		lines.push(F('ELIXIR.CHAT_HEAL', { amount: heal }));
+		if (healBlocked) noteHealBlocked();
+		else {
+			flagDataArray.push({ actorId: targetActor.id, toughnessChange: heal });
+			lines.push(F('ELIXIR.CHAT_HEAL', { amount: heal }));
+		}
 	}
 
 	// Temporäre Korruption abbauen (Purpursaft: Würfelformel) bzw. aufbauen.
@@ -553,10 +572,13 @@ export async function useSelfElixir(item) {
 			   Gabel, also kampfunabhaengig). */
 			lines.push(L('ELIXIR.CHAT_IMMEDIATE'));
 			if (healPerRound !== '') {
-				const healOnce = await rollFormula(healPerRound, rolls);
-				if (healOnce > 0) {
-					flagDataArray.push({ actorId: targetActor.id, toughnessChange: healOnce });
-					lines.push(F('ELIXIR.CHAT_HEAL', { amount: healOnce }));
+				if (healBlocked) noteHealBlocked();
+				else {
+					const healOnce = await rollFormula(healPerRound, rolls);
+					if (healOnce > 0) {
+						flagDataArray.push({ actorId: targetActor.id, toughnessChange: healOnce });
+						lines.push(F('ELIXIR.CHAT_HEAL', { amount: healOnce }));
+					}
 				}
 			}
 			if (corruptionPerRound !== '') {
@@ -582,11 +604,14 @@ export async function useSelfElixir(item) {
 		if (!(game.combat?.active ?? false)) {
 			lines.push(L('ELIXIR.CHAT_NO_COMBAT_FULL'));
 			if (healPerRound !== '') {
-				let healTotal = 0;
-				for (let i = 0; i < rounds; i++) healTotal += await rollFormula(healPerRound, rolls);
-				if (healTotal > 0) {
-					flagDataArray.push({ actorId: targetActor.id, toughnessChange: healTotal });
-					lines.push(F('ELIXIR.CHAT_HEAL', { amount: healTotal }));
+				if (healBlocked) noteHealBlocked();
+				else {
+					let healTotal = 0;
+					for (let i = 0; i < rounds; i++) healTotal += await rollFormula(healPerRound, rolls);
+					if (healTotal > 0) {
+						flagDataArray.push({ actorId: targetActor.id, toughnessChange: healTotal });
+						lines.push(F('ELIXIR.CHAT_HEAL', { amount: healTotal }));
+					}
 				}
 			}
 			if (corruptionPerRound !== '') {
@@ -603,7 +628,7 @@ export async function useSelfElixir(item) {
 			}
 		} else {
 			if (healPerRound !== '') {
-				const healCarrier = findStatusEffect('elixirheal');
+				const healCarrier = healBlocked ? null : findStatusEffect('elixirheal');
 				if (healCarrier) {
 					// v1.2 (Rudolfs Entscheidung „Weiterschalten weg vom Träger"):
 					// Löschung am ZUGENDE (turnEnd-Marker + effectDuration →
@@ -621,7 +646,8 @@ export async function useSelfElixir(item) {
 						},
 					});
 				}
-				lines.push(F('ELIXIR.CHAT_HEAL_PER_ROUND', { formula: healPerRound }));
+				if (healBlocked) noteHealBlocked();
+				else lines.push(F('ELIXIR.CHAT_HEAL_PER_ROUND', { formula: healPerRound }));
 			}
 			if (corruptionPerRound !== '') {
 				const corruptionCarrier = findStatusEffect('elixirregress');

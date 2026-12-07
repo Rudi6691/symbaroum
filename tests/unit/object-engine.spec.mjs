@@ -36,6 +36,7 @@ import {
   objectDamageNextState,
   objectBreakpointExceeded,
   applyObjectToughnessChange,
+  objectHealingBlocked,
 } from "../../script/common/item.js";
 
 /* Mock-Luecken (Muster bind-frame): setup.mjs deckt i18n (ECHTES
@@ -279,5 +280,44 @@ describe("MM-Paket-2 BW2: Objekt-Angriffe zwingen Krits/Etikett nicht mehr", () 
   it("Etikett-Schluessel laeuft ohne Objekt-Zwang ueber getRollResultLevelKey", () => {
     expect(itemSource).not.toContain('targetIsObject ? "CHAT.SUCCEED"');
     expect(itemSource).toContain("const faLevelKey = getRollResultLevelKey(rollDataElement, functionStuff.resistRoll);");
+  });
+});
+
+/* -------------------------------------------- */
+/*  (7) Objekt-Schutz Teil 2: Heil-Gate-Matrix   */
+/* -------------------------------------------- */
+describe("Objekt-Schutz Teil 2: objectHealingBlocked Heil-Gate-Matrix", () => {
+  it("blockt alle Objekt-Formen (true und Altdaten-Strings)", () => {
+    expect(objectHealingBlocked(makeObjectActor())).toBe(true);
+    expect(objectHealingBlocked({ type: "monster", system: { isObject: "true" } })).toBe(true);
+    expect(objectHealingBlocked({ type: "monster", system: { isObject: "flexible" } })).toBe(true);
+    expect(objectHealingBlocked({ type: "monster", system: { isObject: true } })).toBe(true);
+  });
+  it("laesst Nicht-Objekte heilbar (Spieler, Monster ohne Kennzeichen, Leerstellen)", () => {
+    expect(objectHealingBlocked({ type: "player", system: { isObject: true } })).toBe(false);
+    expect(objectHealingBlocked({ type: "monster", system: { isObject: false } })).toBe(false);
+    expect(objectHealingBlocked({ type: "monster", system: {} })).toBe(false);
+    expect(objectHealingBlocked({ type: "monster", system: { isObject: "false" } })).toBe(false);
+    expect(objectHealingBlocked(null)).toBe(false);
+    expect(objectHealingBlocked(undefined)).toBe(false);
+  });
+  it("verdraeht das Gate zentral: healing(), Heilige Aura, Elixier, A35-Engine", () => {
+    const itemSource = readFileSync(repoPath("script/common/item.js"), "utf8");
+    expect(itemSource).toContain("export function objectHealingBlocked(actor) {");
+    expect(itemSource).toContain("if (objectHealingBlocked(targetToken?.actor)) {");
+    expect(itemSource).toContain("if (objectHealingBlocked(nextToken.actor)) {");
+    expect(readFileSync(repoPath("script/common/elixirs.js"), "utf8")).toContain(
+      "const healBlocked = objectHealingBlocked(targetActor);"
+    );
+    expect(readFileSync(repoPath("script/common/hooks.js"), "utf8")).toContain(
+      "if (dot.resource === 'heal' && objectHealingBlocked(actor)) continue;"
+    );
+  });
+  it("zeigt die Hinweiszeile und haelt die blockierte Heilung aus der GM-Anwenden-Karte heraus", () => {
+    const itemSource = readFileSync(repoPath("script/common/item.js"), "utf8");
+    expect(itemSource).toContain('damageText: game.i18n.localize("OBJECT.HEALING_BLOCKED"),');
+    expect(itemSource).toContain("flagData: null,");
+    expect(itemSource).toContain("if (healResult.flagData) flagDataArray.push(healResult.flagData);");
+    expect(itemSource).not.toContain("      flagDataArray.push(healResult.flagData);");
   });
 });
