@@ -11,3 +11,8 @@ packs/*/LOG*
 packs/*/MANIFEST-*
 packs/*/*.log
 packs/*/*.ldb
+
+# Buildings-Pack: kompilierte ldb als Build-Artifact (Variante A, darf committet werden)
+!packs/buildings/CURRENT
+!packs/buildings/MANIFEST-*
+!packs/buildings/*.ldb

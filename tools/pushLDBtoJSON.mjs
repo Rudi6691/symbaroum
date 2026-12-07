@@ -6,8 +6,11 @@ const MODULE_ID = process.cwd();
 const yaml = false;
 
 const packs = await fs.readdir('./packs');
+// Optional: pass a pack name to unpack a single pack only, e.g. npm run pushLDBtoJSON -- buildings
+const only = process.argv[2];
 for (const pack of packs) {
 	if (pack === '.gitattributes') continue;
+	if (only && pack !== only) continue;
 	console.log('Unpacking ' + pack);
 	const directory = `./src/packs/${pack}`;
 	try {
