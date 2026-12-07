@@ -4595,6 +4595,25 @@ export async function modifierDialog(functionStuff) {
     await buildRolls(functionStuff);
     return;
   }
+  /* Objekt-Schutz 2 Teil A (Rudolfs Freigabe 08.12.): Bei Objekt-Ziel
+     oeffnet sich der Wuerfeldialog der Einzelziel-Heilkraefte GAR NICHT
+     (Notification OBJECT.HEALING_BLOCKED) - damit entfallen Wurf,
+     Kraeuterarznei-/Verbandsmaterial-Verbrauch (Medicus, gebucht erst im
+     Submit-Callback) und Korruptionsabzug (Hand auflegen, gebucht erst
+     im Ergebnis-Pfad) komplett; auch die Medicus-Untersuchen-Variante
+     bleibt verwehrt (Objekt ist kein Patient). healFormulaSucceed ist
+     das kanonische Heil-Merkmal (Medicus, Hand auflegen, Wunden
+     uebertragen, Erholung, Regeneration); Erholung und Regeneration
+     heilen den WIRKER (healedToken ACTING_TOKEN) und pruefen deshalb
+     functionStuff.actor, alle anderen das ZIEL (Spiegel der A3-
+     healTargetActor-Logik weiter unten). Nicht-Heil-Kraefte tragen
+     das Merkmal nicht, der Gate bleibt fuer sie still. */
+  const healGateActor =
+    functionStuff.healedToken === game.symbaroum.config.TARGET_TOKEN ? functionStuff.targetData?.actor : functionStuff.actor;
+  if (functionStuff.healFormulaSucceed && objectHealingBlocked(healGateActor)) {
+    ui.notifications.warn(game.i18n.localize("OBJECT.HEALING_BLOCKED"));
+    return;
+  }
   let hasTarget = functionStuff.targetData.hasTarget;
   // Segen & Lasten v1.2 (Rudolfs Testrunde v1.1, P6 + Rückmeldung b):
   // Die v1.1-Ziel-Hinweiszeile (addBoonTargetHint) ist ENTFERNT — die
@@ -6773,6 +6792,13 @@ async function holyAuraResult(rollData, functionStuff) {
     refs: ["holyaura"],
     flagPrefix: "aurazone",
     flagLabel: "Auren-Flag",
+    /* Objekt-Schutz 2 Teil B: Objekt-Token werden fuer die Heilige
+       Aura NICHT als Zonen-Kandidaten aufgenommen - keine Ziel-
+       Markierung, kein zoneChainTargets-Eintrag (Gebaeude sind keine
+       Heil-empfaenger; der Aura-SCHADEN-Loop trifft sie ohnehin nie,
+       sein Kategorie-Filter laeuft unterhalb der Sammlung). Manuell
+       markierte Objekte bleiben ueber das healing()-Gate geskipt. */
+    collectFilter: (t) => !isObjectActor(t?.actor),
     placeRegion: (frameCasterToken) =>
       placeAuraZone(frameCasterToken, functionStuff.actor, "holyaura", functionStuff.ability),
   });
@@ -7708,7 +7734,12 @@ async function zoneErstgesangFrame(functionStuff, opts) {
      Disposition (tolerant gelesen) und die disposition-bedingt
      uebersprungenen Ids - Leer-Platzierung bleibt still. */
   const traceHandled = opts?.traceHandled ?? new Set();
-  const collected = region ? hymnRegionTokens(region) : [];
+  /* Objekt-Schutz 2 Teil B (Rudolfs Freigabe 08.12.): Optionale
+     Kandidaten-Filterung bei der Zonen-Sammlung - nutzt ihn aktuell NUR
+     die Heilige Aura (Heilweg: Objekte werden gar nicht erst aufgenommen
+     und markiert); Hymnen und andere Aufrufer uebergeben den Filter
+     nicht und sammeln unveraendert. */
+  const collected = region ? hymnRegionTokens(region).filter((t) => (opts?.collectFilter ? opts.collectFilter(t) : true)) : [];
   const traceTd = (t) => ({ id: t.id, disp: t.document?.disposition ?? t.disposition ?? 0 });
   console.info("Symbaroum Hymnen [trace] Zonen-Erstgesang", {
     ref: String(abilityRef ?? ""),
@@ -18349,6 +18380,18 @@ export async function executeZonePower(
     return;
   }
   const stuff = foundry.utils.deepClone(specificStuff);
+  /* Objekt-Schutz 2 Teil B (Rudolfs Freigabe 08.12.): Zonen-aktivierte
+     HEILkrafte (healFormulaSucceed am Setup-Snapshot, Heilziel =
+     Zonen-Token) nehmen Objekt-Token NICHT als Kandidaten auf - keine
+     Ziel-Markierung, kein zoneChainTargets-Eintrag; das healing()-Gate
+     bleibt als Rueckfall fuer manuell markierte Objekte. Schaden-Zonen
+     und WIRKER-Heilungen (healedToken ACTING_TOKEN, Erholung/
+     Regeneration) laufen unberuehrt weiter. Nur-Zonen-Ziele-Objekt:
+     stiller Rueckzug (nichts zu tun). */
+  if (stuff.healFormulaSucceed && stuff.healedToken === game.symbaroum.config.TARGET_TOKEN) {
+    targetTokens = targetTokens.filter((tokenDoc) => !isObjectActor(tokenDoc?.actor));
+    if (targetTokens.length === 0) return;
+  }
   // Wirkattribut-Alternativen wie usePower (höchstes Attribut gewinnt)
   if (Array.isArray(stuff.attributes) && stuff.attributes.length > 0) {
     let castingAttribute = stuff.castingAttributeName;

@@ -100,6 +100,8 @@ describe("MM-2a v1.3 E: Form-Grants zeigen das Icon der Gestaltwandel-Kraft", ()
 /* ------------------------------------------------------------------ */
 /* Objekt-Schutz-Paket (Rudolfs Freigabe 08.12.): Teil 1 Glyphen-      */
 /* Delete-Fix, Teil 2 Heil-Blockade, Teil 3 Kontextmenue Prototyp.     */
+/* Objekt-Schutz 2 (gleiche Freigabe): Teil A Heil-Dialog-Gate,        */
+/* Teil B Zonen-Kandidaten-Filter (Aura + generische Zonenaktivierung). */
 /* ------------------------------------------------------------------ */
 
 describe("Objekt-Schutz Teil 1: glypheTokenDeleted laeuft nach Token-Delete nicht mehr auf toter Synthetic-Adresse", () => {
@@ -153,5 +155,50 @@ describe("Objekt-Schutz Teil 3: Prototyp-Kontextmenue im Aktor-Verzeichnis", () 
     expect(src).toContain("await scene.updateEmbeddedDocuments('Token', updates);");
     expect(src).toContain("scene.updateEmbeddedDocuments");
     expect(src).not.toContain("for (const scene of game.scenes)");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Objekt-Schutz 2 (Rudolfs Freigabe 08.12.): Teil A Heil-Dialog-Gate,*/
+/* Teil B Zonen-Kandidaten-Filter (Aura + generische Zonenaktivierung).*/
+/* ------------------------------------------------------------------ */
+
+describe("Objekt-Schutz 2 Teil A: Heil-Dialog-Gate blockiert Einzelziel-Heilkraefte am Objekt VOR dem Wuerfeldialog", () => {
+  const src = readSrc("script/common/item.js");
+  it("Gate sitzt am Kopf von modifierDialog (vor hasTarget) mit OBJECT.HEALING_BLOCKED-Notification", () => {
+    const fn = src.slice(src.indexOf("export async function modifierDialog(functionStuff) {"));
+    const gatePos = fn.indexOf("objectHealingBlocked(healGateActor)");
+    const hasTargetPos = fn.indexOf("let hasTarget = functionStuff.targetData.hasTarget;");
+    expect(gatePos).toBeGreaterThan(-1);
+    expect(hasTargetPos).toBeGreaterThan(gatePos);
+    expect(src).toContain("const healGateActor =");
+    expect(src).toContain('ui.notifications.warn(game.i18n.localize("OBJECT.HEALING_BLOCKED"));');
+  });
+  it("WIRKER-Heilungen (Erholung/Regeneration) pruefen den Wirker, ZIEL-Heilungen das Ziel (A3-Spiegel)", () => {
+    expect(readSrc("script/common/item.js")).toContain(
+      "functionStuff.healedToken === game.symbaroum.config.TARGET_TOKEN ? functionStuff.targetData?.actor : functionStuff.actor;"
+    );
+  });
+  it("das Gate ist still fuer Nicht-Heil-Kraefte (healFormulaSucceed als kanonisches Heil-Merkmal)", () => {
+    expect(readSrc("script/common/item.js")).toContain(
+      "if (functionStuff.healFormulaSucceed && objectHealingBlocked(healGateActor)) {"
+    );
+  });
+});
+
+describe("Objekt-Schutz 2 Teil B: Objekte sind keine Zonen-Kandidaten fuer Heilwege", () => {
+  const src = readSrc("script/common/item.js");
+  it("Erstgesangs-Rahmen filtert optional, die Heilige Aura uebergibt den Objekt-Filter", () => {
+    expect(src).toContain(
+      "const collected = region ? hymnRegionTokens(region).filter((t) => (opts?.collectFilter ? opts.collectFilter(t) : true)) : [];"
+    );
+    expect(src).toContain("collectFilter: (t) => !isObjectActor(t?.actor),");
+  });
+  it("genau drei collectFilter-Vorkommen (Options-Doku, Sammel-Filter, Aura-Aufruf) - Hymnen unberuehrt", () => {
+    expect(src.split("collectFilter").length - 1).toBe(3);
+  });
+  it("executeZonePower filtert Objekt-Token bei Zonen-Heilkraeften (healFormulaSucceed + TARGET_TOKEN)", () => {
+    expect(src).toContain("if (stuff.healFormulaSucceed && stuff.healedToken === game.symbaroum.config.TARGET_TOKEN) {");
+    expect(src).toContain("targetTokens = targetTokens.filter((tokenDoc) => !isObjectActor(tokenDoc?.actor));");
   });
 });
