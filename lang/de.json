@@ -1714,6 +1714,8 @@
   "OBJECT.CHAT_BREACH": " ist durchbrochen (Zähigkeit 0): Pro Runde können {count} Angreifer durch die Bresche eindringen, die Verteidiger stehen zu viert nebeneinander in der Öffnung.",
   "OBJECT.CHAT_DAMAGE_OBJECT": " erleidet Strukturschaden.",
   "OBJECT.NOTIFY_ROUND_SUM": "{name}: Rundenschaden {total} von {breakpoint} Bruchpunkt.",
+  "OBJECT.SPEAKER_ALIAS": "Objektschaden",
+  "OBJECT.RUINS": "Ruinen",
   "TRAIT_SWIFT.CHAT_HINT": "{name} – Blitzschnell: {count} freie(r) Angriff(e) verfügbar.",
   "TRAIT_SWIFT.FA_BUTTON": "Freien Angriff würfeln",
   "TRAIT_SWIFT.INFO_TITLE": "Blitzschnell",

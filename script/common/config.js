@@ -969,6 +969,18 @@ SYMBAROUM.systemConditionEffects = [
     icon: "systems/symbaroum/asset/image/powers/firesoul.svg",
   },
   {
+    /* MM-Paket 2 v1 (Rudolfs Baufreigabe 07.12.): Ruinen-Overlay fuer
+       zerstoerbare Objekte (Gebaeude-Packs, isObjectActor) -
+       applyObjectToughnessChange (item.js) setzt das Overlay ab
+       Zaehigkeit 0 (Bresche wie Zerstoerung, Tot-Overlay-Muster mit
+       overlay: true) und nimmt es bei Reparatur zurueck; Wurzelwand-
+       Raeumung baut in Paket 3 darauf auf. */
+    id: "ruins",
+    label: "OBJECT.RUINS",
+    name: "OBJECT.RUINS",
+    icon: "systems/symbaroum/asset/image/ruins.svg",
+  },
+  {
     id: "maltransformation",
     label: "POWER_LABEL.MALTRANSFORMATION",
     name: "POWER_LABEL.MALTRANSFORMATION",

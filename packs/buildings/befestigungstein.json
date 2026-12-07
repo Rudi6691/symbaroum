@@ -1,9 +1,17 @@
 {
   "name": "Befestigung (Stein) (Fortification (stone))",
   "type": "monster",
+  "img": "icons/environment/settlement/fence-stone-brick.webp",
+  "prototypeToken": {
+    "texture": {
+      "src": "icons/environment/settlement/fence-stone-brick.webp"
+    },
+    "depth": 1,
+    "width": 1,
+    "height": 1
+  },
   "system": {
     "isObject": true,
-    "breakpoint": 50,
     "creatureCategory": "",
     "creatureSubtype": "",
     "health": {
@@ -27,14 +35,19 @@
       "personalGoal": "",
       "tactics": "",
       "manner": ""
+    },
+    "attributes": {
+      "strong": {
+        "value": 200
+      }
     }
   },
   "items": [
     {
-      "name": "Befestigung 10 (Fortification)",
+      "name": "Befestigung 20 (Fortification)",
       "type": "armor",
       "system": {
-        "baseProtection": "1d20",
+        "baseProtection": "1d40",
         "bonusProtection": "",
         "state": "active"
       }

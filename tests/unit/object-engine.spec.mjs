@@ -17,6 +17,14 @@
  *    Zaehigkeits-Klemme 0..max.
  *
  * Muster: bind-frame.spec.mjs (Proto-Actor, Mock-Luecken hier schliessen).
+ *
+ * Paket-2 v1 (Rudolfs Baufreigabe 07.12.): BW1 Gate-Matrix (true/"true"/
+ * "flexible" als Objekt, String-Verneinungen nicht), BW3 Runden-SCHLUESSEL
+ * statt numerischer Runde ("c4" aktiver Kampf / "w4" Weltzeit-Marke /
+ * null = Takt aus, laeuft szenenweit), BW4 Ruinen-Overlay (Recorder fuer
+ * toggleStatusEffect in der Proto-Factory: Overlay ab Zaehigkeit 0,
+ * Reparatur nimmt es zurueck), BW2 statischer Guard (Objekt-Sektion
+ * zwingt critSuccess und Etikett nicht mehr).
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -87,6 +95,13 @@ function makeObjectActor({ toughnessMax = 10, toughnessValue = 10, breakpoint = 
         : {});
       return this;
     },
+    /* Paket-2 BW4: Recorder statt echtem Foundry-Status - die Overlay-
+       Aufrufe (id, active, overlay) landen in statusCalls. */
+    statusCalls: [],
+    async toggleStatusEffect(id, options = {}) {
+      this.statusCalls.push({ id, active: options.active, overlay: options.overlay });
+      return this;
+    },
     _flags: flags,
   };
 }
@@ -103,6 +118,17 @@ describe("MM-2a Objekt-Engine: isObjectActor", () => {
     expect(isObjectActor({ type: "monster", system: {} })).toBe(false);
     expect(isObjectActor({ type: "player", system: { isObject: true } })).toBe(false);
     expect(isObjectActor(null)).toBe(false);
+  });
+  it("Paket-2 BW1: parst defensive Wahrheitswerte (Altdaten-Strings)", () => {
+    expect(isObjectActor({ type: "monster", system: { isObject: "true" } })).toBe(true);
+    expect(isObjectActor({ type: "monster", system: { isObject: "flexible" } })).toBe(true);
+  });
+  it("Paket-2 BW1: String-Verneinungen und Leerstellen bleiben Nicht-Objekt", () => {
+    expect(isObjectActor({ type: "monster", system: { isObject: "false" } })).toBe(false);
+    expect(isObjectActor({ type: "monster", system: { isObject: undefined } })).toBe(false);
+    expect(isObjectActor({ type: "monster", system: { isObject: null } })).toBe(false);
+    expect(isObjectActor({ type: "monster", system: { isObject: "" } })).toBe(false);
+    expect(isObjectActor({ type: "monster", system: { isObject: 0 } })).toBe(false);
   });
 });
 
@@ -126,21 +152,31 @@ describe("MM-2a Objekt-Engine: getObjectBreakpoint", () => {
 /*  (3) Rundensumme                              */
 /* -------------------------------------------- */
 describe("MM-2a Objekt-Engine: objectDamageNextState", () => {
-  it("summiert Schaden innerhalb derselben Runde", () => {
-    let state = { round: 2, total: 3 };
-    state = objectDamageNextState(state, -4, 2);
-    expect(state).toEqual({ round: 2, total: 7 });
+  it("summiert Schaden innerhalb desselben Runden-Schluessels", () => {
+    let state = { round: "c2", total: 3 };
+    state = objectDamageNextState(state, -4, "c2");
+    expect(state).toEqual({ round: "c2", total: 7 });
   });
-  it("startet bei 0 nach einem Rundenwechsel (ganzer Schaden DER RUNDE)", () => {
-    expect(objectDamageNextState({ round: 2, total: 9 }, -4, 3)).toEqual({ round: 3, total: 4 });
+  it("startet bei 0 nach einem Schluesselwechsel (ganzer Schaden DER RUNDE)", () => {
+    expect(objectDamageNextState({ round: "c2", total: 9 }, -4, "c3")).toEqual({ round: "c3", total: 4 });
   });
   it("summiert Heilung NICHT und setzt die Summe NICHT zurueck", () => {
-    expect(objectDamageNextState({ round: 1, total: 4 }, 3, 1)).toEqual({ round: 1, total: 4 });
-    expect(objectDamageNextState({ round: 1, total: 4 }, 0, 1)).toEqual({ round: 1, total: 4 });
+    expect(objectDamageNextState({ round: "c1", total: 4 }, 3, "c1")).toEqual({ round: "c1", total: 4 });
+    expect(objectDamageNextState({ round: "c1", total: 4 }, 0, "c1")).toEqual({ round: "c1", total: 4 });
   });
-  it("behandelt leeren Altzustand und ohne-Kampf-Runde 0", () => {
-    expect(objectDamageNextState(undefined, -5, 0)).toEqual({ round: 0, total: 5 });
-    expect(objectDamageNextState(null, -5, 0)).toEqual({ round: 0, total: 5 });
+  it("behandelt leeren Altzustand und Weltzeit-Schluessel", () => {
+    expect(objectDamageNextState(undefined, -5, "w2")).toEqual({ round: "w2", total: 5 });
+    expect(objectDamageNextState(null, -5, "w2")).toEqual({ round: "w2", total: 5 });
+  });
+  it("Paket-2 BW3: Weltzeit-Marke wechselt wie eine Kampfrunde", () => {
+    expect(objectDamageNextState({ round: "w3", total: 5 }, -1, "w4")).toEqual({ round: "w4", total: 1 });
+  });
+  it("Paket-2 BW3: Rueckwaerts (Marke kehrt zurueck) startet neu", () => {
+    expect(objectDamageNextState({ round: "w4", total: 6 }, -1, "w3")).toEqual({ round: "w3", total: 1 });
+  });
+  it("Paket-2 BW3: Takt aus (null-Schluessel) laeuft szenenweit weiter", () => {
+    expect(objectDamageNextState({ round: null, total: 4 }, -2, null)).toEqual({ round: null, total: 6 });
+    expect(objectDamageNextState(undefined, -2, null)).toEqual({ round: null, total: 2 });
   });
 });
 
@@ -166,8 +202,9 @@ describe("MM-2a Objekt-Engine: applyObjectToughnessChange", () => {
     game.combat = { active: true, round: 4 };
     await applyObjectToughnessChange(actor, { name: actor.name }, -3);
     expect(actor.system.health.toughness.value).toBe(7);
-    expect(actor._flags.get("objectDamage")).toEqual({ round: 4, total: 3 });
+    expect(actor._flags.get("objectDamage")).toEqual({ round: "c4", total: 3 });
     expect(actor.updates[0]).toEqual({ "system.health.toughness.value": 7 });
+    expect(actor.statusCalls).toEqual([]);
   });
   it("zerstoert das Objekt, wenn die Rundensumme den Bruchpunkt ueberschreitet", async () => {
     globalThis.ChatMessage.created.length = 0;
@@ -176,6 +213,11 @@ describe("MM-2a Objekt-Engine: applyObjectToughnessChange", () => {
     await applyObjectToughnessChange(actor, { name: actor.name }, -6);
     expect(globalThis.ChatMessage.created.length).toBe(1);
     expect(globalThis.ChatMessage.created[0].content).toContain("wird zerst");
+    /* Paket-2 BW2-final/BW4: Zerstoerung senkt die Zaehigkeit auf 0
+       und setzt das Ruinen-Overlay. */
+    expect(actor.system.health.toughness.value).toBe(0);
+    expect(actor.updates[1]).toEqual({ "system.health.toughness.value": 0 });
+    expect(actor.statusCalls).toEqual([{ id: "ruins", active: true, overlay: true }]);
   });
   it("meldet die Bresche mit 1W4 bei Zaehigkeit 0 und klemmt bei max (Heilung)", async () => {
     globalThis.ChatMessage.created.length = 0;
@@ -186,8 +228,56 @@ describe("MM-2a Objekt-Engine: applyObjectToughnessChange", () => {
     expect(globalThis.ChatMessage.created[0].content).toContain("durchbrochen");
     expect(globalThis.Roll.lastFormula).toBe("1d4");
     expect(actor.system.health.toughness.value).toBe(0);
+    /* Paket-2 BW4: Bresche = Ruinen-Overlay. */
+    expect(actor.statusCalls).toEqual([{ id: "ruins", active: true, overlay: true }]);
     const healed = makeObjectActor({ toughnessValue: 9, toughnessMax: 10, breakpoint: 5 });
     await applyObjectToughnessChange(healed, { name: healed.name }, 5);
     expect(healed.system.health.toughness.value).toBe(10);
+    expect(healed.statusCalls).toEqual([]);
+  });
+  it("Paket-2 BW4: Reparatur ab Zaehigkeit 0 nimmt das Ruinen-Overlay zurueck", async () => {
+    const actor = makeObjectActor({ toughnessValue: 0, toughnessMax: 10, breakpoint: 5 });
+    game.combat = { active: false };
+    await applyObjectToughnessChange(actor, { name: actor.name }, 5);
+    expect(actor.system.health.toughness.value).toBe(5);
+    expect(actor.statusCalls).toEqual([{ id: "ruins", active: false, overlay: true }]);
+  });
+  it("Paket-2 BW4: weiterer Schaden auf bereits gebrochenem Objekt sendet das Overlay nicht erneut", async () => {
+    const actor = makeObjectActor({ toughnessValue: 0, toughnessMax: 10, breakpoint: 99 });
+    game.combat = { active: false };
+    await applyObjectToughnessChange(actor, { name: actor.name }, -3);
+    expect(actor.system.health.toughness.value).toBe(0);
+    expect(actor.statusCalls).toEqual([]);
+  });
+  it("Paket-2 BW3: Weltzeit-Marke als Rundenschluessel ausserhalb des Kampfs", async () => {
+    game.combat = { active: false };
+    game.__testSettings.set("symbaroum.dotWorldTimeRoundMinutes", 15);
+    globalThis.game.time = { worldTime: 3600 }; // 15-Minuten-Takt: Marke 4
+    const actor = makeObjectActor({ toughnessValue: 10, breakpoint: 99 });
+    await applyObjectToughnessChange(actor, { name: actor.name }, -2);
+    expect(actor._flags.get("objectDamage")).toEqual({ round: "w4", total: 2 });
+    game.__testSettings.delete("symbaroum.dotWorldTimeRoundMinutes");
+    delete globalThis.game.time;
+  });
+  it("Paket-2 BW3: Takt aus = null-Schluessel, Summe laeuft szenenweit", async () => {
+    game.combat = { active: false };
+    const actor = makeObjectActor({ toughnessValue: 10, breakpoint: 99 });
+    await applyObjectToughnessChange(actor, { name: actor.name }, -2);
+    await applyObjectToughnessChange(actor, { name: actor.name }, -3);
+    expect(actor._flags.get("objectDamage")).toEqual({ round: null, total: 5 });
+  });
+});
+
+/* -------------------------------------------- */
+/*  (6) Paket-2 BW2: Krits/Patzer gegen Objekte */
+/* -------------------------------------------- */
+describe("MM-Paket-2 BW2: Objekt-Angriffe zwingen Krits/Etikett nicht mehr", () => {
+  const itemSource = readFileSync(repoPath("script/common/item.js"), "utf8");
+  it("Objekt-Sektion unterdrueckt critSuccess nicht mehr (Krit-Bonusschaden laeuft normal)", () => {
+    expect(itemSource).not.toContain("rollDataElement.critSuccess = false");
+  });
+  it("Etikett-Schluessel laeuft ohne Objekt-Zwang ueber getRollResultLevelKey", () => {
+    expect(itemSource).not.toContain('targetIsObject ? "CHAT.SUCCEED"');
+    expect(itemSource).toContain("const faLevelKey = getRollResultLevelKey(rollDataElement, functionStuff.resistRoll);");
   });
 });

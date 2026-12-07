@@ -14713,7 +14713,14 @@ export function getExceptionalAttributeTitle(item) {
      dringen 1W4 Angreifer ein) - Chat-Meldung, KEIN Tot-Overlay, keine
      Bedingung "Tot", keine Sterbend-Mechanik. */
 export function isObjectActor(actor) {
-  return actor?.type === "monster" && actor?.system?.isObject === true;
+  /* Paket-2 BW1 (Rudolfs Baufreigabe 07.12.): defensives Gate - Altdaten
+     koennen das Kennzeichen als STRING tragen (Import-/Konvertierungsreste),
+     true/"true"/"flexible" gelten als Objekt, alles andere (false,
+     "false", undefined, null) bleibt Nicht-Objekt; nur Monster, niemals
+     Spielerakteure. */
+  if (actor?.type !== "monster") return false;
+  const flag = actor?.system?.isObject;
+  return flag === true || flag === "true" || flag === "flexible";
 }
 
 /* Effektiver Bruchpunkt eines Objekt-Actors: explizites Feld (Tabellen-
@@ -14728,18 +14735,25 @@ export function getObjectBreakpoint(actor) {
 
 /* Reine Rundensummen-Logik (testbar ohne Foundry): Zustand
    {round, total} am Actor-Flag flags.symbaroum.objectDamage. Schaden
-   (negativer Betrag) summiert sich innerhalb derselben Kampfrunde,
-   ein Rundenwechsel startet bei 0; Heilung und andere Buchungen
-   summieren NICHT, setzen aber auch nichts zurueck (RAW: "den ganzen
-   Schaden in dieser Runde"). Ohne Kampf bleibt die Runde konstant 0,
-   die Summe laeuft szenenweit bis zum ersten Kampf. */
-export function objectDamageNextState(state, change, round) {
-  const currentRound = Number(round ?? 0);
-  const sameRound = Number(state?.round ?? 0) === currentRound;
+   (negativer Betrag) summiert sich innerhalb desselben Runden-
+   SCHLUESSELS, ein Schluesselwechsel startet bei 0; Heilung und andere
+   Buchungen summieren NICHT, setzen aber auch nichts zurueck (RAW:
+   "den ganzen Schaden in dieser Runde"). Paket-2 BW3 (Rudolfs
+   Baufreigabe 07.12.): der Schluessel folgt der Sturmpfeil-Präzedenz
+   (stormArrowRoundKey, Aufrufer leitet ab) - aktiver Kampf = "c"+Runde,
+   sonst "w"+Weltzeit-Marke aus dem Setting dotWorldTimeRoundMinutes,
+   Takt aus = null: dann bleibt der Schluessel konstant null, die Summe
+   laeuft szenenweit weiter (dokumentierte Grenze, SL-Urteil). */
+export function objectDamageNextState(state, change, roundKey) {
+  const currentKey = roundKey === undefined || roundKey === null ? null : String(roundKey);
+  /* String-Vergleich auf beiden Seiten: null-Schluessel (Takt aus)
+     ist "null"==="null" und laeuft szenenweit weiter, ein Wechsel
+     null <-> "c"/"w"-Schluessel startet korrekt neu. */
+  const sameRound = String(state?.round ?? null) === String(currentKey ?? null);
   const prevTotal = sameRound ? Math.max(0, Number(state?.total ?? 0)) : 0;
   const changeValue = Number(change ?? 0);
   const damage = changeValue < 0 ? -changeValue : 0;
-  return { round: currentRound, total: prevTotal + damage };
+  return { round: currentKey, total: prevTotal + damage };
 }
 
 /* Bruchpunkt-Ueberschreitung: strikt GROESSER als der Bruchpunkt
@@ -14752,8 +14766,9 @@ export function objectBreakpointExceeded(total, breakpoint) {
 
 /* Buchungspfad fuer Objekte (Hooks-GM-Anwenden-Karte, toughnessChange-
    Eintrag): Rundensumme fortschreiben, Zaehegkeit buchen, dann
-   - Bruchpunkt ueberschritten: Objekt SOFORT ZERSTOERT (Karte, kein
-     Overlay; Wurzelwand-Raeumung ueber rootwall.js, no-op sonst).
+   - Bruchpunkt ueberschritten: Objekt SOFORT ZERSTOERT (Karte; seit
+     Paket-2 BW4 Ruinen-Overlay, weiterhin KEIN Tot-Overlay; Wurzelwand-
+     Raeumung ueber rootwall.js, no-op sonst).
    - Zaehegkeit 0 (Bresche): ZUGAENGLICH-Karte mit 1W4 Angreifern je
      Runde; Wurzelwand endet auch hier (durchbrochene Wand), normale
      Gebaeude bleiben als Objekt stehen (SL entscheidet weiter).
@@ -14763,16 +14778,25 @@ export async function applyObjectToughnessChange(actor, token, change) {
   const oldToughness = Number(actor.system?.health?.toughness?.value ?? 0);
   const maxToughness = Number(actor.system?.health?.toughness?.max ?? 0);
   const newToughness = Math.max(0, Math.min(maxToughness, oldToughness + Number(change ?? 0)));
-  const round = game.combat?.active ? Number(game.combat.round ?? 0) : 0;
-  const prevState = (await actor.getFlag("symbaroum", "objectDamage")) ?? { round: 0, total: 0 };
-  const nextState = objectDamageNextState(prevState, change, round);
+  /* Paket-2 BW3: Runden-Schluessel nach Sturmpfeil-Präzedenz (gleiche
+     Modul-Kopie, keine zweite Engine, KEIN neues Setting). */
+  const roundKey = stormArrowRoundKey();
+  const prevState = (await actor.getFlag("symbaroum", "objectDamage")) ?? { round: null, total: 0 };
+  const nextState = objectDamageNextState(prevState, change, roundKey);
   await actor.setFlag("symbaroum", "objectDamage", nextState);
   await actor.update({ "system.health.toughness.value": newToughness });
   const objectName = token?.name ?? actor.name ?? "";
   const breakpoint = getObjectBreakpoint(actor);
   if (objectBreakpointExceeded(nextState.total, breakpoint)) {
+    /* Paket-2 BW4/B2-final: Zerstoerung senkt die Zaehigkeit auf 0 und
+       markiert das Objekt als Ruine (Overlay); Wurzelwand-Raeumung
+       (Region + Token) bleibt Paket 3. */
+    if (newToughness > 0) {
+      await actor.update({ "system.health.toughness.value": 0 });
+    }
+    await actor.toggleStatusEffect("ruins", { active: true, overlay: true });
     await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
+      speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("OBJECT.SPEAKER_ALIAS") }),
       content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.symbaroum.htmlEscape(objectName)}${game.i18n.localize("OBJECT.CHAT_DESTROYED")}</p></div></div></div>`,
     });
     const { rootwallObjectDestroyed } = await import("./rootwall.js");
@@ -14781,13 +14805,20 @@ export async function applyObjectToughnessChange(actor, token, change) {
   }
   if (newToughness === 0 && oldToughness > 0) {
     const breachRoll = await new Roll("1d4").evaluate();
+    /* Paket-2 BW4: Bresche = Ruinen-Overlay ab Zaehigkeit 0. */
+    await actor.toggleStatusEffect("ruins", { active: true, overlay: true });
     await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
+      speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("OBJECT.SPEAKER_ALIAS") }),
       content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.symbaroum.htmlEscape(objectName)}${game.i18n.format("OBJECT.CHAT_BREACH", { count: breachRoll.total ?? 0 })}</p></div></div></div>`,
     });
     const { rootwallObjectDestroyed } = await import("./rootwall.js");
     await rootwallObjectDestroyed(actor, true);
     return;
+  }
+  /* Paket-2 BW4: Reparatur (Zaehigkeit wieder ueber 0) nimmt das
+     Ruinen-Overlay zurueck. */
+  if (oldToughness === 0 && newToughness > 0) {
+    await actor.toggleStatusEffect("ruins", { active: false, overlay: true });
   }
   if (Number(change ?? 0) < 0) {
     ui.notifications.info(game.i18n.format("OBJECT.NOTIFY_ROUND_SUM", { name: objectName, total: nextState.total, breakpoint }));
@@ -14968,14 +14999,16 @@ async function attackResult(rollData, functionStuff) {
     // bleibt ohne Zusatzetikett.
     /* MM-2a Objekt-Engine: Objekte werden OHNE Verteidigungsprobe
        getroffen (RAW: nur Schaden) - der Wurf gilt automatisch als
-       Erfolg, Kritischer Erfolg/Ergebnisstufen entfallen (kein Wurf
-       gegen ein Objekt). */
+       Erfolg. Paket-2 BW2 (Rudolfs Baufreigabe 07.12., B1-Auslegung
+       zurueckgenommen): Kritischer Erfolg/Patzer und die 6-Stufen-
+       Etiketten laufen WIE BEI JEDEM ANGRIFF - der Angreifer wuerfelt
+       ja weiterhin, critSuccess kommt aus dem Wurf (Krit-Bonusschaden
+       inklusive), kein Etikett-Zwang mehr auf CHAT.SUCCEED. */
     if (targetIsObject) {
       rollDataElement.trueActorSucceeded = true;
       rollDataElement.hasSucceed = true;
-      rollDataElement.critSuccess = false;
     }
-    const faLevelKey = targetIsObject ? "CHAT.SUCCEED" : getRollResultLevelKey(rollDataElement, functionStuff.resistRoll);
+    const faLevelKey = getRollResultLevelKey(rollDataElement, functionStuff.resistRoll);
     if (faLevelKey !== "CHAT.SUCCEED" && faLevelKey !== "CHAT.FAILED") {
       rollDataElement.resultText += " - " + game.i18n.localize(faLevelKey);
     }

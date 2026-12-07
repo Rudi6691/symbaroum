@@ -1,9 +1,17 @@
 {
   "name": "Hütte (Hut)",
   "type": "monster",
+  "img": "icons/environment/settlement/hut.webp",
+  "prototypeToken": {
+    "texture": {
+      "src": "icons/environment/settlement/hut.webp"
+    },
+    "depth": 1,
+    "width": 1,
+    "height": 1
+  },
   "system": {
     "isObject": true,
-    "breakpoint": 5,
     "creatureCategory": "",
     "creatureSubtype": "",
     "health": {
@@ -27,6 +35,11 @@
       "personalGoal": "",
       "tactics": "",
       "manner": ""
+    },
+    "attributes": {
+      "strong": {
+        "value": 10
+      }
     }
   },
   "items": [

@@ -1,9 +1,17 @@
 {
   "name": "Wachturm (Stein) (Watchtower (stone))",
   "type": "monster",
+  "img": "icons/environment/settlement/watchtower-stone.webp",
+  "prototypeToken": {
+    "texture": {
+      "src": "icons/environment/settlement/watchtower-stone.webp"
+    },
+    "depth": 1,
+    "width": 1,
+    "height": 1
+  },
   "system": {
     "isObject": true,
-    "breakpoint": 5,
     "creatureCategory": "",
     "creatureSubtype": "",
     "health": {
@@ -27,6 +35,11 @@
       "personalGoal": "",
       "tactics": "",
       "manner": ""
+    },
+    "attributes": {
+      "strong": {
+        "value": 40
+      }
     }
   },
   "items": [

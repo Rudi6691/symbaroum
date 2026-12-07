@@ -1714,6 +1714,8 @@
   "OBJECT.CHAT_BREACH": " is breached (zero toughness): {count} attackers can enter through the breach each round, up to four defenders can stand side by side in the opening.",
   "OBJECT.CHAT_DAMAGE_OBJECT": " takes structural damage.",
   "OBJECT.NOTIFY_ROUND_SUM": "{name}: round damage {total} of {breakpoint} breakpoint.",
+  "OBJECT.SPEAKER_ALIAS": "Object damage",
+  "OBJECT.RUINS": "Ruins",
   "TRAIT_SWIFT.CHAT_HINT": "{name} – Swift: {count} free attack(s) available.",
   "TRAIT_SWIFT.FA_BUTTON": "Roll the free attack",
   "TRAIT_SWIFT.INFO_TITLE": "Swift",

@@ -1,9 +1,17 @@
 {
   "name": "Schloss/Burg (Castle)",
   "type": "monster",
+  "img": "icons/environment/settlement/castle.webp",
+  "prototypeToken": {
+    "texture": {
+      "src": "icons/environment/settlement/castle.webp"
+    },
+    "depth": 1,
+    "width": 1,
+    "height": 1
+  },
   "system": {
     "isObject": true,
-    "breakpoint": 500,
     "creatureCategory": "",
     "creatureSubtype": "",
     "health": {
@@ -27,6 +35,11 @@
       "personalGoal": "",
       "tactics": "",
       "manner": ""
+    },
+    "attributes": {
+      "strong": {
+        "value": 1000
+      }
     }
   },
   "items": [
