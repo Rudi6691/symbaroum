@@ -87,8 +87,11 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   mit Repo-Struktur je Version (ältere Overlays bleiben als Historie
   liegen, bestehende Overlay-Dateien werden nicht ersetzt). Die
   Auslieferungsdatei wird aktualisiert, und JE Version bekommt einen
-  EIGENEN Commit-Vorschlag im Doc ergänzt (Rudolf committet je Version
-  selbst).
+  VOLLSTÄNDIGEN Rundblock im Doc ergänzt (Rudolfs Präzisierung
+  08.12.2026): eigenen Commit-Vorschlag SOWIE eigenen nummerierten
+  Testplan (Punkt 1 = F5-Neustart der Dev-Instanz) und numerisch
+  passende Testergebnisse als markdown-Checkboxen hinter der
+  Trennlinie (Rudolf committet je Version selbst).
 - Overlay-Zip-Inhalt (Rudolf, 02.12.2026): Das Overlay-Zip enthaelt NUR
   die im jeweiligen Paket GEAENDERTEN Dateien, in Repo-Ordner-Struktur -
   nicht mehr das komplette Datei-Set der Serie. Gilt ab der Attribut-
@@ -104,6 +107,10 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   die geaenderten Dateien in Repo-Struktur; ein zusaetzliches Zip liegt
   NICHT im Overlay-Ordner. Vereinfacht auch den Download.
 - Auslieferungsdoc: 1. Befund -> 2. Umsetzung -> 3. Downloads + Hashes -> 4. Commit-Vorschlag (EN, einzeilig, kurz, nicht mehr als 150 Zeichen) -> 5. Versionskontext -> 6. Testplan (Punkt 1 = F5-Neustart der Dev-Instanz) -> Trennlinie -> 7. Testergebnisse als markdown-Checkboxen am Ende.
+- Gegenprobe vor jedem Doc-Upload (Rudolfs Präzisierung 08.12.2026): Hat
+  JEDE Versions-Sektion alle Bausteine (Befund, Umsetzung, Downloads +
+  Hashes, Commit-Vorschlag, Versionskontext, Testplan, Testergebnisse),
+  und nummerieren Testplan und Testergebnisse passend zueinander?
 - Zips mit `python scripts/package_delivery.py --name ... --files ...`
   schnüren (git archive + Overlay, Hash-Tabellen, Roundtrip-Prüfung).
 - Neue npm-Abhängigkeiten VOR dem Schnüren auf Peer-Dependency-Konflikte
