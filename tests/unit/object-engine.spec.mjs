@@ -358,3 +358,57 @@ describe("Ziel-Typ-Engine: objectEffectBlocked Condition-Matrix", () => {
     expect(objectEffectBlocked(makeObjectActor(), {})).toBe(false);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/*  (9) Ziel-Typ-Engine v1.1 (Rudolfs Freigabe 08.12.): statische       */
+/*      Anker des Sammel-Fixes 3a + 3b + 3c -                          */
+/*      3a: Kraft-Schaden (simpleDamageRoll) zieht die Befestigung     */
+/*          eines Objekt-Ziels IMMER ab (keine Zerstoerend-Ausnahme,   */
+/*          Rudolfs Entscheidung), "Ruestung ignorieren" ist am Objekt */
+/*          ein No-Op mit Etikett (Muster damageRollWithDiceParams);   */
+/*      3b: Setup-Ursachen-Fix - Erdfessel UND Schlingranken tragen    */
+/*          die Schadensformel nur noch im Meister-Zweig (Novize/      */
+/*          Adept sind reine Condition-Kraefte, der Preflight (a)     */
+/*          erkennt Objekt-Ziele jetzt, Stufen-Schadens-Scan 08.12.:  */
+/*          das Blindfleck-Muster gab es ausschliesslich bei diesen   */
+/*          beiden Kraft-Setups);                                     */
+/*      3c: Ergebnis-Karten-Gate - bei blockiertem Ziel-Effekt zeigt  */
+/*          BEIDEN Probe-Ausgaengen die Skip-Zeile statt dem Kraft-    */
+/*          Text, der eine Wirkung am Objekt behauptet.                */
+/*      Die mm2-Anker (7a Devour-Fruehcheck, 7b Netz-Loop-Gate)        */
+/*      liegen im v1.1-Block von hotfix-v13.spec.mjs.                  */
+/* ------------------------------------------------------------------ */
+describe("Ziel-Typ-Engine v1.1: Kraft-Schaden, Setup-Ursachen-Fix, Ergebnis-Karte (3a/3b/3c)", () => {
+  const itemSource = readFileSync(repoPath("script/common/item.js"), "utf8");
+  const rollSource = readFileSync(repoPath("script/common/roll.js"), "utf8");
+  it("3a: simpleDamageRoll hat einen Objekt-Zweig nach Waffen-Vorbild (Befestigung IMMER, kein ignoreArm-Durchbruch)", () => {
+    const fn = rollSource.slice(rollSource.indexOf("export async function simpleDamageRoll"));
+    expect(fn).toContain("if(functionStuff.targetIsObject){");
+    expect(fn).toContain('newRollDmgString += " - " + functionStuff.targetData.actor.system.combat.protectionNpc.toString();');
+    expect(fn).toContain("else if(!functionStuff.ignoreArm){");
+  });
+  it("3a: No-Op-Etikett fuer Ruestung-ignorieren im subText-Kanal (Kanal wie im Waffen-Pfad, jetzt 2 Verbraucher)", () => {
+    expect(rollSource.split("CHAT_DMG_PARAMS_OBJECT_NO_PIERCE").length - 1).toBe(2);
+  });
+  it("3a: der Kraft-Ergebnis-Pfad setzt targetIsObject vor dem Schadenswurf", () => {
+    const fn = itemSource.slice(itemSource.indexOf("export async function standardPowerResult"));
+    const gatePos = fn.indexOf("functionStuff.targetIsObject = isObjectActor(functionStuff.targetData?.actor);");
+    const damagePos = fn.indexOf("let damage = await simpleDamageRoll(functionStuff, damageDice);");
+    expect(gatePos).toBeGreaterThan(-1);
+    expect(damagePos).toBeGreaterThan(gatePos);
+  });
+  it("3b: Erdfessel UND Schlingranken tragen die Schadensformel nur im Meister-Zweig", () => {
+    expect(
+      itemSource.split('if (base.powerLvl.level === 3) {\n      base.damageDice = "1d6";').length - 1
+    ).toBe(2);
+    expect(itemSource).not.toContain('base.hasDamage = base.powerLvl.level === 3;\n    base.damageDice = "1d6";');
+  });
+  it("3c: Ergebnis-Karten-Gate ersetzt den Kraft-Text bei BEIDEN Probe-Ausgaengen durch die Skip-Zeile", () => {
+    const fn = itemSource.slice(itemSource.indexOf("export async function standardPowerResult"));
+    expect(fn).toContain("const resultEffectGateEntry = functionStuff.addTargetEffect?.[0] ?? functionStuff.activelyMaintainedTargetEffect?.[0] ?? null;");
+    expect(fn).toContain(
+      'const resultEffectObjectBlocked =\n    resultEffectGateEntry != null && objectEffectBlocked(functionStuff.targetData?.actor, resultEffectGateEntry.id);'
+    );
+    expect(fn).toContain('let resultText = resultEffectObjectBlocked\n    ? game.i18n.format(game.i18n.localize("OBJECT.EFFECT_SKIP_LINE"), namesForText)\n    : game.i18n.format(trueActorSucceeded ? functionStuff.resultTextSuccess : functionStuff.resultTextFail, namesForText);');
+  });
+});

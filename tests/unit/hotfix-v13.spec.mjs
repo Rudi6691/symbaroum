@@ -288,3 +288,38 @@ describe("Ziel-Typ-Engine (d): mm2-Einstiegschecks sind still am Objekt", () => 
     expect(src).toContain('if (objectEffectBlocked(victim?.actor, "bind")) return;');
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Ziel-Typ-Engine v1.1 (Rudolfs Freigabe 08.12.): mm2-Anker der        */
+/* roten Testpunkte 7a + 7b -                                          */
+/* 7a: Verschlingen wirft am Objekt-Ziel keine wirkungslose Probe      */
+/*     (Meister) und keinen bind-Antrag (Novize/Adept-Pending) mehr,  */
+/*     sichtbare Skip-Zeile auf der Reaktionskarte;                    */
+/* 7b: Der Meister-Netzgeschoss-Loop verbrennt am Objekt-Ziel kein    */
+/*     Geschoss mehr (Gate am Loop-Kopf VOR Verbrauch und             */
+/*     alreadyWebBound-Check, Notification mit Netz-Label).           */
+/* Die Anker zu 3a/3b/3c (Kraft-Schaden, Setup-Fix, Ergebnis-Karte)   */
+/* liegen im v1.1-Block von object-engine.spec.mjs.                   */
+/* ------------------------------------------------------------------ */
+describe("Ziel-Typ-Engine v1.1 (7a/7b): Verschlingen-Fruehcheck und Netz-Loop-Gate", () => {
+  const src = readSrc("script/common/item.js");
+  it("7a: Devour-Trigger-Block prueft das Objekt-Ziel am Kopf, Skip-Zeile auf der Reaktionskarte", () => {
+    expect(src).toContain('const devourObjectBlocked = objectEffectBlocked(victim?.actor, "bind");');
+    expect(src).toContain(
+      'if (devourLvl > 0 && traitWanted("devour") && isUnarmed && anyHit && !targetDies && !functionStuff.freeAttack && !devourObjectBlocked) {'
+    );
+    expect(src).toContain('lines.push(bindLabelLine(devourSkipLabel, "OBJECT.EFFECT_SKIP_LINE", { targetname: victim.name }));');
+  });
+  it("7b: Netz-Loop-Gate sitzt am Loop-Kopf, verbraucht kein Geschoss und notifiziert mit dem Netz-Label", () => {
+    expect(src).toContain('if (objectEffectBlocked(tokenDoc?.actor, "bind")) {');
+    expect(src).toContain('ui.notifications?.warn(game.i18n.format("OBJECT.EFFECT_BLOCKED", { effektname: traitsLabel }));');
+    const loopHead = src.indexOf("while (counter.used < shotsMax) {");
+    const gatePos = src.indexOf('if (objectEffectBlocked(tokenDoc?.actor, "bind")) {');
+    const consumePos = src.indexOf("counter.used += 1;");
+    const alreadyBoundPos = src.indexOf("const alreadyWebBound =");
+    expect(loopHead).toBeGreaterThan(-1);
+    expect(gatePos).toBeGreaterThan(loopHead);
+    expect(alreadyBoundPos).toBeGreaterThan(gatePos);
+    expect(consumePos).toBeGreaterThan(gatePos);
+  });
+});

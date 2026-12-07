@@ -205,10 +205,20 @@ function record(name, problems, detail) {
 		   Rudolfs Abnahme entweder beheben und hier streichen oder
 		   dauerhaft dokumentiert lassen. */
 		const KNOWN_GAPS = new Set([
-			/* Aktuell leer. Testumgebung v1.1 (27.11.2026): der einzige
-			   Eintrag (ARMOR.PC_PROTCETION, Tippfehler in template/chat/
-			   item.hbs L. 73) ist nach Rudolfs Entscheidung B1 im Template
-			   gefixt (jetzt ARMOR.PC_PROTECTION) und hier gestrichen. */
+			/* Aktuell nur ein Eintrag. Testumgebung v1.1 (27.11.2026): der
+			   fruehere Eintrag (ARMOR.PC_PROTCETION, Tippfehler in
+			   template/chat/item.hbs L. 73) ist nach Rudolfs Entscheidung
+			   B1 im Template gefixt (jetzt ARMOR.PC_PROTECTION) und hier
+			   gestrichen. */
+			/* TOKEN.TitlePrototype (hooks.js, Objekt-Schutz Teil 3,
+			   Rudolfs Fund + Freigabe 08.12.): Foundry-CORE-Key - der
+			   Kontextmenue-Eintrag "Prototyp-Figur" ist ans Core-Vorbild
+			   (ActorSheetV2.#onConfigurePrototypeToken) angelehnt und
+			   uebernimmt dessen Titel bewusst aus dem Core-Sprachpaket.
+			   Eine Kopie in den System-Sprachdateien wuerde die Core-
+			   Uebersetzung ueberschatten, deshalb nur referenziert und
+			   hier als dauerhafte, begruendete Luecke dokumentiert. */
+			"TOKEN.TitlePrototype",
 		]);
 		const problems = [];
 		for (const [key, sources] of [...referenced].sort(([a], [b]) => a.localeCompare(b))) {

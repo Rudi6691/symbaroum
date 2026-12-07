@@ -3162,7 +3162,15 @@ export class SymbaroumItem extends Item {
     base.casting = base.powerLvl.level === 3 ? game.symbaroum.config.CASTING_RES : game.symbaroum.config.CASTING;
     base.targetResistAttribute = "strong";
     base.hasDamage = base.powerLvl.level === 3;
-    base.damageDice = "1d6";
+    /* Ziel-Typ-Engine v1.1 (3b, Rudolfs Freigabe 08.12.): die Schadens-
+       formel traegt jetzt NUR der Meister-Zweig - Novize/Adept sind
+       reine Condition-Kraefte (bind), der Dialog-Preflight (Pruefpunkt
+       a) war davor BLIND, weil damageDice auf jeder Stufe gesetzt war
+       und das Gate !damageDice verlangt: Objekt-Ziele bekommen jetzt
+       die Notification statt Wurf, Korruptionsbuchung und GM-Karte. */
+    if (base.powerLvl.level === 3) {
+      base.damageDice = "1d6";
+    }
     base.damageType = {
       mysticIgnArm: true,
     };
@@ -3209,7 +3217,16 @@ export class SymbaroumItem extends Item {
     base.casting = base.powerLvl.level === 3 ? game.symbaroum.config.CASTING_RES : game.symbaroum.config.CASTING;
     base.targetResistAttribute = "strong";
     base.hasDamage = base.powerLvl.level === 3;
-    base.damageDice = "1d6";
+    /* Ziel-Typ-Engine v1.1 (3b, Rudolfs Freigabe 08.12.): derselbe
+       Ursachen-Fix wie im Erdfessel-Setup - die Schadensformel traegt
+       nur noch der Meister-Zweig (Stufen-Schadens-Scan 08.12.:
+       Zeichen der Pein und Quaelgeister sind sauber, das blindfleck-
+       Muster gab es ausschliesslich hier und bei Erdfessel), Novize/
+       Adept bleiben reine Condition-Kraefte und der Dialog-Preflight
+       (Pruefpunkt a) erkennt Objekt-Ziele korrekt. */
+    if (base.powerLvl.level === 3) {
+      base.damageDice = "1d6";
+    }
     base.damageType = {
       mysticIgnArm: true,
     };
@@ -11404,6 +11421,17 @@ export async function mm2WebShotsFlow(attacker, weapon) {
       }
       handled.add(targetToken.id);
       const tokenDoc = targetToken.document ?? targetToken;
+      /* Ziel-Typ-Engine v1.1 (7b, Rudolfs Freigabe 08.12.): Objekt-Gate
+         am LOOP-KOPF vor dem alreadyWebBound-Check und dem Verbrauch -
+         ein Objekt-Ziel verbrennt KEIN Geschoss mehr (kein counter.used,
+         kein mm2WebThreads-Flag, kein Aufruf der stillen Resolve-
+         Rueckzugs), stattdessen Notification mit dem Netz-Label
+         (Muster Pruefpunkt a); der Loop macht mit dem naechsten Ziel
+         weiter. */
+      if (objectEffectBlocked(tokenDoc?.actor, "bind")) {
+        ui.notifications?.warn(game.i18n.format("OBJECT.EFFECT_BLOCKED", { effektname: traitsLabel }));
+        continue;
+      }
       /* Netz-Doppel-Fangen-Gate vor der Buchung: Einem bereits im NETZ
          Gebundenen (anderes Halten zaehlt nicht) keine Munition stumm
          verbrennen - Hinweiskarte, kein Geschoss (dasselbe Gate wie im
@@ -11942,7 +11970,18 @@ async function mm2AttackerTraits(functionStuff, damageTot, targetDies, rollData,
        Meister: verzoegerungsfreie Verschlingens-Probe. Verschlungen =
        bind + Bauch-Festwert-DoT + Ausspucken-Karte. */
     const devourLvl = getActorAbilityLevel(attacker, "devour");
-    if (devourLvl > 0 && traitWanted("devour") && isUnarmed && anyHit && !targetDies && !functionStuff.freeAttack) {
+    /* Ziel-Typ-Engine v1.1 (7a, Rudolfs Freigabe 08.12.): Fruehcheck
+       am Kopf des Devour-Trigger-Blocks - ein Objekt-Ziel bekommt
+       keine wirkungslose Verschlingens-Probe (Meister) und keinen
+       bind-Antrag (Novize/Adept-Pending) mehr; sichtbare Skip-Zeile
+       auf der Reaktionskarte (Rudolfs Testbefund: "Karte zeigt Probe
+       ohne Wirkung"). */
+    const devourObjectBlocked = objectEffectBlocked(victim?.actor, "bind");
+    if (devourLvl > 0 && traitWanted("devour") && isUnarmed && anyHit && !targetDies && !functionStuff.freeAttack && devourObjectBlocked) {
+      const devourSkipLabel = game.i18n.localize("TRAIT_LABEL.DEVOUR");
+      lines.push(bindLabelLine(devourSkipLabel, "OBJECT.EFFECT_SKIP_LINE", { targetname: victim.name }));
+    }
+    if (devourLvl > 0 && traitWanted("devour") && isUnarmed && anyHit && !targetDies && !functionStuff.freeAttack && !devourObjectBlocked) {
       const triggered = devourLvl >= 3 || (devourLvl === 2 && anyHit) || (devourLvl === 1 && damageTot > 0);
       if (triggered) {
         const traitLabel = game.i18n.localize("TRAIT_LABEL.DEVOUR");
@@ -17604,7 +17643,21 @@ export async function standardPowerResult(rollData, functionStuff) {
   if (functionStuff.resultRolls !== undefined && functionStuff.resultRolls !== null) {
     rolls = rolls.concat(functionStuff.resultRolls);
   }
-  let resultText = game.i18n.format(trueActorSucceeded ? functionStuff.resultTextSuccess : functionStuff.resultTextFail, namesForText);
+  /* Ziel-Typ-Engine v1.1 (3c, Rudolfs Freigabe 08.12.): Ergebnis-Karten-
+     Gate - ist das Ziel ein Objekt und waere der Ziel-Effekt der Kraft
+     gesperrt (objectEffectBlocked gegen die Whitelist v1), behauptet der
+     Kraft-Erfolgs-/Misserfolgs-Text eine Wirkung am Ziel, die nie
+     eintritt (Rudolfs Testbefund: "ist im Boden gefesselt..." am
+     Wachturm): BEIDE Probe-Ausgaenge zeigen stattdessen die Skip-Zeile
+     (Rudolfs Entscheidung 08.12.). Der Payload blickt auf dasselbe
+     Ziel-Symbol wie der Dialog-Preflight (a); Kraefte ohne Ziel-Symbol
+     (Selbst-Kraefte wie der Dornenmantel-Toggle) bleiben unberuehrt. */
+  const resultEffectGateEntry = functionStuff.addTargetEffect?.[0] ?? functionStuff.activelyMaintainedTargetEffect?.[0] ?? null;
+  const resultEffectObjectBlocked =
+    resultEffectGateEntry != null && objectEffectBlocked(functionStuff.targetData?.actor, resultEffectGateEntry.id);
+  let resultText = resultEffectObjectBlocked
+    ? game.i18n.format(game.i18n.localize("OBJECT.EFFECT_SKIP_LINE"), namesForText)
+    : game.i18n.format(trueActorSucceeded ? functionStuff.resultTextSuccess : functionStuff.resultTextFail, namesForText);
   let finalText = game.i18n.format(functionStuff.finalText ?? "", namesForText);
   let subText = functionStuff.subText ?? functionStuff.abilityName + " (" + functionStuff.powerLvl.lvlName + ")";
   let introText = game.i18n.format(functionStuff.isMaintained ? functionStuff.introTextMaintain : functionStuff.introText, namesForText);
@@ -17752,6 +17805,16 @@ export async function standardPowerResult(rollData, functionStuff) {
     finalText = game.i18n.format(game.i18n.localize("ABILITY_WITCHSIGHT.CHAT_FINAL"), namesForText);
   }
 
+  /* Ziel-Typ-Engine v1.1 (3a, Rudolfs Freigabe 08.12.): der Kraft-
+     Schadens-Pfad kennt sein Ziel jetzt wie der Waffen-Pfad -
+     simpleDamageRoll (roll.js) liest targetIsObject und zieht die
+     Befestigung eines Objekt-Ziels IMMER ab (Rudolfs Entscheidung:
+     bei Kraeften gilt die Befestigung immer, keine Zerstoerend-
+     Ausnahme, ein Zerstoerend-Aequivalent ist keines bekannt -
+     objectWrecking bleibt als Ausnahme-Kanal fuer kuenftige Kraefte
+     offen); "Ruestung ignorieren" bleibt am Objekt ein No-Op mit
+     Etikett (Muster damageRollWithDiceParams). */
+  functionStuff.targetIsObject = isObjectActor(functionStuff.targetData?.actor);
   if (doDamage) {
     let targetValue = functionStuff.targetData.actor.system.health.toughness.value;
     if (functionStuff.isAlternativeDamage) {

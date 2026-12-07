@@ -924,7 +924,28 @@ export async function simpleDamageRoll(functionStuff, damageFormula){
   if(functionStuff.attackFromPC || functionStuff.targetData.actor.type === "monster"){
     newRollDmgString = damageFormula;
     //build roll string
-    if(!functionStuff.ignoreArm){
+    /* Ziel-Typ-Engine v1.1 (3a, Rudolfs Freigabe 08.12.): Objekt-Zweig
+       nach dem Waffen-Vorbild (damageRollWithDiceParams) - Kraft-
+       Schaden zieht die Befestigung eines Objekt-Ziels IMMER ab
+       (Rudolfs Entscheidung: keine Zerstoerend-Ausnahme, kein
+       Zerstoerend-Aequivalent bekannt, objectWrecking bleibt als
+       Ausnahme-Kanal offen); "Ruestung ignorieren" (mysticIgnArm-
+       Kraefte) ist am Objekt ein No-Op und bekommt dasselbe Etikett
+       wie im Waffen-Pfad (Kanal functionStuff.autoParams, Merge in
+       standardPowerResult). targetIsObject setzt der Kraft-Ergebnis-
+       Pfad in item.js (standardPowerResult). */
+    if(functionStuff.targetIsObject){
+      if(functionStuff.objectWrecking){
+        // future-proof: a wrecking power would bypass the fortification
+      }
+      else{
+        newRollDmgString += " - " + functionStuff.targetData.actor.system.combat.protectionNpc.toString();
+        if(functionStuff.ignoreArm){
+          functionStuff.autoParams = (functionStuff.autoParams ? functionStuff.autoParams.replace(/[,\s]+$/, "") + ", " : "") + game.i18n.localize('COMBAT.CHAT_DMG_PARAMS_OBJECT_NO_PIERCE');
+        }
+      }
+    }
+    else if(!functionStuff.ignoreArm){
       newRollDmgString += " - " + functionStuff.targetData.actor.system.combat.protectionNpc.toString();
     }
   }
