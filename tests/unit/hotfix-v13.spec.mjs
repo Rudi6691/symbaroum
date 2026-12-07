@@ -86,11 +86,16 @@ describe("MM-2a v1.3 C: Rueckbau der Schadensmodifikator-Zeile", () => {
 
 describe("MM-2a v1.3 D: Befestigungen der Gebaeude-Packs sind nach Import aktiv", () => {
   it("alle 9 Gebaeude-JSONs: parsebar, Ruestungs-Item in state active", () => {
-    const dir = repoPath("packs/buildings");
+    /* Variante A (Rudolfs Freigabe 09.12., Commit 1f321bab): Quelle der
+       Wahrheit sind die cli-extrahierten Dokumente in src/packs/buildings,
+       die losen JSONs in packs/buildings sind entfallen; jedes Dokument
+       traegt den cli-Pack-Vertrag _key = "!actors!<id>". */
+    const dir = repoPath("src/packs/buildings");
     const files = readdirSync(dir).filter((entry) => entry.endsWith(".json"));
     expect(files.length).toBe(9);
     for (const file of files) {
       const doc = JSON.parse(readFileSync(`${dir}/${file}`, "utf8"));
+      expect(doc._key?.startsWith("!actors!")).toBe(true);
       const armors = doc.items.filter((entry) => entry.type === "armor");
       expect(armors.length).toBeGreaterThanOrEqual(1);
       for (const armor of armors) {
