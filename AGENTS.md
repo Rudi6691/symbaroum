@@ -13,11 +13,16 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Freigabe umgesetzt ("Baue es", "Leg los"). Eine Antwort in einer
   Auswahlrunde ist KEINE Freigabe. Eine Freigabe gilt für den vereinbarten
   Umfang, einmal.
-- Das Repository ist für Assistenten NUR LESEND (Festlegung 29.11.2026):
-  niemals direkt in den Arbeitsbaum schreiben oder Dateien dort ändern.
-  Änderungen werden ausschließlich als entpackter Overlay-Ordner auf
-  Google Drive geliefert; Rudolf kopiert die Dateien selbst ins Repo
-  und committet.
+- Arbeitsbaum und Lieferung (aktualisiert 11.12.2026, ersetzt die
+  NUR-LESEND-Festlegung vom 29.11.2026): Der Arbeitsbaum des Forks
+  (E:\Software\Foundry-VTT\Systeme\symbaroum) ist für Assistenten
+  DIREKT EDITIERBAR, sobald der Ordner für die Sitzung autorisiert
+  ist. Änderungen erfolgen als gezielte Einzel-Edits im freigegebenen
+  Umfang; Zeilenenden und Indentierung der betroffenen Dateien sind zu
+  erhalten. Rudolf bleibt Einziger Committer und prüft und committet
+  selbst. Overlay-Zips über scripts/package_delivery.py nur noch auf
+  ausdrückliche Anweisung Rudolfs (z. B. für externe Übergaben); die
+  Overlay-Regeln in Abschnitt 5 bleiben für diesen Fall gültig.
 - AGENTS.md ist VOR jedem Bau vollständig zu lesen; ergänzte Regeln
   gelten sofort, auch für das Paket, in dem sie ergänzt wurden.
 
@@ -77,6 +82,16 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Fehlversuchen Catch-All `host > tag` in Betracht ziehen.
 - Shared-Partials nie modern-spezifisch wrappen; Rail als direktes
   Root-Kind behalten.
+- ZONEN NUTZEN CORE-FUNKTIONEN (Rudolf, 11.12.2026): Jede Zone baut auf
+  den Foundry-Core-Region-Funktionen auf, statt eigener Geometrie-Logik.
+  Auch beim Clipping: Der Flächen-Beschnitt läuft über die Core-Region-
+  Restrictions (restriction {enabled, type} beschneidet jede Form an
+  Wänden des Typs; strikter Core-Clip seit v1.4, Präzedenz Flammenwand
+  19./20.11.2026 und Wurzelwand v2 11.12.2026). Eigene Clip-/
+  Raytracing-Helfer nur, wenn der Core nachweislich nicht reicht, und
+  dann mit Begründung im Code-Kommentar. Aktivierte Restrictions
+  unterliegen REGEL 1 (Abschnitt 5: levels mit GENAU EINEM Level;
+  angehängte Regionen erfüllen sie per Konstruktion).
 
 ## 5. Auslieferung
 
@@ -111,6 +126,16 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   JEDE Versions-Sektion alle Bausteine (Befund, Umsetzung, Downloads +
   Hashes, Commit-Vorschlag, Versionskontext, Testplan, Testergebnisse),
   und nummerieren Testplan und Testergebnisse passend zueinander?
+- Regions-Anlagen mit aktivierter Restriction (REGEL 1, 05./11.12.2026):
+  Jeder programmatische Region-Datensatz mit restriction.enabled = true
+  MUSS ein levels-Feld mit GENAU EINEM Level zugewiesen bekommen -
+  Foundry wirft sonst „A restricted Region must be included only in one
+  Level" (das Region-Schema defaultet levels auf leer). Angehängte
+  Regionen (attachment.token) übernehmen das Level des Tokens und
+  erfüllen die Regel per Konstruktion. Statisch geprüft von
+  scripts/validate.mjs (Check „REGEL 1"). Läuft der Check gegen
+  Bestandscode rot, gilt Abschnitt 2 (Befund fürs Doc, kein
+  eigenmächtiger Fix im selben Zug).
 - Zips mit `python scripts/package_delivery.py --name ... --files ...`
   schnüren (git archive + Overlay, Hash-Tabellen, Roundtrip-Prüfung).
 - Neue npm-Abhängigkeiten VOR dem Schnüren auf Peer-Dependency-Konflikte

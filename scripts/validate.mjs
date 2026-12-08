@@ -442,6 +442,61 @@ function record(name, problems, detail) {
 }
 
 /* -------------------------------------------- */
+/*  8. REGEL 1: Restriction braucht levels      */
+/* -------------------------------------------- */
+
+/*
+ * REGEL 1 (05./11.12.2026, AGENTS.md Abschnitt 5): Jeder inline
+ * gebaute Region-Datensatz mit aktivierter Restriction braucht ein
+ * levels-Feld mit GENAU EINEM Level - sonst wirft Foundry
+ * "A restricted Region must be included only in one Level" (das
+ * Region-Schema defaultet levels auf leer; MM-2a-Defekt Wurzelwand,
+ * Testpunkt 4 der ObjektFilter-Runde). Der Check sucht inline
+ * Restriction-Literale (restriction: { ... enabled: true ... }) und
+ * trifft NUR ANLAGE-DATENSAETZE: Nur Fundstellen mit einem
+ * shapes:-Literal im +-1500-Zeichen-Fenster werden geprueft, dort
+ * muss auch eine levels-Zuweisung im Fenster stehen. Updates auf
+ * bestehenden Regionen (region.update, Socket-Install-Payloads)
+ * tragen ihr levels aus der Anlage und werden so nicht mehr
+ * false-positiv getroffen (aoe.js: 6 Fundstellen, Fensterpruefung
+ * 11.12.). Bewusste Grenzen: Zuweisungen ueber Variablen sind
+ * statisch nicht aufloesbar; die eine dokumentierte Ausnahme ist
+ * die Restriction-Probe in aoe.js.
+ */
+{
+	const files = [...walk(path.join(ROOT, "script"), is(".js"))];
+	/* Bekannte begruendete Ausnahme (wie KNOWN_GAPS oben: jeder
+	   Eintrag braucht einen Grund). */
+	const REGEL1_EXCEPTIONS = [
+		/* aoe.js probePlayerRestrictionCreate (v1.4.1, live und
+		   getestet): wirft eine Wegwerf-Probe-Region ueber
+		   scene.createEmbeddedDocuments, um zu pruefen, ob der
+		   Spieler anlegen darf. Bewusst OHNE levels: Nur
+		   canvas.regions.placeRegion erzwingt levels.size === 1
+		   (REGEL-1-Urheber), der create-Pfad des Cores erlaubt
+		   leere levels ohne Wurf; die Probe wird sofort wieder
+		   geloescht. Ein levels-Feld dazuzugeben wuerde die Probe
+		   von der echten Anlage-Bedingung entkoppeln. */
+		/probePlayerRestrictionCreate/,
+	];
+	const problems = [];
+	for (const file of files) {
+		const content = read(file);
+		for (const match of content.matchAll(/restriction\s*:\s*\{[^{}]*\}/g)) {
+			if ( !/enabled\s*:\s*true/.test(match[0]) ) continue;
+			const start = Math.max(0, match.index - 1500);
+			const end = Math.min(content.length, match.index + match[0].length + 1500);
+			const window = content.slice(start, end);
+			if ( !/\bshapes\s*:/.test(window) ) continue;
+			if ( /\blevels\b/.test(window) ) continue;
+			if ( REGEL1_EXCEPTIONS.some((rx) => rx.test(window)) ) continue;
+			problems.push(`${rel(file)}: Anlage-Datensatz mit aktiverter Restriction ohne levels-Zuweisung (REGEL 1)`);
+		}
+	}
+	record("REGEL 1: Region-Restriction mit levels (script/)", problems, `${files.length} Dateien`);
+}
+
+/* -------------------------------------------- */
 /*  Ergebnis                                     */
 /* -------------------------------------------- */
 

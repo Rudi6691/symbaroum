@@ -1,5 +1,5 @@
 /* ==================================================================
-   MM-2a Commit 2 (Rudolfs Bau-Freigabe 05.12.2026, RAW: Wurzelwand,
+   MM-2a v2 "Wurzelwand" (Rudolfs Bau-Freigabe 11.12.2026, RAW: Wurzelwand,
    Monsterkodex, Vault-Abgleich 05.12.): Wurzelwand als klickbares
    Monstermerkmal im WEB-Muster (Netz-Zonen-Praezedenz aus MM-Paket 2;
    die generische AoE-Kraftzonen-Maschine passt nicht, weil ihre
@@ -7,36 +7,44 @@
    AKTEURS-Snapshot laeuft, die Aeste der Wurzelwand aber OPPOSITIONS-
    Proben DES OPFERS gegen die Praezision/Staerke des Wesens sind).
 
-   Umsetzung nach den genehmigten Entscheidungen:
-   - BLOCKADE C (Default hart): die Wand-Region bekommt die Core-Wall-
-     Restriction Typ 'move' - Bewegung durch die Wand ist blockiert.
-     Abschaltbar: die SL entfernt die Restriction im Regionen-Werkzeug
-     (Foundry-Regionseinstellung), Werte/Geomtrie ebenfalls dort.
-   - SCHADSBUCHUNG b (vollwertiger verknuepfter Objekt-Actor): die
-     Wand errichtet einen Monster-Actor mit Objekt-Kennzeichen
-     (Commit-1-Engine) und Werten 10/5/5 (Zaehigkeit (O) 10, Bruchpunkt
-     5, Befestigung 5 = Ruestungs-Item 1W10, NSC-Festwert 5) plus
-     eigenem Token ("vom SL platziert") in der Wand-Mitte. Angriffe
-     gegen das Wand-Token laufen durch die Objekt-Engine (keine
-     Verteidigungsprobe, Befestigung, Bruchpunkt-Rundensumme,
-     Zerstoerung/Bresche siehe item.js applyObjectToughnessChange).
-   - AESTE (beides einstellbar): Novize ohne Aeste; ab Adept traegt
-     die Region ein TOKEN_ENTER-Behavior (automatische Ausloesung auf
-     den Eintretenden, Feindfilter ueber Disposition), ZUSATZLICH
-     hat die Wurzelwand-Karte eine SL-Taste "Aeste ausloesen" gegen
-     ALLE Feinde in der Flaeche (SL kann das Behavior im Regionen-
-     Werkzeug entfernen und nur manuell ausloesen). Adept: [GE<-PR]-
-     Probe des Opfers, Misslingens-Schaden 3 (Ruestung ignoriert);
-     Meister: 5 Schaden und bei Misserfolg zusaetzlich [ST<-ST]-Probe,
-     Misslingen = festgehalten (bind, Befreiungskarte mm2Liberate,
-     Registry-Quelle 'rootwall' in config.js bindSources). Festge-
-     haltene werden von den Aesten nicht erneut angegriffen (RAW).
-   - VERSCHIEBEN: erneuter Kachel-Klick versetzt die bestehende Wand
-     (alte Region + Wand-Token werden entfernt, neue Platzierung;
-     RAW "neue aktive Aktion", Aktionsbuchung bleibt SL-Sache).
+   Umsetzung nach den genehmigten Entscheidungen (v2, 10./11.12.):
+   - ZIEL-MARKIERUNGS-FLOW (Rudolfs Vorgabe 11.12.): Der SL legt sein
+     Wurzelwand-Objekt-Token SELBST an (Objekt-Aktor mit den Novize-
+     Werten Zaehigkeit (O) 10 / Bruchpunkt 5 / Befestigung 5; Werte und
+     Actor sind SL-Arbeit), markiert es als ZIEL und loest das Merkmal
+     am Wesen aus. Das System liest GENAU EIN Ziel-Token (isObjectActor-
+     Gate), kopelt die Blockade-Region per Core-Platzierung mit VORGE-
+     SETZTER Anhang-Kopplung (attachment.token; KEIN Hover noetig),
+     pinnt die Vorschau bei jeder Mausbewegung aufs Token-Zentrum
+     (onMove), laesst per Mausrad rotieren (Core-Default) und aktiviert
+     mit dem Platzierungsklick. Beide Regionen folgen dem Token danach
+     beim Ziehen und Drehen (Core-Anhang) und verschwinden mit ihm.
+   - KERNBEFUND v2 (Foundry 14.369): Region-Restriction 'move' blockiert
+     KEINE Bewegung - sie beschneidet nur die Regionsform an bewegungs-
+     hindernden Waenden (Core-Clip, Muster Flammenwand v1.4 "strikter
+     Core-Clip"; KEIN Raytracing). Die Blockade wirkt deshalb ueber das
+     Core-Verhalten "modifyMovementCost" Faktor 5 (hoechster Schwierig-
+     keitswert; Durchqueren kostet das Fuenffache), im Regionen-
+     werkzeug abschaltbar (Rudolfs Entscheidung 11.12.).
+   - ANNAEHERUNGSZONE (Rudolfs Entscheidung 11.12., U-Form): 1-Feld-
+     breiter Rahmen um die Wand - Streifen beidseits PLUS Kappen an
+     beiden Wandenden - mit 1-2 Pixel Abstand zur Wandflaeche. KEINE
+     Loch-Konstruktion: "hole" ist eine per-Shape-Option des Cores und
+     getrennte Flaechen mischen sich nicht. Erst AB ADEPT, NUR fuer
+     die SL sichtbar (REGION_VISIBILITY.GAMEMASTER), gleicher Core-
+     Clip; TOKEN_ENTER-Behavior feuert die Aeste auf Eintretende,
+     zusaetzlich feuert die SL-Taste "Aeste ausloesen" auf ALLE Feinde
+     im Rahmen. KEIN Anfangsbestand (Rudolfs F2: bereits davor
+     Stehende laufen nur ueber die SL-Taste).
+   - AESTE (Logik unveraendert aus MM-2a): [GE<-PR]-Probe des Opfers,
+     Misslingens-Schaden 3 (Ruestung ignoriert); Meister: 5 Schaden
+     und bei Misserfolg zusaetzlich [ST<-ST]-Probe, Misslingen =
+     festgehalten (bind, Befreiungskarte mm2Liberate, Registry-Quelle
+     'rootwall' in config.js bindSources). Festgehaltene werden nicht
+     erneut angegriffen (RAW). Objekt-Skip (R4, 10.12.).
    - ZERSTOERT: Ueberschreitet die Rundensumme den Bruchpunkt (oder
      faellt die Zaehigkeit auf 0 = Bresche), raeumt die Objekt-Engine
-     ueber rootwallObjectDestroyed Region, Wand-Token und Fesseln;
+     ueber rootwallObjectDestroyed Regionen, Wand-Token und Fesseln;
      das Wesen kann bis zum naechsten Spieltag keine neue Wurzelwand
      errichten (Actor-Flag rootwallUsedDay, SL kann es manuell
      loeschen). Die Wand bleibt eine ganze Szene bestehen.
@@ -45,25 +53,29 @@
    Regel, Netz-Praezedenz) - Monstermerkmale spielen ohnehin SLs. */
 import { baseRoll, createModifyTokenChatButton } from "./roll.js";
 /* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs R4-Entscheidung
-   "Objekte immer ausfiltern"): Objekt-Skip fuer die Wurzelwand-Aeste.
-   Kein Import-Zyklus: item.js laedt rootwall.js nur dynamisch. */
+   "Objekte immer ausfiltern"): Objekt-Skip fuer die Wurzelwand-Aeste
+   und Objekt-Gate fuer das Kopplungsziel. Kein Import-Zyklus: item.js
+   laedt rootwall.js nur dynamisch. */
 import { isObjectActor } from "./item.js";
 
 /* Region-Flag der Wurzelwand (eigener Namensraum, unsichtbar fuer die
    generische Zonen-Maschine, Muster flags.symbaroum.mm2WebZone). */
 const ROOTWALL_ZONE_FLAG = "mm2RootwallZone";
+/* Pixelabstand zwischen Wand- und Annaeherungsflaeche (Rudolf:
+   "vielleicht mit 1-2 Pixel Abstand") - keine Loch-Logik noetig. */
+const ROOTWALL_ZONE_GAP = 2;
 /* Spieltag-Stempel fuer "keine neue Wurzelwand bis zum naechsten Tag". */
 export function rootwallDayStamp() {
   return Math.floor(Number(game.time?.worldTime ?? 0) / 86400);
 }
 
-/* Aktive Wurzelwand-Region eines Wesens in der aktuellen Szene
-   ( hoechstens EINE Wand je Wesen, RAW "verschieben" statt zweiter
-   Wand). */
+/* Aktive Wurzelwand-BLOCKADE eines Wesens in der aktuellen Szene
+   (hoechstens EINE Wand je Wesen, RAW "verschieben" = SL zieht das
+   Token, die angehaengten Regionen wandern mit). */
 function findRootwallRegion(scene, casterActorId) {
   for (const region of scene?.regions ?? []) {
     const zf = region.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG];
-    if (zf && String(zf.casterActorId ?? "") === String(casterActorId)) return region;
+    if (zf && zf.kind !== "approach" && String(zf.casterActorId ?? "") === String(casterActorId)) return region;
   }
   return null;
 }
@@ -76,10 +88,55 @@ export function rootwallIsEnemyOf(tokenDisposition, casterDisposition) {
   return Number(tokenDisposition ?? 0) === -1 * Number(casterDisposition ?? 0);
 }
 
-/* TOKEN_ENTER-Behavior der Wurzelwand (ab Adept): GM-Routing und
+/* ==================================================================
+   Reine Geometrie-Helfer (spec-getestet, tests/unit/rootwall-form) */
+/* ================================================================== */
+/* Wandlaenge in Feldern: 20 m RAW wie Flammenwand-Novize ("2 Bewegungs-
+   aktionen zum Umgehen"), dynamisch ueber scene.grid.distance (Meter
+   je Feld) - Flammenwand-Idiom aus aoe.js. */
+export function rootwallWallLengthFields(scene) {
+  const metersPerField = Math.max(0.5, Number(scene?.grid?.distance) || 2);
+  return Math.max(1, Math.round(20 / metersPerField));
+}
+
+/* Annaeherungs-Rahmen (U-Form, Rudolfs Entscheidung 11.12.): VIER
+   zentriert verankerte Rechtecke um die Wand - zwei 1-Feld-Streifen
+   beidseits der Wandlaengsachse (ueber die Ecken laengs, damit der
+   Rahmen schliesst) und zwei 1-Feld-Kappen an den Wandenden - mit
+   Pixelabstand zur Wandflaeche. Reine Geometrie: cx/cy = Wandzentrum,
+   rotation = Wandrotation (Grad), Laenge/Dicke/Streifen in Pixeln.
+   Jedes Shape rotiert um sein eigenes Zentrum (Anker 0.5/0.5), die
+   Zentren wandern mit der Wandrotation um (cx, cy). */
+export function rootwallApproachShapes({ cx, cy, rotation = 0, lengthPx, thicknessPx, stripPx, gapPx = ROOTWALL_ZONE_GAP }) {
+  const angle = (Number(rotation) * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const edge = Number(gapPx) + Number(stripPx);
+  const sideOffset = Number(thicknessPx) / 2 + Number(gapPx) + Number(stripPx) / 2;
+  const endOffset = Number(lengthPx) / 2 + Number(gapPx) + Number(stripPx) / 2;
+  const across = Number(thicknessPx) + 2 * edge;
+  const rect = (dx, dy, width, height) => ({
+    type: "rectangle",
+    x: Number(cx) + cos * dx - sin * dy,
+    y: Number(cy) + sin * dx + cos * dy,
+    rotation: Number(rotation),
+    width,
+    height,
+    anchorX: 0.5,
+    anchorY: 0.5,
+  });
+  return [
+    rect(0, -sideOffset, Number(lengthPx) + 2 * edge, Number(stripPx)),
+    rect(0, sideOffset, Number(lengthPx) + 2 * edge, Number(stripPx)),
+    rect(-endOffset, 0, Number(stripPx), across),
+    rect(endOffset, 0, Number(stripPx), across),
+  ];
+}
+
+/* TOKEN_ENTER-Behavior der Annaeherungszone (ab Adept): GM-Routing und
    moved-Guard wie das Netz-Zonen-Script - das Behavior feuert auf
    ALLEN Clients, ausfuehrt der aktive GM; das Aktivierungs-Ereignis
-   (moved === false) bleibt still. */
+   (moved === false) bleibt still (kein Anfangsbestand, Rudolfs F2). */
 const ROOTWALL_ZONE_ENTER_SCRIPT = [
   "const r = (typeof region !== \"undefined\") ? region : null;",
   "const zexec = game.users.activeGM?.id ?? null;",
@@ -94,10 +151,10 @@ const ROOTWALL_ZONE_ENTER_SCRIPT = [
 ].join("\n");
 
 /* ==================================================================
-   Platzierung (Kachel-Klick, CASTING_NOT - aufgerufen aus item.js
-   rootwallWallResult) */
+   Kopplungs-Flow (Ziel-Markierung, CASTING_NOT - aufgerufen aus
+   item.js rootwallWallResult) */
 /* ================================================================== */
-export async function rootwallWallPlace(functionStuff) {
+export async function rootwallWallCouple(functionStuff) {
   try {
     const caster = functionStuff?.actor ?? null;
     if (!caster) return null;
@@ -109,8 +166,8 @@ export async function rootwallWallPlace(functionStuff) {
     }
     /* RAW: wurde die Wand ZERSTOERT, keine neue bis zum naechsten
        Tag. Das Tag-Flag sitzt am Wirker; die SL kann es manuell
-       loeschen (Ausnahme-Spiel). Verschieben ist hiervon nicht
-       betroffen (keine Zerstoerung). */
+       loeschen (Ausnahme-Spiel). Verschieben (SL zieht das Token)
+       ist hiervon nicht betroffen. */
     const used = (await caster.getFlag("symbaroum", "rootwallUsedDay")) ?? null;
     if (used && Number(used.day ?? -1) === rootwallDayStamp()) {
       ui.notifications.warn(game.i18n.format("TRAIT_ROOTWALL.NOTIFY_USED_TODAY", { name: caster.name }));
@@ -121,138 +178,194 @@ export async function rootwallWallPlace(functionStuff) {
       ui.notifications.warn(game.i18n.localize("TRAIT_ROOTWALL.NOTIFY_GM_ONLY"));
       return null;
     }
-    /* Verschieben: bestaehende Wand des Wesens endet (Region loeschen
-       - der deleteRegion-Hook raeumt Wand-Token und Fesseln). */
-    const existing = findRootwallRegion(scene, caster.id);
-    let moved = false;
-    if (existing) {
-      await scene.deleteEmbeddedDocuments("Region", [existing.id]);
-      moved = true;
+    /* Ziel-Markierungs-Flow (Rudolfs Vorgabe 11.12.): GENAU EIN als
+       Ziel markiertes Wurzelwand-Objekt-Token - der SL legt das Token
+       samt Novize-Werten selbst an, das Merkmal kopelt nur an. */
+    const targets = Array.from(game.user.targets ?? []);
+    if (targets.length !== 1) {
+      ui.notifications.warn(game.i18n.localize("TRAIT_ROOTWALL.NOTIFY_NEED_TARGET"));
+      return null;
+    }
+    const wallTokenDoc = targets[0];
+    if (!wallTokenDoc?.actor || !isObjectActor(wallTokenDoc.actor)) {
+      ui.notifications.warn(game.i18n.localize("TRAIT_ROOTWALL.NOTIFY_NOT_OBJECT"));
+      return null;
+    }
+    /* Hoechstens EINE Wand je Wesen je Szene: eine bestehende Kopplung
+       wird erst entfernt (Ende-Taste oder Regionen-Werkzeug). */
+    if (findRootwallRegion(scene, caster.id)) {
+      ui.notifications.warn(game.i18n.format("TRAIT_ROOTWALL.NOTIFY_ALREADY_WALL", { name: caster.name }));
+      return null;
     }
     const casterName = functionStuff.actingCharName ?? caster.name;
     const gridSize = Math.max(1, Math.round(scene.grid?.size ?? 0)) || 100;
-    const lengthCells = 5; // Mauer: 2 Bewegungsaktionen zum Umgehen (10 m)
-    const behaviors =
-      level >= 2
-        ? [{ type: "executeScript", system: { source: ROOTWALL_ZONE_ENTER_SCRIPT, events: [CONST.REGION_EVENTS.TOKEN_ENTER] } }]
-        : [];
-    const regionData = {
+    const lengthPx = rootwallWallLengthFields(scene) * gridSize;
+    /* Wandgeometrie wie Flammenwand-Novize: 20 m Linie, 1 Feld dick,
+       ZENTRIERT auf dem Wand-Token (Anker 0.5/0.5 = Rechteckzentrum,
+       der Token steht im Zentrum der Wand). */
+    const tokenCenter = wallTokenDoc.getCenterPoint?.() ?? { x: Number(wallTokenDoc.x ?? 0), y: Number(wallTokenDoc.y ?? 0) };
+    /* Snapshot der Wirker-Werte zur Kopplungszeit - Aeste-Proben
+       laufen spaeter gegen diese Werte, auch wenn das Wesen
+       zwischenzeitlich faellt (MM-2a-Muster). */
+    const snapshot = {
+      level,
+      casterActorId: caster.id,
+      casterName,
+      wallTokenId: wallTokenDoc.id,
+      wallActorId: wallTokenDoc.actor.id,
+      precision: Number(caster.system?.attributes?.accurate?.total ?? 10),
+      strong: Number(caster.system?.attributes?.strong?.total ?? 10),
+      placedDay: rootwallDayStamp(),
+    };
+    const wallRegionData = {
       name: game.i18n.format("TRAIT_ROOTWALL.ZONE_NAME", { name: casterName }),
       color: game.user.color,
       displayMeasurements: true,
       highlightMode: "coverage",
       visibility: CONST.REGION_VISIBILITY?.ALWAYS,
+      elevation: { bottom: Number(wallTokenDoc.elevation ?? 0) || 0, top: null },
+      levels: [wallTokenDoc.level],
+      hidden: wallTokenDoc.hidden,
+      attachment: { token: wallTokenDoc.id },
       shapes: [
         {
           type: "rectangle",
-          /* Anker = Mittelpunkt einer langen Seite (Flammenwand-Linien-
-             Muster): die Wand erstreckt sich ± halbe Laenge um den
-             Klickpunkt, 1 Feld dick, frei drehbar. */
-          x: 0,
-          y: 0,
+          x: tokenCenter.x,
+          y: tokenCenter.y,
           rotation: 0,
-          width: lengthCells * gridSize,
+          width: lengthPx,
           height: gridSize,
           anchorX: 0.5,
-          anchorY: 0,
+          anchorY: 0.5,
         },
       ],
+      /* CORE-CLIP statt Raytracing (Rudolfs Korrektur 11.12., Flammen-
+         wand-Idiom v1.4): restriction 'move' laesst Foundry die Flaeche
+         an bewegungshindernden Waenden selbst beschneiden. REGEL 1:
+         levels mit GENAU EINem Level (hier das Token-Level, per
+         Anhang-Kopplung Pflicht und damit per Konstruktion erfuellt). */
       restriction: { enabled: true, type: "move", priority: 0 },
-      behaviors,
+      /* BLOCKADE (Rudolfs Entscheidung 11.12.): Core kann Bewegung
+         per Region nicht hart sperren - das Kosten-Verhalten verteuert
+         das Durchqueren auf das Fuenffache (Schwierigkeit 5, hoechster
+         Wert des Core-Behaviors; Sprung/Kriechen/Klettern leiten sich
+         davon ab, Teleportation bleibt SL-Sache). Im Regionen-
+         werkzeug abschaltbar/aenderbar. */
+      behaviors: [
+        { type: "modifyMovementCost", system: { difficulties: { walk: 5, fly: 5, swim: 5, burrow: 5 } } },
+      ],
       flags: {
         symbaroum: {
-          [ROOTWALL_ZONE_FLAG]: {
-            level,
-            casterActorId: caster.id,
-            casterName,
-            /* Snapshot der Wirker-Werte (Praezision/Staerke) zur
-               Auslosezeit - Aeste-Proben laufen spaeter gegen diese
-               Werte, auch wenn das Wesen zwischenzeitlich faellt. */
-            precision: Number(caster.system?.attributes?.accurate?.total ?? 10),
-            strong: Number(caster.system?.attributes?.strong?.total ?? 10),
-            placedDay: rootwallDayStamp(),
-          },
+          [ROOTWALL_ZONE_FLAG]: { ...snapshot, kind: "wall" },
         },
       },
     };
-    let placed = null;
+    let region = null;
     try {
-      placed = await canvas.regions.placeRegions([regionData]);
+      region = await canvas.regions.placeRegion(wallRegionData, {
+        /* Vorschau bleibt aufs Token-Zentrum gepinnt (Rudolfs Flow:
+           "Dann wird die Zone darauf zentriert und ich kann sie noch
+           rotieren. Mit dem Platzierungsklick wird sie aktiv.");
+           die Mausrad-Rotation laeuft im Core-Default weiter. */
+        onMove: (args) => {
+          const attachedId = args?.document?.attachment?.token ?? wallTokenDoc.id;
+          const attachedDoc = scene.tokens?.get(attachedId) ?? wallTokenDoc;
+          const center = attachedDoc.getCenterPoint?.() ?? tokenCenter;
+          args?.shape?.move?.(center, { snap: false });
+          return false;
+        },
+      });
     } catch (placeError) {
-      game.symbaroum.log("MM-2a: Wurzelwand-Platzierung", placeError);
+      game.symbaroum.log("MM-2a v2: Wurzelwand-Platzierung", placeError);
       return null;
     }
-    if (!Array.isArray(placed) || placed.length === 0) return null;
-    const region = placed[0];
-    const zf = region.flags.symbaroum[ROOTWALL_ZONE_FLAG];
-    /* Objekt-Actor + Wand-Token (Schadensbuchung b): Werte 10/5/5,
-       Befestigung 5 als Ruestungs-Item 1W10 (NSC-Festwert 5). */
-    const wallActor = await Actor.create(
-      {
-        name: game.i18n.format("TRAIT_ROOTWALL.WALL_NAME", { name: casterName }),
-        type: "monster",
-        system: {
-          isObject: true,
-          breakpoint: 5,
-          creatureCategory: "",
-          creatureSubtype: "",
-          health: { toughness: { value: 10, max: 10, threshold: 0 } },
+    if (!region) return null; /* SL hat die Platzierung abgebrochen. */
+    /* Annaeherungszone (U-Form, erst ab Adept): programmatisch am
+       selben Token angehaengt, aus der finalen Rotation der Blockade
+       abgeleitet (eine interaktive Drehung genuegt). */
+    let approachRegion = null;
+    if (level >= 2) {
+      const shape = region.shapes?.[0];
+      const approachData = {
+        name: game.i18n.format("TRAIT_ROOTWALL.APPROACH_NAME", { name: casterName }),
+        color: game.user.color,
+        displayMeasurements: true,
+        highlightMode: "coverage",
+        visibility: CONST.REGION_VISIBILITY?.GAMEMASTER,
+        elevation: { bottom: Number(wallTokenDoc.elevation ?? 0) || 0, top: null },
+        levels: [wallTokenDoc.level],
+        hidden: wallTokenDoc.hidden,
+        attachment: { token: wallTokenDoc.id },
+        shapes: rootwallApproachShapes({
+          cx: Number(shape?.x ?? tokenCenter.x),
+          cy: Number(shape?.y ?? tokenCenter.y),
+          rotation: Number(shape?.rotation ?? 0),
+          lengthPx,
+          thicknessPx: gridSize,
+          stripPx: gridSize,
+          gapPx: ROOTWALL_ZONE_GAP,
+        }),
+        restriction: { enabled: true, type: "move", priority: 0 },
+        behaviors: [
+          { type: "executeScript", system: { source: ROOTWALL_ZONE_ENTER_SCRIPT, events: [CONST.REGION_EVENTS.TOKEN_ENTER] } },
+        ],
+        flags: {
+          symbaroum: {
+            [ROOTWALL_ZONE_FLAG]: { ...snapshot, kind: "approach", wallRegionId: region.id },
+          },
         },
-      },
-      { renderSheet: false }
-    );
-    if (wallActor) {
-      await wallActor.createEmbeddedDocuments("Item", [
-        {
-          name: game.i18n.localize("TRAIT_ROOTWALL.FORTIFICATION_NAME"),
-          type: "armor",
-          system: { baseProtection: "1d10", bonusProtection: "" },
-        },
-      ]);
-      await wallActor.setFlag("symbaroum", "rootwallLink", {
+      };
+      try {
+        const created = await scene.createEmbeddedDocuments("Region", [approachData]);
+        approachRegion = created?.[0] ?? null;
+      } catch (approachError) {
+        game.symbaroum.log("MM-2a v2: Annaeherungszone", approachError);
+      }
+    }
+    /* Verkabelung: Link am SL-Objekt (Zerstoerung/Bresche laeuft ueber
+       die Objekt-Engine, item.js applyObjectToughnessChange), Wand-
+       Region erfaehrt ihre Annaeherungszone (Cascade beim Ende). */
+    try {
+      await wallTokenDoc.actor.setFlag("symbaroum", "rootwallLink", {
         regionId: region.id,
         sceneId: scene.id,
         casterActorId: caster.id,
       });
-      /* Wand-Token in der Wand-Mitte (SL kann es frei verschieben -
-         die Bruchpunkt-Logik haengt am Actor, nicht an der Position). */
-      const shape = region.shapes?.[0];
-      const tx = Math.max(0, Math.round(Number(shape?.x ?? 0) - gridSize / 2));
-      const ty = Math.max(0, Math.round(Number(shape?.y ?? 0) - gridSize / 2));
+    } catch (linkError) {
+      game.symbaroum.log("MM-2a v2: rootwallLink", linkError);
+    }
+    if (approachRegion) {
       try {
-        await scene.createEmbeddedDocuments("Token", [
-          { name: wallActor.name, x: tx, y: ty, actorId: wallActor.id },
-        ]);
-      } catch (tokenError) {
-        game.symbaroum.log("MM-2a: Wurzelwand-Token", tokenError);
+        await region.setFlag("symbaroum", `${ROOTWALL_ZONE_FLAG}.approachRegionId`, approachRegion.id);
+      } catch (flagError) {
+        game.symbaroum.log("MM-2a v2: approachRegionId-Flag", flagError);
       }
     }
-    await postRootwallCard(region, zf, moved);
+    const zf = region.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG] ?? { ...snapshot, kind: "wall" };
+    await postRootwallCard(region, approachRegion, zf);
     return null;
   } catch (rootwallError) {
-    game.symbaroum.log("MM-2a: Wurzelwand-Platzierung", rootwallError);
+    game.symbaroum.log("MM-2a v2: Wurzelwand-Kopplung", rootwallError);
     return null;
   }
 }
 
 /* Wurzelwand-Karte (persistentes Bedienzentrum, Muster aoe-zone-card
-   als Inline-HTML: keine neue hbs-Vorlage): Wertezeile, Aeste-Taste
-   (ab Adept), Versetzen- und Entfernen-Tasten. */
-async function postRootwallCard(region, zf, moved) {
+   als Inline-HTML: keine neue hbs-Vorlage): Wertezeile, Kopplungs- und
+   Blockade-Hinweis, Aeste-Taste (ab Adept, wirkt auf die Annaeherungs-
+   zone) und Entfernen-Taste (raeumt Regionen und Wand-Token). */
+async function postRootwallCard(region, approachRegion, zf) {
   const infoLines = [
     `<p>${game.i18n.format("TRAIT_ROOTWALL.CARD_VALUES", { name: game.symbaroum.htmlEscape(zf.casterName ?? "") })}</p>`,
+    `<p>${game.i18n.localize("TRAIT_ROOTWALL.CARD_COUPLED")}</p>`,
     `<p>${game.i18n.localize("TRAIT_ROOTWALL.CARD_BLOCKADE")}</p>`,
   ];
-  if (moved) infoLines.unshift(`<p>${game.i18n.localize("TRAIT_ROOTWALL.CARD_MOVED")}</p>`);
   const buttons = [];
-  if (Number(zf.level ?? 1) >= 2) {
+  if (approachRegion) {
     buttons.push(
-      `<button class="rootwall-branches" data-region-id="${region.id}" data-scene-id="${region.parent?.id ?? ""}">${game.i18n.localize("TRAIT_ROOTWALL.BUTTON_BRANCHES")}</button>`
+      `<button class="rootwall-branches" data-region-id="${approachRegion.id}" data-scene-id="${region.parent?.id ?? ""}">${game.i18n.localize("TRAIT_ROOTWALL.BUTTON_BRANCHES")}</button>`
     );
   }
-  buttons.push(
-    `<button class="rootwall-move" data-region-id="${region.id}" data-scene-id="${region.parent?.id ?? ""}">${game.i18n.localize("TRAIT_ROOTWALL.BUTTON_MOVE")}</button>`
-  );
   buttons.push(
     `<button class="rootwall-end" data-region-id="${region.id}" data-scene-id="${region.parent?.id ?? ""}">${game.i18n.localize("TRAIT_ROOTWALL.BUTTON_END")}</button>`
   );
@@ -264,12 +377,21 @@ async function postRootwallCard(region, zf, moved) {
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
     content,
-    flags: { symbaroum: { rootwallCard: { regionId: region.id, sceneId: region.parent?.id ?? null } } },
+    flags: {
+      symbaroum: {
+        rootwallCard: {
+          regionId: region.id,
+          approachRegionId: approachRegion?.id ?? null,
+          sceneId: region.parent?.id ?? null,
+        },
+      },
+    },
   });
 }
 
 /* ==================================================================
-   Aeste (ab Adept): Opfer-Proben + Schadens-/Fessel-Buchung */
+   Aeste (ab Adept, Trigger = Annaeherungszone): Opfer-Proben +
+   Schadens-/Fessel-Buchung */
 /* ================================================================== */
 async function rootwallBranchAttack(region, tokenDocs) {
   const zf = region?.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG];
@@ -366,7 +488,8 @@ async function rootwallBranchAttack(region, tokenDocs) {
   }
 }
 
-/* Enter-Ausloesung (Behavior, GM-routiert): nur der Eintretende. */
+/* Enter-Ausloesung (Behavior auf der Annaeherungszone, GM-routiert):
+   nur der Eintretende. */
 export async function rootwallZoneEnter(regionId, tokenId) {
   const region = canvas.scene?.regions?.get(regionId) ?? null;
   if (!region) return;
@@ -375,7 +498,7 @@ export async function rootwallZoneEnter(regionId, tokenId) {
   await rootwallBranchAttack(region, [tokenDoc]);
 }
 
-/* SL-Taste "Aeste ausloesen": alle Token in der Flaeche. */
+/* SL-Taste "Aeste ausloesen": alle Token im Annaeherungs-Rahmen. */
 export async function rootwallTriggerBranches(regionId, sceneId) {
   const scene = game.scenes?.get(sceneId) ?? canvas.scene;
   const region = scene?.regions?.get(regionId) ?? null;
@@ -392,8 +515,10 @@ export async function rootwallTriggerBranches(regionId, sceneId) {
    Raeumung: Zerstoerung/Bresche (Objekt-Engine), Regions-Ende,
    Fessel-Bereinigung, Tages-Flag */
 /* ================================================================== */
-/* Wand-Token eines verknuepften Wand-Actors loeschen (Token-Flag
-   nicht noetig: der Link am Actor nennt Region + Szene). */
+/* Wand-Token eines verknuepften Wand-Actors loeschen (der Link am
+   Actor nennt Region + Szene; das Wand-Token ist SL-angelegt, sein
+   Actor traegt den rootwallLink). Die Core-Anhang-Kopplung raeumt
+   angehaengte Regionen beim Token-Loeschen selbst mit. */
 async function deleteRootwallTokens(wallActor) {
   const link = (await wallActor.getFlag("symbaroum", "rootwallLink")) ?? null;
   if (!link) return;
@@ -404,7 +529,7 @@ async function deleteRootwallTokens(wallActor) {
   try {
     await scene.deleteEmbeddedDocuments("Token", wallTokens.map((t) => t.id));
   } catch (tokenError) {
-    game.symbaroum.log("MM-2a: Wurzelwand-Token-Raeumung", tokenError);
+    game.symbaroum.log("MM-2a v2: Wurzelwand-Token-Raeumung", tokenError);
   }
 }
 
@@ -425,7 +550,7 @@ async function releaseRootwallBinds(regionId, casterActorId) {
       try {
         await actor.removeCondition("bind");
       } catch (releaseError) {
-        game.symbaroum.log("MM-2a: Wurzelwand-Fessel-Raeumung", releaseError);
+        game.symbaroum.log("MM-2a v2: Wurzelwand-Fessel-Raeumung", releaseError);
       }
     }
   }
@@ -439,25 +564,29 @@ async function endRootwallRegion(scene, regionId) {
   try {
     await scene.deleteEmbeddedDocuments("Region", [regionId]);
   } catch (regionError) {
-    game.symbaroum.log("MM-2a: Wurzelwand-Regions-Raeumung", regionError);
+    game.symbaroum.log("MM-2a v2: Wurzelwand-Regions-Raeumung", regionError);
   }
 }
 
 /* Zerstoerung/Bresche der Wurzelwand (Aufrufer: Objekt-Engine,
-   item.js applyObjectToughnessChange): Region + Wand-Token + Fesseln
-   raeumen, Tages-Flag am Wirker setzen. breached = Bresche (Zaehigkeit
-   0, durchbrochene Wand ist passierbar) - beide Pfade beenden die
-   Wand (RAW-Gebaeuderegeln: Zugaenglich/Zerstoert). */
+   item.js applyObjectToughnessChange): Annaeherungszone, Region,
+   Wand-Token + Fesseln raeumen, Tages-Flag am Wirker setzen.
+   breached = Bresche (Zaehigkeit 0, durchbrochene Wand ist
+   passierbar) - beide Pfade beenden die Wand (RAW-Gebaeuderegeln:
+   Zugaenglich/Zerstoert). */
 export async function rootwallObjectDestroyed(wallActor, breached) {
   if (!wallActor) return;
   const link = (await wallActor.getFlag("symbaroum", "rootwallLink")) ?? null;
   if (!link) return; // kein Wurzelwand-Objekt: Objekt-Engine ohne Wand-Raeumung
   const scene = game.scenes?.get(link.sceneId) ?? null;
-  const region = scene?.regions?.get(link.regionId) ?? null;
+  const wallRegion = scene?.regions?.get(link.regionId) ?? null;
+  const approachRegionId =
+    wallRegion?.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG]?.approachRegionId ?? null;
   const caster = game.actors?.get(link.casterActorId) ?? null;
   await deleteRootwallTokens(wallActor);
-  await releaseRootwallBinds(link.regionId, link.casterActorId);
   await endRootwallRegion(scene, link.regionId);
+  await endRootwallRegion(scene, approachRegionId);
+  await releaseRootwallBinds(link.regionId, link.casterActorId);
   if (caster) {
     await caster.setFlag("symbaroum", "rootwallUsedDay", {
       day: rootwallDayStamp(),
@@ -483,27 +612,6 @@ export function registerRootwallHooks() {
         await rootwallTriggerBranches(btn.dataset.regionId, btn.dataset.sceneId);
       });
     }
-    const moveButtons = html.querySelectorAll("button.rootwall-move");
-    for (const btn of moveButtons) {
-      btn.addEventListener("click", async () => {
-        const scene = game.scenes?.get(btn.dataset.sceneId) ?? canvas.scene;
-        const region = scene?.regions?.get(btn.dataset.regionId) ?? null;
-        if (!region) return;
-        const zf = region.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG];
-        const caster = game.actors?.get(zf?.casterActorId ?? "") ?? null;
-        if (!caster) return;
-        /* Versetzen = Wand neu platzieren: Region loeschen (Hook raeumt
-           Token/Fesseln), dann Kachel-Platzierung erneut ausfuehren
-           (GL-Client nur die Loeschung; die SL platziert selbst). */
-        await scene.deleteEmbeddedDocuments("Region", [region.id]);
-        const { rootwallWallPlace } = await import("./rootwall.js");
-        await rootwallWallPlace({
-          actor: caster,
-          powerLvl: { level: Number(zf?.level ?? 1) },
-          actingCharName: zf?.casterName ?? caster.name,
-        });
-      });
-    }
     const endButtons = html.querySelectorAll("button.rootwall-end");
     for (const btn of endButtons) {
       btn.addEventListener("click", async () => {
@@ -514,24 +622,27 @@ export function registerRootwallHooks() {
     }
   });
 
-  /* Regions-Loeschung (SL-Ende-Taste, Versetzen, Regionen-Werkzeug):
-     Wand-Token raeumen, Fesseln loesen, Tages-Flag NICHT setzen
-     (nur Zerstoerung/Bresche sperrt bis zum naechsten Tag; das
-     planvolle Versetzen/Entfernen bleibt RAW-frei). */
+  /* Regions-Loeschung (SL-Ende-Taste, Regionen-Werkzeug, Token-
+     Loeschung ueber die Core-Anhang-Kopplung, Objekt-Engine): Bei der
+     BLOCKADE-Region kaskadiert das Wand-Ende - Annaeherungszone,
+     Wand-Token und Fesseln raeumen, Tages-Flag NICHT setzen (nur
+     Zerstoerung/Bresche sperrt bis zum naechsten Tag). Eine einzeln
+     entfernte Annaeherungszone (SL-Entscheid im Regionen-Werkzeug)
+     kaskadiert NICHT: die Blockade bleibt stehen. */
   Hooks.on("deleteRegion", async (region) => {
     const zf = region?.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG];
     if (!zf) return;
+    if (zf.kind === "approach") return;
     const scene = region.parent;
-    const wallTokens = (scene?.tokens ?? []).filter(
-      (t) => t.actor?.getFlag?.("symbaroum", "rootwallLink")?.regionId === region.id
-    );
-    if (wallTokens.length > 0) {
+    if (zf.approachRegionId && scene?.regions?.get(zf.approachRegionId)) {
       try {
-        await scene.deleteEmbeddedDocuments("Token", wallTokens.map((t) => t.id));
-      } catch (tokenError) {
-        game.symbaroum.log("MM-2a: Wurzelwand-Token-Raeumung (Region geloescht)", tokenError);
+        await scene.deleteEmbeddedDocuments("Region", [zf.approachRegionId]);
+      } catch (approachError) {
+        game.symbaroum.log("MM-2a v2: Annaeherungs-Raeumung", approachError);
       }
     }
+    const wallActor = game.actors?.get(String(zf.wallActorId ?? "")) ?? null;
+    if (wallActor) await deleteRootwallTokens(wallActor);
     await releaseRootwallBinds(region.id, zf.casterActorId);
   });
 }

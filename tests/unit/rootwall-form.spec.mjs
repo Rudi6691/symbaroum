@@ -1,13 +1,19 @@
 /**
- * Suite MM-2a Commit 2 + Commit 3 (13a) (Rudolfs Bau-Freigabe 05.12.2026):
+ * Suite MM-2a Commit 2 + Commit 3 (13a) (Rudolfs Bau-Freigabe 05.12.2026)
+ * + Wurzelwand v2 (Rudolfs Bau-Freigabe 11.12.2026):
  * Wurzelwand-Kern + Gestaltwandel-Form-Items.
  *
  * Wurzelwand (RAW Monsterkodex, Vault-Abgleich 05.12., Web-Zonen-
  * Praezedenz aus MM-Paket 2):
  *  - Feind-Filter der Aeste: Disposition des Eintretenden gegen das
  *    Wesen (neutrale bleiben frei), rein testbar.
- *  - Platzierung/Buchung laufen ueber Foundry (GM-Karte, Regionen) und
- *    sind NIC Teil dieser Suite - die Objekt-Seite deckt object-engine.
+ *  - v2-Geometrie (reine Helfer, 11.12.): Wandlaenge 20 m dynamisch
+ *    ueber scene.grid.distance (Flammenwand-Novize-Idiom) und
+ *    Annaeherungs-Rahmen (U-Form: 2 Streifen beidseits + 2 Kappen an
+ *    den Wandenden, 1 Feld breit, Pixelabstand, keine Loch-Logik).
+ *  - Kopplung/Buchung laufen ueber Foundry (Ziel-Markierungs-Flow,
+ *    GM-Karte, angehaengte Regionen) und sind NICHT Teil dieser
+ *    Suite - die Objekt-Seite deckt object-engine.
  *
  * Gestaltwandel-Form-Items (13a, Idee (i) + Form-Bildtausch):
  *  - shapeshiftFormQualitiesForLevel: Adept armored+naturalweapon,
@@ -35,7 +41,7 @@ import {
   shapeshiftSwapTokenImage,
   shapeshiftRestoreTokenImage,
 } from "../../script/common/item.js";
-import { rootwallIsEnemyOf } from "../../script/common/rootwall.js";
+import { rootwallIsEnemyOf, rootwallWallLengthFields, rootwallApproachShapes } from "../../script/common/rootwall.js";
 
 game.symbaroum.config = SYMBAROUM;
 game.system = game.system ?? { id: "symbaroum" };
@@ -55,6 +61,93 @@ describe("MM-2a Wurzelwand: rootwallIsEnemyOf", () => {
     expect(rootwallIsEnemyOf(0, 1)).toBe(false);
     expect(rootwallIsEnemyOf(1, 0)).toBe(false);
     expect(rootwallIsEnemyOf(0, 0)).toBe(false);
+  });
+});
+
+/* -------------------------------------------- */
+/*  Wurzelwand v2: Wandlaenge (20-m-Idiom)       */
+/* -------------------------------------------- */
+describe("MM-2a v2 Wurzelwand: rootwallWallLengthFields", () => {
+  it("rechnet 20 m RAW dynamisch ueber scene.grid.distance (Flammenwand-Idiom)", () => {
+    expect(rootwallWallLengthFields({ grid: { distance: 2 } })).toBe(10);
+    expect(rootwallWallLengthFields({ grid: { distance: 1.5 } })).toBe(13);
+  });
+  it("deckt Randwerte ab (Untergrenze 0.5 m/Feld, fehlendes Grid, Minimum 1 Feld)", () => {
+    expect(rootwallWallLengthFields({ grid: { distance: 0.4 } })).toBe(40);
+    expect(rootwallWallLengthFields(null)).toBe(10);
+    expect(rootwallWallLengthFields({ grid: { distance: 30 } })).toBe(1);
+  });
+});
+
+/* -------------------------------------------- */
+/*  Wurzelwand v2: Annaeherungs-Rahmen (U-Form)  */
+/* -------------------------------------------- */
+describe("MM-2a v2 Wurzelwand: rootwallApproachShapes", () => {
+  const base = { cx: 1000, cy: 2000, rotation: 0, lengthPx: 1300, thicknessPx: 100, stripPx: 100, gapPx: 2 };
+  it("baut vier zentriert verankerte Rechtecke (2 Streifen, 2 Kappen)", () => {
+    const shapes = rootwallApproachShapes(base);
+    expect(shapes).toHaveLength(4);
+    for (const shape of shapes) {
+      expect(shape.type).toBe("rectangle");
+      expect(shape.anchorX).toBe(0.5);
+      expect(shape.anchorY).toBe(0.5);
+      expect(shape.rotation).toBe(0);
+    }
+  });
+  it("setzt die U-Form-Abmessungen (Streifen laengs inkl. Ecken, Kappen quer)", () => {
+    const [stripA, stripB, capA, capB] = rootwallApproachShapes(base);
+    /* Streifen: Laenge + 2 x (Abstand + Streifenbreite), 1 Feld dick. */
+    expect(stripA.width).toBe(1504);
+    expect(stripA.height).toBe(100);
+    expect(stripB.width).toBe(1504);
+    expect(stripB.height).toBe(100);
+    /* Kappen: 1 Feld breit, Dicke + 2 x (Abstand + Streifenbreite). */
+    expect(capA.width).toBe(100);
+    expect(capA.height).toBe(304);
+    expect(capB.width).toBe(100);
+    expect(capB.height).toBe(304);
+  });
+  it("zentriert die Shapes um die Wand (Rotation 0)", () => {
+    const [stripA, stripB, capA, capB] = rootwallApproachShapes(base);
+    expect(stripA.x).toBe(1000);
+    expect(stripA.y).toBe(1898);
+    expect(stripB.y).toBe(2102);
+    expect(capA.x).toBe(298);
+    expect(capB.x).toBe(1702);
+    expect(capA.y).toBe(2000);
+    expect(capB.y).toBe(2000);
+  });
+  it("haelt den Pixelabstand ein: keine Shape-Box schneidet die Wandflaeche", () => {
+    const shapes = rootwallApproachShapes(base);
+    /* Wandflaeche: x 350..1650, y 1950..2050 - keine Shape darf sie
+       ueberlappen (der 2-px-Ring bleibt frei, KEIN Loch noetig). */
+    const overlaps = (shape) => {
+      const x0 = shape.x - shape.width / 2;
+      const x1 = shape.x + shape.width / 2;
+      const y0 = shape.y - shape.height / 2;
+      const y1 = shape.y + shape.height / 2;
+      return x0 < 1650 && x1 > 350 && y0 < 2050 && y1 > 1950;
+    };
+    for (const shape of shapes) expect(overlaps(shape)).toBe(false);
+  });
+  it("rotiert die Shape-Zentren mit der Wand (90 Grad und Abstandsinvariante)", () => {
+    const rotated = rootwallApproachShapes({ ...base, rotation: 90 });
+    expect(rotated[0].rotation).toBe(90);
+    /* Bei 90 Grad wandert der untere Streifen (dy = -102) nach rechts:
+       x = 1000 + 102, y bleibt 2000 (Foundry: y-Achse nach unten). */
+    expect(rotated[0].x).toBeCloseTo(1102, 6);
+    expect(rotated[0].y).toBeCloseTo(2000, 6);
+    /* Invariante unter beliebiger Rotation: Streifen-Zentren liegen
+       102 px, Kappen-Zentren 702 px vom Wandzentrum entfernt. */
+    const free = rootwallApproachShapes({ ...base, rotation: 37 });
+    for (const [shape, expected] of [
+      [free[0], 102],
+      [free[1], 102],
+      [free[2], 702],
+      [free[3], 702],
+    ]) {
+      expect(Math.hypot(shape.x - 1000, shape.y - 2000)).toBeCloseTo(expected, 6);
+    }
   });
 });
 

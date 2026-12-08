@@ -10760,8 +10760,8 @@ async function mm2WebFlow(_null, functionStuff) {
    (dynamischer Import wie aoe.js->item.js, kein Kreis-Import im
    Modul-Graph); aufgerufen aus dem Merkmals-Dispatcher oben. */
 async function rootwallWallResult(_null, functionStuff) {
-  const { rootwallWallPlace } = await import("./rootwall.js");
-  return rootwallWallPlace(functionStuff);
+  const { rootwallWallCouple } = await import("./rootwall.js");
+  return rootwallWallCouple(functionStuff);
 }
 
 /* Behavior-Skripte der Netzzone (Region-Script-Behaviors, V14-Typname
