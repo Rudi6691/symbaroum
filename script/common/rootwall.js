@@ -180,13 +180,19 @@ export async function rootwallWallCouple(functionStuff) {
     }
     /* Ziel-Markierungs-Flow (Rudolfs Vorgabe 11.12.): GENAU EIN als
        Ziel markiertes Wurzelwand-Objekt-Token - der SL legt das Token
-       samt Novize-Werten selbst an, das Merkmal kopelt nur an. */
+       samt Novize-Werten selbst an, das Merkmal kopelt nur an.
+       LERNWEIS (roter Testpunkt 11.12.): game.user.targets liefert
+       CANVAS-TOKEN-PLACEABLES, KEINE TokenDocuments - das Placeable
+       hat kein .level/.getCenterPoint/.elevation/.hidden. Ueber
+       .document gehen wir auf das TokenDocument; level ist dort
+       Pflichtfeld (Initial "defaultLevel0000"), REGEL 1 und die
+       placeRegion-Anhangspruefung sind damit erfuellt. */
     const targets = Array.from(game.user.targets ?? []);
     if (targets.length !== 1) {
       ui.notifications.warn(game.i18n.localize("TRAIT_ROOTWALL.NOTIFY_NEED_TARGET"));
       return null;
     }
-    const wallTokenDoc = targets[0];
+    const wallTokenDoc = targets[0]?.document ?? targets[0];
     if (!wallTokenDoc?.actor || !isObjectActor(wallTokenDoc.actor)) {
       ui.notifications.warn(game.i18n.localize("TRAIT_ROOTWALL.NOTIFY_NOT_OBJECT"));
       return null;

@@ -4334,9 +4334,16 @@ export class SymbaroumItem extends Item {
      platziert die Wurzelwand (rootwall.js: Region mit Bewegungs-
      restriction, Objekt-Actor mit Token, Wurzelwand-Karte mit
      Aeste-Taste). Novize Aktion aktiv, Meister Aktion frei - die
-     Aktionsbuchung bleibt SL-Verantwortung. */
+     Aktionsbuchung bleibt SL-Verantwortung.
+     Sammelfix v2.1 (Rudolfs Option A, 11.12.): preDialogFunction
+     ueberspringt den (funktional leeren) Wuerfeldialog - Kachel-Klick
+     startet DIREKT die Platzierung (Muster Hymnen/Symbolrune, s.
+     preDialogRootwallDirect unten); ohne markiertes Ziel meldet
+     rootwallWallCouple NOTIFY_NEED_TARGET. Rechtsklicht bricht die
+     Core-Platzierung ab, nichts wird gebucht. */
   traitSetupRootwall(base) {
     base.casting = game.symbaroum.config.CASTING_NOT;
+    base.preDialogFunction = preDialogRootwallDirect;
     return base;
   }
 
@@ -10760,6 +10767,18 @@ async function mm2WebFlow(_null, functionStuff) {
    (dynamischer Import wie aoe.js->item.js, kein Kreis-Import im
    Modul-Graph); aufgerufen aus dem Merkmals-Dispatcher oben. */
 async function rootwallWallResult(_null, functionStuff) {
+  const { rootwallWallCouple } = await import("./rootwall.js");
+  return rootwallWallCouple(functionStuff);
+}
+
+/* Sammelfix v2.1 (Rudolfs Option A, 11.12.): preDialogFunction-
+   Gegenstueck fuer actor.js usePower - der Kachel-Klick laeuft
+   OHNE Wuerfeldialog direkt in die Wurzelwand-Platzierung (alle
+   Gates sitzen in rootwallWallCouple: GM, Tages-Flag, Ziel-
+   Markierung, Objekt-Test, EINE-Wand-Grenze; ohne Ziel erscheint
+   NOTIFY_NEED_TARGET statt des Dialogs). Gleicher dynamischer
+   Import wie rootwallWallResult, kein Kreis-Import. */
+async function preDialogRootwallDirect(functionStuff) {
   const { rootwallWallCouple } = await import("./rootwall.js");
   return rootwallWallCouple(functionStuff);
 }
