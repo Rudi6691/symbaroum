@@ -33,8 +33,12 @@
      getrennte Flaechen mischen sich nicht. Erst AB ADEPT, NUR fuer
      die SL sichtbar (REGION_VISIBILITY.GAMEMASTER), gleicher Core-
      Clip; TOKEN_ENTER-Behavior feuert die Aeste auf Eintretende,
-     zusaetzlich feuert die SL-Taste "Aeste ausloesen" auf ALLE Feinde
-     im Rahmen. KEIN Anfangsbestand (Rudolfs F2: bereits davor
+     zusaetzlich feuert die SL-Taste "Aeste ausloesen" auf ALLE
+     Kreaturen im Rahmen (v2.2: Feind-Filter GESTRICHEN, Rudolfs
+     Entscheidung 11.12. - bewusste RAW-Abweichung, RAW "Feinde";
+     Dispositions-Pflege ist am Tisch unzuverlaessig, der Filter
+     versagte still bei neutraler Kreatur). KEIN Anfangsbestand
+     (Rudolfs F2: bereits davor
      Stehende laufen nur ueber die SL-Taste).
    - AESTE (Logik unveraendert aus MM-2a): [GE<-PR]-Probe des Opfers,
      Misslingens-Schaden 3 (Ruestung ignoriert); Meister: 5 Schaden
@@ -78,14 +82,6 @@ function findRootwallRegion(scene, casterActorId) {
     if (zf && zf.kind !== "approach" && String(zf.casterActorId ?? "") === String(casterActorId)) return region;
   }
   return null;
-}
-
-/* Feind-Filter (RAW "Feinde, die sich der Mauer naehern"): Disposition
-   des eintretenden Tokens gegen die Disposition des Wirker-Tokens,
-   neutrale Token bleiben unangetastet. Rein, testbar. */
-export function rootwallIsEnemyOf(tokenDisposition, casterDisposition) {
-  if (Number(casterDisposition ?? 0) === 0) return false;
-  return Number(tokenDisposition ?? 0) === -1 * Number(casterDisposition ?? 0);
 }
 
 /* ==================================================================
@@ -402,9 +398,6 @@ async function postRootwallCard(region, approachRegion, zf) {
 async function rootwallBranchAttack(region, tokenDocs) {
   const zf = region?.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG];
   if (!zf || Number(zf.level ?? 1) < 2) return;
-  const scene = region.parent;
-  const casterToken = scene?.tokens?.find((t) => t.actor?.id === zf.casterActorId) ?? null;
-  const casterDisposition = Number(casterToken?.disposition ?? 0);
   const damage = Number(zf.level ?? 1) >= 3 ? 5 : 3; // Adept 3, Meister 5
   const lines = [];
   const rolls = [];
@@ -417,8 +410,14 @@ async function rootwallBranchAttack(region, tokenDocs) {
        R4-Entscheidung "Objekte immer ausfiltern"): Wurzelwand-Aeste
        ignorieren Objekte (kein Angriff, keine Fesselung). */
     if (isObjectActor(victim)) continue;
-    /* RAW "Feinde": Dispositionsfilter gegen das Wesen. */
-    if (!rootwallIsEnemyOf(Number(tokenDoc.disposition ?? 0), casterDisposition)) continue;
+    /* ZIELFILTER v2.2 (Rudolfs Entscheidung 11.12., bewusste RAW-
+       Abweichung zu RAW "Feinde"): Die Aeste treffen ALLE Kreaturen.
+       Der alte Dispositions-Filter pruefte die Gesinnung des
+       WIRKER-Tokens gegen die des Eintretenden: Stand die Kreatur
+       neutral (Foundry-Default), blockierte er STILL jede Kreatur,
+       egal welche Gesinnung - der rote Testpunkt 6. Gesinnungen
+       sind am Tisch unzuverlaessig gepflegt, deshalb faellt der
+       Filter ganz weg. */
     /* Festgehaltene werden nicht erneut angegriffen (RAW). */
     if (victim.hasCondition?.("bind")) {
       held.add(tokenDoc.id);
@@ -509,7 +508,10 @@ export async function rootwallTriggerBranches(regionId, sceneId) {
   const scene = game.scenes?.get(sceneId) ?? canvas.scene;
   const region = scene?.regions?.get(regionId) ?? null;
   if (!region) return;
-  const inRegion = (region.tokens ?? []).filter((t) => !!t?.actor && !t.hidden);
+  /* LERNWEIS v2.2 (roter Testpunkt "Taste tut nichts"): RegionDocument
+     .tokens ist beim Core ein SET (ReadonlySet<TokenDocument>), kein
+     Array - .filter direkt darauf wirft TypeError. Array.from zuerst. */
+  const inRegion = Array.from(region.tokens ?? []).filter((t) => !!t?.actor && !t.hidden);
   if (inRegion.length === 0) {
     ui.notifications.info(game.i18n.localize("AOE.ERR_NO_TOKENS"));
     return;

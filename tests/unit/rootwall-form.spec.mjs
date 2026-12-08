@@ -5,8 +5,10 @@
  *
  * Wurzelwand (RAW Monsterkodex, Vault-Abgleich 05.12., Web-Zonen-
  * Praezedenz aus MM-Paket 2):
- *  - Feind-Filter der Aeste: Disposition des Eintretenden gegen das
- *    Wesen (neutrale bleiben frei), rein testbar.
+ *  - Aeste-Zielfilter v2.2 (11.12.): Feind-Filter GESTRICHEN (Rudolfs
+ *    Entscheidung, bewusste RAW-Abweichung) - die Aeste treffen ALLE
+ *    Kreaturen, der alte Dispositions-Filter ist samt Helper und Tests
+ *    entfernt (Suite 616 -> 614, Rudolfs Wahl: keine Ersatz-its).
  *  - v2-Geometrie (reine Helfer, 11.12.): Wandlaenge 20 m dynamisch
  *    ueber scene.grid.distance (Flammenwand-Novize-Idiom) und
  *    Annaeherungs-Rahmen (U-Form: 2 Streifen beidseits + 2 Kappen an
@@ -41,28 +43,11 @@ import {
   shapeshiftSwapTokenImage,
   shapeshiftRestoreTokenImage,
 } from "../../script/common/item.js";
-import { rootwallIsEnemyOf, rootwallWallLengthFields, rootwallApproachShapes } from "../../script/common/rootwall.js";
+import { rootwallWallLengthFields, rootwallApproachShapes } from "../../script/common/rootwall.js";
 
 game.symbaroum.config = SYMBAROUM;
 game.system = game.system ?? { id: "symbaroum" };
 globalThis.game = game;
-
-/* -------------------------------------------- */
-/*  Wurzelwand: Feind-Filter                     */
-/* -------------------------------------------- */
-describe("MM-2a Wurzelwand: rootwallIsEnemyOf", () => {
-  it("greift nur entgegengesetzte Dispositionen an (RAW 'Feinde')", () => {
-    expect(rootwallIsEnemyOf(1, -1)).toBe(true);
-    expect(rootwallIsEnemyOf(-1, 1)).toBe(true);
-  });
-  it("laesst Verbündete und Neutrale aus", () => {
-    expect(rootwallIsEnemyOf(1, 1)).toBe(false);
-    expect(rootwallIsEnemyOf(-1, -1)).toBe(false);
-    expect(rootwallIsEnemyOf(0, 1)).toBe(false);
-    expect(rootwallIsEnemyOf(1, 0)).toBe(false);
-    expect(rootwallIsEnemyOf(0, 0)).toBe(false);
-  });
-});
 
 /* -------------------------------------------- */
 /*  Wurzelwand v2: Wandlaenge (20-m-Idiom)       */
