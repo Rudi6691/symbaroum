@@ -4663,6 +4663,32 @@ export async function modifierDialog(functionStuff) {
     ui.notifications.warn(game.i18n.format("OBJECT.EFFECT_BLOCKED", { effektname: effectGateLabel }));
     return;
   }
+  /* Schlingranken-Fix (Rudolfs Nachtest v2.4, Nebenbefund im Drive-Doc,
+     11.12., Auswahlrunde Option A + Startsignal „Leg los"): Kettenkraefte
+     mit chainRoundDamage (Schlingranken, Erdfessel, Zerreissender Glyphen-
+     kreis) sind Festhalte-Kraefte - die Maintain-Kette samt Rundenschaden
+     wirkt nur an FESTGEHALTENE Ziele, und die Condition wird am Objekt am
+     Kartenpunkt ohnehin geskippt (Pruefpunkt c, GM-Anwenden-Handler).
+     Der Meister-Zweig traegt zwar hasDamage (Dornenschaden), aber am
+     Objekt-Ziel bleibt von der Kraft nichts Wirksames uebrig - bisher
+     erschien der Wuerfeldialog, buchte Korruption am Wirker und der
+     Anwenden-Klick spulte nur die Condition still. Der Zusatz-Gate
+     blockiert den Dialog deshalb bei chainRoundDamage GENAU WIE der
+     Pruefpunkt-a-Gate bei reinen Condition-Kraeften (Notification
+     OBJECT.EFFECT_BLOCKED): Wurf, Korruptionsbuchung und GM-Karte
+     entfallen komplett. Bewusste RAW-Abweichung nach R4-Praezedenz
+     („Objekte immer ausfiltern", Wurzelwand-Runde 10.12.) - auch der
+     Erstwurf-Schaden entfaellt am Objekt. Der Original-Block DARUEBER
+     bleibt unangetastet (statische Anker in hotfix-v13.spec). */
+  if (
+    functionStuff.chainRoundDamage === true &&
+    effectGateEntry &&
+    objectEffectBlocked(functionStuff.targetData?.actor, effectGateEntry.id)
+  ) {
+    const chainGateLabel = effectGateEntry.label ? game.i18n.localize(effectGateEntry.label) : (effectGateEntry.name ?? "");
+    ui.notifications.warn(game.i18n.format("OBJECT.EFFECT_BLOCKED", { effektname: chainGateLabel }));
+    return;
+  }
   let hasTarget = functionStuff.targetData.hasTarget;
   // Segen & Lasten v1.2 (Rudolfs Testrunde v1.1, P6 + Rückmeldung b):
   // Die v1.1-Ziel-Hinweiszeile (addBoonTargetHint) ist ENTFERNT — die
