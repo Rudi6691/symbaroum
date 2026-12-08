@@ -48,14 +48,16 @@
      erneut angegriffen (RAW). Objekt-Skip (R4, 10.12.).
    - ZERSTOERT: Ueberschreitet die Rundensumme den Bruchpunkt (oder
      faellt die Zaehigkeit auf 0 = Bresche), raeumt die Objekt-Engine
-     ueber rootwallObjectDestroyed Regionen, Wand-Token und Fesseln;
-     das Wesen kann bis zum naechsten Spieltag keine neue Wurzelwand
-     errichten (Actor-Flag rootwallUsedDay, SL kann es manuell
-     loeschen). Die Wand bleibt eine ganze Szene bestehen.
+     ueber rootwallObjectDestroyed Regionen, Wand-Token und Fesseln.
+     v2.4 (Rudolfs Nachtest v2.3-c): Die RAW-Tages-Sperre („bis zum
+     naechsten Tag keine neue Wurzelwand") ist ENTFERNT - bewusste
+     RAW-Abweichung, die SL verwaltet frei; das Actor-Flag
+     rootwallUsedDay existiert nicht mehr. Die Wand bleibt eine
+     ganze Szene bestehen.
 
    GM-only: Regionen mit Behaviors duerfen nur SL anlegen (Foundry-
    Regel, Netz-Praezedenz) - Monstermerkmale spielen ohnehin SLs. */
-import { baseRoll, createModifyTokenChatButton } from "./roll.js";
+import { baseRoll, createModifyTokenChatButton, getAttributeValue } from "./roll.js";
 /* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs R4-Entscheidung
    "Objekte immer ausfiltern"): Objekt-Skip fuer die Wurzelwand-Aeste
    und Objekt-Gate fuer das Kopplungsziel. Kein Import-Zyklus: item.js
@@ -68,6 +70,14 @@ const ROOTWALL_ZONE_FLAG = "mm2RootwallZone";
 /* Pixelabstand zwischen Wand- und Annaeherungsflaeche (Rudolf:
    "vielleicht mit 1-2 Pixel Abstand") - keine Loch-Logik noetig. */
 const ROOTWALL_ZONE_GAP = 2;
+/* v2.4 (Rudolfs Nachtest v2.3-b): Reentranz-Guard der Raeumung - bei
+   der Zerstoerung laufen die Objekt-Engine-Kaskade und der delete-
+   Region-Hook parallel auf dieselben Dokumente; der zweite Lauf je
+   Region-/Token-Schluessel springt still ab (Muster gmApplyInFlight,
+   hooks.js v1.5.1). Deckt Region-Loeschungen (endRootwallRegion),
+   Fessel-Raeumung (releaseRootwallBinds) und Wand-Token-Loeschung
+   (deleteRootwallTokens) ab. */
+const rootwallCleanupInFlight = new Set();
 /* Spieltag-Stempel fuer "keine neue Wurzelwand bis zum naechsten Tag". */
 export function rootwallDayStamp() {
   return Math.floor(Number(game.time?.worldTime ?? 0) / 86400);
@@ -160,18 +170,10 @@ export async function rootwallWallCouple(functionStuff) {
       ui.notifications.warn(game.i18n.localize("AOE.ERR_NO_SCENE"));
       return null;
     }
-    /* RAW: wurde die Wand ZERSTOERT, keine neue bis zum naechsten
-       Tag. Das Tag-Flag sitzt am Wirker; die SL kann es manuell
-       loeschen (Ausnahme-Spiel). Verschieben (SL zieht das Token)
-       ist hiervon nicht betroffen. */
-    const used = (await caster.getFlag("symbaroum", "rootwallUsedDay")) ?? null;
-    if (used && Number(used.day ?? -1) === rootwallDayStamp()) {
-      /* v2.3 (Rudolfs Testpunkt-10-Entscheidung): BEWUSST STILL - die
-         Tages-Sperre ist reine SL-Verwaltung (Actor-Flag, manuell
-         loeschbar); die Zerstoerungs-/Breschen-Karte hat die Sperre
-         beim Untergang genannt, hier kommt KEINE Meldung mehr. */
-      return null;
-    }
+    /* v2.4 (Rudolfs Nachtest v2.3-c): Die RAW-Tages-Sperre ist KOMPLETT
+       ENTFERNT (bewusste RAW-Abweichung zu „bis zum naechsten Tag keine
+       neue Wurzelwand"); das Actor-Flag rootwallUsedDay existiert nicht
+       mehr, die SL verwaltet frei. */
     /* GM-only (Behaviors, Netz-Praezedenz). */
     if (!game.user.isGM) {
       ui.notifications.warn(game.i18n.localize("TRAIT_ROOTWALL.NOTIFY_GM_ONLY"));
@@ -471,7 +473,15 @@ async function rootwallBranchAttack(region, tokenDocs) {
             liberate: {
               tokenId: tokenDoc.id,
               victimName: tokenDoc.name,
-              target: Number(hold.diceTarget ?? 10),
+              /* v2.4 (Rudolfs Nachtest v2.3-a): Zielwert EXPLIZIT nach der
+                 offiziellen [X<-Y]-Konvention (Vault Erfolgsprobe: X +
+                 (10 - Y)) berechnet statt den Probenwert (hold.diceTarget)
+                 zu uebernehmen - im Nachtest kam auf der Befreiungskarte
+                 ein unerklaerter Wert an; die explizite Berechnung ist
+                 settings- und klemmungsunabhaengig. Beispiel Rudolfs
+                 Testwerte: Opfer-Staerke 12, Wirker-Staerke 15 -> Ziel
+                 12 + (10 - 15) = 7. */
+              target: getAttributeValue(victim, "strong") + (10 - Number(zf.strong ?? 10)),
               source: "rootwall",
               attr: game.symbaroum.api.getAttributeLabel(victim, "strong"),
               attackerName: String(zf.casterName ?? ""),
@@ -543,10 +553,18 @@ async function deleteRootwallTokens(wallActor) {
   if (!scene) return;
   const wallTokens = (scene.tokens ?? []).filter((t) => t.actor?.id === wallActor.id);
   if (wallTokens.length === 0) return;
+  /* v2.4 Reentranz-Guard: laeuft die Token-Loeschung fuer diese Wand
+     bereits (Kaskade UND deleteRegion-Hook), springt der zweite Lauf
+     still ab („Token does not exist"-Doppelloeschung). */
+  const tokenKey = `token:${wallActor.id}`;
+  if (rootwallCleanupInFlight.has(tokenKey)) return;
+  rootwallCleanupInFlight.add(tokenKey);
   try {
     await scene.deleteEmbeddedDocuments("Token", wallTokens.map((t) => t.id));
   } catch (tokenError) {
     game.symbaroum.log("MM-2a v2: Wurzelwand-Token-Raeumung", tokenError);
+  } finally {
+    rootwallCleanupInFlight.delete(tokenKey);
   }
 }
 
@@ -555,21 +573,33 @@ async function deleteRootwallTokens(wallActor) {
    Region-Id zur uebergebenen passt; ohne gespeicherte Id (Altlast)
    raeumen alle rootwall-Fesseln des Wesens. */
 async function releaseRootwallBinds(regionId, casterActorId) {
-  for (const scene of game.scenes ?? []) {
-    for (const tokenDoc of scene.tokens ?? []) {
-      const actor = tokenDoc?.actor;
-      if (!actor?.hasCondition?.("bind")) continue;
-      const bindEffect = actor.hasCondition("bind");
-      const fd = bindEffect?.getFlag?.("symbaroum", "flagData");
-      if (!fd || String(fd.mm2Bind?.source ?? "") !== "rootwall") continue;
-      const storedRegion = String(fd.rootwallRegionId ?? "");
-      if (regionId && storedRegion && storedRegion !== String(regionId)) continue;
-      try {
-        await actor.removeCondition("bind");
-      } catch (releaseError) {
-        game.symbaroum.log("MM-2a v2: Wurzelwand-Fessel-Raeumung", releaseError);
+  /* v2.4 Reentranz-Guard: laeuft die Fessel-Raeumung fuer diese
+     Region-Id bereits (Objekt-Engine-Kaskade UND deleteRegion-Hook
+     feuern beide mit der Blockade-Id), springt der zweite Lauf
+     still ab - derselbe Effekt wurde sonst doppelt geloescht und
+     Foundry meldete serverseitig „ActiveEffect does not exist". */
+  const releaseKey = String(regionId ?? "");
+  if (releaseKey && rootwallCleanupInFlight.has(releaseKey)) return;
+  if (releaseKey) rootwallCleanupInFlight.add(releaseKey);
+  try {
+    for (const scene of game.scenes ?? []) {
+      for (const tokenDoc of scene.tokens ?? []) {
+        const actor = tokenDoc?.actor;
+        if (!actor?.hasCondition?.("bind")) continue;
+        const bindEffect = actor.hasCondition("bind");
+        const fd = bindEffect?.getFlag?.("symbaroum", "flagData");
+        if (!fd || String(fd.mm2Bind?.source ?? "") !== "rootwall") continue;
+        const storedRegion = String(fd.rootwallRegionId ?? "");
+        if (regionId && storedRegion && storedRegion !== String(regionId)) continue;
+        try {
+          await actor.removeCondition("bind");
+        } catch (releaseError) {
+          game.symbaroum.log("MM-2a v2: Wurzelwand-Fessel-Raeumung", releaseError);
+        }
       }
     }
+  } finally {
+    if (releaseKey) rootwallCleanupInFlight.delete(releaseKey);
   }
   void casterActorId;
 }
@@ -577,20 +607,39 @@ async function releaseRootwallBinds(regionId, casterActorId) {
 /* Region sauber beenden (wenn sie noch existiert). */
 async function endRootwallRegion(scene, regionId) {
   if (!scene || !regionId) return;
-  if (!scene.regions?.get(regionId)) return;
+  /* v2.4 Reentranz- und Existenz-Guard: laeuft die Loeschung fuer diese
+     Region-Id bereits (Kaskade UND deleteRegion-Hook), springt der
+     zweite Lauf still ab; eine Region, die der Core inzwischen selbst
+     entfernt hat (Anhang-Kopplung beim Token-Loeschen), wird still
+     uebersprungen - vorher kam es zum serverseitigen „Region does not
+     exist"-Fehler. */
+  const regionKey = String(regionId);
+  if (rootwallCleanupInFlight.has(regionKey)) return;
+  const region = scene.regions?.get(regionId);
+  if (!region) return;
+  rootwallCleanupInFlight.add(regionKey);
   try {
     await scene.deleteEmbeddedDocuments("Region", [regionId]);
   } catch (regionError) {
     game.symbaroum.log("MM-2a v2: Wurzelwand-Regions-Raeumung", regionError);
+  } finally {
+    rootwallCleanupInFlight.delete(regionKey);
   }
 }
 
 /* Zerstoerung/Bresche der Wurzelwand (Aufrufer: Objekt-Engine,
    item.js applyObjectToughnessChange): Annaeherungszone, Region,
-   Wand-Token + Fesseln raeumen, Tages-Flag am Wirker setzen.
-   breached = Bresche (Zaehigkeit 0, durchbrochene Wand ist
-   passierbar) - beide Pfade beenden die Wand (RAW-Gebaeuderegeln:
-   Zugaenglich/Zerstoert). */
+   Wand-Token + Fesseln raeumen. breached = Bresche (Zaehigkeit 0,
+   durchbrochene Wand ist passierbar) - beide Pfade beenden die Wand
+   (RAW-Gebaeuderegeln: Zugaenglich/Zerstoert).
+   v2.4: KEIN Tages-Flag mehr (Rudolfs Nachtest v2.3-c, bewusste
+   RAW-Abweichung). Die REGIONEN werden VOR dem Wand-Token geraeumt:
+   Das Loeschen des angehaengten Tokens reisst die Regionen im Core
+   mit (Testplan Punkt 4) und liess die deleteRegion-Kaskade gegen
+   die eigene Sequenz rennen; jetzt kaskadiert der deleteRegion-
+   Hook (Annaeherungszone, Token, Fesseln) und die eigene Sequenz
+   laeuft danach nur noch ueber die stillen Reentranz-/Existenz-
+   Guards - keine Doppelloeschungen, keine „does not exist"-Fehler. */
 export async function rootwallObjectDestroyed(wallActor, breached) {
   if (!wallActor) return;
   const link = (await wallActor.getFlag("symbaroum", "rootwallLink")) ?? null;
@@ -599,17 +648,10 @@ export async function rootwallObjectDestroyed(wallActor, breached) {
   const wallRegion = scene?.regions?.get(link.regionId) ?? null;
   const approachRegionId =
     wallRegion?.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG]?.approachRegionId ?? null;
-  const caster = game.actors?.get(link.casterActorId) ?? null;
-  await deleteRootwallTokens(wallActor);
   await endRootwallRegion(scene, link.regionId);
   await endRootwallRegion(scene, approachRegionId);
+  await deleteRootwallTokens(wallActor);
   await releaseRootwallBinds(link.regionId, link.casterActorId);
-  if (caster) {
-    await caster.setFlag("symbaroum", "rootwallUsedDay", {
-      day: rootwallDayStamp(),
-      breached: breached === true,
-    });
-  }
   const wallName = wallActor.name ?? "";
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
@@ -651,12 +693,11 @@ export function registerRootwallHooks() {
     if (!zf) return;
     if (zf.kind === "approach") return;
     const scene = region.parent;
-    if (zf.approachRegionId && scene?.regions?.get(zf.approachRegionId)) {
-      try {
-        await scene.deleteEmbeddedDocuments("Region", [zf.approachRegionId]);
-      } catch (approachError) {
-        game.symbaroum.log("MM-2a v2: Annaeherungs-Raeumung", approachError);
-      }
+    /* v2.4: Annaeherungszone ueber endRootwallRegion raeumen - der
+       Reentranz-Guard dort faengt das Rennen gegen die Objekt-Engine-
+       Kaskade ab, der Existenz-Check bleibt. */
+    if (zf.approachRegionId) {
+      await endRootwallRegion(scene, zf.approachRegionId);
     }
     const wallActor = game.actors?.get(String(zf.wallActorId ?? "")) ?? null;
     if (wallActor) await deleteRootwallTokens(wallActor);
