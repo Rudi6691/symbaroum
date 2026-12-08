@@ -265,7 +265,12 @@ describe("Master-Bind: Fangend-Rider am Angriff (statische Anker)", () => {
 	});
 
 	it("Befreiungs-Sweep nimmt fangend auf (Kampf UND Weltzeit) - ANGREIFER wuerfelt", () => {
-		expect(hooksJs).toContain("const mm2LiberateSources = ['web', 'embrace', 'claws', 'fangend'];");
+		/* Wurzelwand v2.3-Nachlieferung (Rudolfs npm-Lauf 613/614): Quelle
+		   'rootwall' im Sweep plus Titel-Mapping-Anker (ohne den Eintrag
+		   fehlformatiert die Wurzelwand-Befreiungskarte still, i18n-Titel
+		   TRAIT_ROOTWALL.LIBERATE_TITLE; Rudolfs Entscheidung: Option B). */
+		expect(hooksJs).toContain("const mm2LiberateSources = ['web', 'embrace', 'claws', 'fangend', 'rootwall'];");
+		expect(hooksJs).toContain("rootwall: 'TRAIT_ROOTWALL.LIBERATE_TITLE'");
 		expect(hooksJs).toContain("const isFangend = libData.source === 'fangend';");
 		expect(hooksJs).toContain("extraRecipientsActor: attackerActor,");
 		/* beide Sweeps laufen ueber denselben Helfer (ein Anker je Zweig) */

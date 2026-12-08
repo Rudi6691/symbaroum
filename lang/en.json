@@ -1695,7 +1695,7 @@
   "TRAIT_ROOTWALL.BUTTON_BRANCHES": "Trigger branches",
   "TRAIT_ROOTWALL.BUTTON_END": "Remove wall",
   "TRAIT_ROOTWALL.CARD_BRANCHES_TITLE": "Lashing branches",
-  "TRAIT_ROOTWALL.NOTIFY_USED_TODAY": "{name} cannot erect a new root wall until the next day (the wall was destroyed).",
+  "TRAIT_ROOTWALL.LIBERATE_TITLE": "Liberation from the branches",
   "TRAIT_ROOTWALL.NOTIFY_GM_ONLY": "Only the GM can couple the root wall (regions with behaviors).",
   "TRAIT_ROOTWALL.NOTIFY_NEED_TARGET": "Please target exactly one root wall object token, then trigger the trait.",
   "TRAIT_ROOTWALL.NOTIFY_NOT_OBJECT": "The targeted token is not an object token (object actor with the novice values required).",

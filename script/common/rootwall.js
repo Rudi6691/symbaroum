@@ -166,7 +166,10 @@ export async function rootwallWallCouple(functionStuff) {
        ist hiervon nicht betroffen. */
     const used = (await caster.getFlag("symbaroum", "rootwallUsedDay")) ?? null;
     if (used && Number(used.day ?? -1) === rootwallDayStamp()) {
-      ui.notifications.warn(game.i18n.format("TRAIT_ROOTWALL.NOTIFY_USED_TODAY", { name: caster.name }));
+      /* v2.3 (Rudolfs Testpunkt-10-Entscheidung): BEWUSST STILL - die
+         Tages-Sperre ist reine SL-Verwaltung (Actor-Flag, manuell
+         loeschbar); die Zerstoerungs-/Breschen-Karte hat die Sperre
+         beim Untergang genannt, hier kommt KEINE Meldung mehr. */
       return null;
     }
     /* GM-only (Behaviors, Netz-Praezedenz). */
@@ -474,7 +477,13 @@ async function rootwallBranchAttack(region, tokenDocs) {
               attackerName: String(zf.casterName ?? ""),
             },
             labelLine: game.i18n.format("TRAIT_ROOTWALL.CHAT_BIND_LABEL", { targetname: tokenDoc.name }),
-            extraBindData: { rootwallRegionId: region.id },
+            /* v2.3 (roter Testpunkt 10): Hier steht die BLOCKADE-Regions-
+               Id (zf.wallRegionId am Annaeherungs-Flag), NICHT die Id der
+               Annaeherungszone - releaseRootwallBinds vergleicht an allen
+               Raeumungs-Stellen gegen die Blockade-Id (rootwallLink bzw.
+               deleteRegion-Hook); der alte Annaeherungs-Abgleich sprang
+               immer ab und liess die bind-Symbole der Opfer stehen. */
+            extraBindData: { rootwallRegionId: zf.wallRegionId ?? region.id },
           })
         );
         held.add(tokenDoc.id);

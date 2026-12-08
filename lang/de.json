@@ -1695,7 +1695,7 @@
   "TRAIT_ROOTWALL.BUTTON_BRANCHES": "Äste auslösen",
   "TRAIT_ROOTWALL.BUTTON_END": "Wand entfernen",
   "TRAIT_ROOTWALL.CARD_BRANCHES_TITLE": "Peitschende Äste",
-  "TRAIT_ROOTWALL.NOTIFY_USED_TODAY": "{name} kann bis zum nächsten Tag keine neue Wurzelwand errichten (die Wand wurde zerstört).",
+  "TRAIT_ROOTWALL.LIBERATE_TITLE": "Befreiung aus den Ästen",
   "TRAIT_ROOTWALL.NOTIFY_GM_ONLY": "Nur die SL kann die Wurzelwand koppeln (Regionen mit Verhalten).",
   "TRAIT_ROOTWALL.NOTIFY_NEED_TARGET": "Bitte genau ein Wurzelwand-Objekt-Token als Ziel markieren, dann das Merkmal auslösen.",
   "TRAIT_ROOTWALL.NOTIFY_NOT_OBJECT": "Das markierte Ziel ist kein Objekt-Token (Objekt-Aktor mit den Novize-Werten erforderlich).",

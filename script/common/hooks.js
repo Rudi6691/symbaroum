@@ -3945,8 +3945,14 @@ async function mm2TurnStartSweep(creatureActor, combatantTokenId = null) {
 	 * Gewandtheit] laeuft beim Angreifer, Zielwert aus mm2Liberate;
 	 * Angreifer-Aufloesung via mm2FindActorById - fehlt der Angreifer,
 	 * bleibt es bei GM-Empfaengern, der Kartentext nennt den Namen). */
-	const mm2LiberateSources = ['web', 'embrace', 'claws', 'fangend'];
-	const mm2LiberateTitleKeys = { web: 'TRAIT_WEB.LIBERATE_TITLE', embrace: 'TRAIT_CRUSHINGEMBRACE.LIBERATE_TITLE', claws: 'TRAIT_PREHENSILECLAWS.LIBERATE_TITLE', fangend: 'QUALITY_FANGEND.LIBERATE_TITLE' };
+	/* Wurzelwand v2.3 (roter Testpunkt 7): Quelle „rootwall" aufgenommen -
+	 * die Befreiungskarte erscheint je Zugbeginn, solange das Opfer an
+	 * der Wand festhaelt (RAW Meister: [Staerke<-Staerke]-Probe, bis sie
+	 * gelingt oder die Wand zerstoert oder bewegt wird); Titel aus dem
+	 * neuen Rootwall-Schluessel, Hint und Button bleiben die generischen
+	 * MM2-Keys, der Karten-Klick-Handler ist quellen-generisch. */
+	const mm2LiberateSources = ['web', 'embrace', 'claws', 'fangend', 'rootwall'];
+	const mm2LiberateTitleKeys = { web: 'TRAIT_WEB.LIBERATE_TITLE', embrace: 'TRAIT_CRUSHINGEMBRACE.LIBERATE_TITLE', claws: 'TRAIT_PREHENSILECLAWS.LIBERATE_TITLE', fangend: 'QUALITY_FANGEND.LIBERATE_TITLE', rootwall: 'TRAIT_ROOTWALL.LIBERATE_TITLE' };
 	const postLiberateCardFor = async (tokenId, actorName, libData) => {
 		const isFangend = libData.source === 'fangend';
 		const attackerActor = isFangend ? mm2FindActorById(libData.attackerActorId ?? null) : null;
