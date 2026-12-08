@@ -44,6 +44,10 @@
    GM-only: Regionen mit Behaviors duerfen nur SL anlegen (Foundry-
    Regel, Netz-Praezedenz) - Monstermerkmale spielen ohnehin SLs. */
 import { baseRoll, createModifyTokenChatButton } from "./roll.js";
+/* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs R4-Entscheidung
+   "Objekte immer ausfiltern"): Objekt-Skip fuer die Wurzelwand-Aeste.
+   Kein Import-Zyklus: item.js laedt rootwall.js nur dynamisch. */
+import { isObjectActor } from "./item.js";
 
 /* Region-Flag der Wurzelwand (eigener Namensraum, unsichtbar fuer die
    generische Zonen-Maschine, Muster flags.symbaroum.mm2WebZone). */
@@ -281,6 +285,10 @@ async function rootwallBranchAttack(region, tokenDocs) {
   for (const tokenDoc of tokenDocs) {
     const victim = tokenDoc?.actor;
     if (!victim) continue;
+    /* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs
+       R4-Entscheidung "Objekte immer ausfiltern"): Wurzelwand-Aeste
+       ignorieren Objekte (kein Angriff, keine Fesselung). */
+    if (isObjectActor(victim)) continue;
     /* RAW "Feinde": Dispositionsfilter gegen das Wesen. */
     if (!rootwallIsEnemyOf(Number(tokenDoc.disposition ?? 0), casterDisposition)) continue;
     /* Festgehaltene werden nicht erneut angegriffen (RAW). */

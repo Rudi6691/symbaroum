@@ -129,7 +129,7 @@
 import { symbDialog } from './symbDialog.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
 import { baseRoll } from './roll.js';
-import { hymnTokenDeleted, hymnAutoRescanRound, thorncloakTokenDeleted, glypheTokenDeleted, postSealCategoryGmCard, symbolZoneImmediateJoiner, symbolZoneTokenDeleted } from './item.js';
+import { hymnTokenDeleted, hymnAutoRescanRound, thorncloakTokenDeleted, glypheTokenDeleted, postSealCategoryGmCard, symbolZoneImmediateJoiner, symbolZoneTokenDeleted, isObjectActor } from './item.js';
 
 /* Welt-Settings (Registrierung im init-Hook, hooks.js - direkt unter den
  * Reise-Settings). aoeZonesEnabled: Gate für alles (Default AN,
@@ -682,6 +682,12 @@ function _collectRegionTokens(region) {
  */
 function _filterTargets(tokens, targeting, casterToken, includeCaster = null) {
 	let filtered;
+	/* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs
+	   R5-Entscheidung "Objekte immer ausfiltern"): Objekt-Akteure sind
+	   generisch nie Zonen-Kandidaten, unabhaengig vom Targeting-Filter.
+	   Manuell markierte Objekte als Primarziel laufen ausserhalb
+	   dieses Filters und bleiben unberuehrt. */
+	tokens = tokens.filter((td) => !isObjectActor(td?.actor));
 	if (targeting === 'all') {
 		filtered = tokens;
 	} else if (targeting === 'enemies') {

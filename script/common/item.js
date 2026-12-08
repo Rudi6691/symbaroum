@@ -9533,6 +9533,10 @@ function thornCloakAlliesInZone(functionStuff, casterToken, region) {
   try {
     for (const token of canvas.tokens?.placeables ?? []) {
       if (!token.actor || token.id === casterId) continue;
+      /* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs
+         R1-Entscheidung "Objekte immer ausfiltern"): Objekt-Akteure
+         sind nie Dornenmantel-Verbuendete. */
+      if (isObjectActor(token.actor)) continue;
       /* v1.7-Dispositions-Regel: FEINDLICHE Token zaehlen nur bei
          feindlichem Mystiker, NEUTRALE immer. */
       const tokenDisp = token.document?.disposition ?? 0;
@@ -9813,6 +9817,11 @@ async function thornCloakRescan(functionStuff) {
 async function thornCloakRetaliation(functionStuff, damageTot, rollData) {
   try {
     if (damageTot <= 0) return;
+    /* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs
+       R2-Entscheidung "Objekte immer ausfiltern"): Ein Objekt-
+       Angreifer loest keinen Rueckschlag aus (SKIP statt
+       Befestigungsabzug). */
+    if (isObjectActor(functionStuff.actor)) return;
     /* v1.6 (Rudolfs Testrunde v1.5, Punkt 5): attackResult arbeitet
        mit FLACHEN Waffen-Klonen (actor.system.weapons, Original:
        functionStuff.weapon.isMelee an 4 Stellen) - system?.isMelee
@@ -9885,6 +9894,10 @@ async function protectiveRunesRetaliation(functionStuff, damageTot, rollData) {
   try {
     if (damageTot <= 0) return;
     if (functionStuff.isAlternativeDamage) return;
+    /* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs
+       R3-Entscheidung "Objekte immer ausfiltern"): Objekt-Angreifer
+       loesen keinen Schutzrunen-Spiegel aus. */
+    if (isObjectActor(functionStuff.actor)) return;
     if (!rollData.some((r) => r.trueActorSucceeded)) return;
     const defenderToken = functionStuff.targetData?.token;
     const defenderActor = functionStuff.targetData?.actor;
@@ -9971,6 +9984,10 @@ async function firesoulRetaliation(functionStuff, damageTot, rollData) {
   try {
     if (damageTot <= 0) return;
     if (functionStuff.isAlternativeDamage) return;
+    /* RAW-Analyse Kraefte gegen Objekte (10.12., Rudolfs
+       R3-Entscheidung "Objekte immer ausfiltern"): Objekt-Angreifer
+       loesen keine Feuerseele-Vergeltung aus. */
+    if (isObjectActor(functionStuff.actor)) return;
     if (!rollData.some((r) => r.trueActorSucceeded)) return;
     const defenderToken = functionStuff.targetData?.token;
     const defenderActor = functionStuff.targetData?.actor;
