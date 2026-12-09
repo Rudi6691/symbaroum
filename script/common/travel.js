@@ -2752,16 +2752,26 @@ export async function setupTravelRuntime() {
 				const actor = game.actors.get(btn.dataset.nagendProbe);
 				if (!actor) return;
 				if (!game.user.isGM && !actor.isOwner) return;
-				/* v1.1 (Punkt 2, Rudolfs Wunsch): Nach dem Klick ver-
-				 * schwindet die Anfrage-Karte KOMPLETT (Muster hunger-
-				 * Request/nightmaresRequest, Loeschung VOR dem Wurf).
-				 * Besonderheit: Die Karte gehoert dem GM-Client (Sweep
-				 * laeuft dort), ein Spieler-Besitzer darf fremde Nach-
-				 * richten nicht loeschen - dann laeuft der Wurf trotzdem
-				 * und die Taste verschwindet lokal (btn.remove, Prae-
-				 * zedenz travelApply). */
-				if (message.canDelete) await message.delete();
-				else btn.remove();
+				/* NAGENDE KORRUPTION v1.3 (Rudolfs v1.2-Testrunde: "Bei
+				 * Gebieten mit zwei Eigenschaften: Beide Tasten
+				 * loeschen, wenn eine angeklickt wird" + Kurskorrektur
+				 * "Auch fuer GM bleibt die Karte, wenn beide Tasten
+				 * verschwinden"): Ein Klick entfernt ALLE [data-
+				 * nagend-probe]-Tasten dieser Karte (Dual-Karte: beide
+				 * Eigenschaften, Single-Karte automatisch mit); die
+				 * Karte selbst bleibt als Beleg fuer ALLE. Bewusst
+				 * OHNE message.delete: Der v1.1-Zweig testete message.
+				 * canDelete, die ChatMessage hat diese Eigenschaft
+				 * nicht (undefined = stets falsy) - er lief NIE, beim
+				 * Spieler verschwand nur DIE geklickte Taste, Karte
+				 * und Zweit-Taste blieben (Rudolfs Befund). Das
+				 * Loesch-Muster hungerRequest passt hier nicht: Jene
+				 * Karte gehoert dem Klickenden (auf seinem Client er-
+				 * zeugt), die Nagend-Karte gehoert dem GM-Client (der
+				 * Sweep laeuft dort), ein Spieler duerfte sie nie
+				 * loeschen. Einheitlich: Karte bleibt, Tasten weg,
+				 * Wurf laeuft. */
+				html.querySelectorAll('[data-nagend-probe]').forEach((b) => b.remove());
 				await rollNagendProbes(actor, btn.dataset.nagendAttr || null);
 			});
 		});
