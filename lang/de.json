@@ -2359,6 +2359,7 @@
   "NAGEND.NOTIFY_ABORTED": "Nagende Korruption beendet: Verbliebene Punkte drainen über die Weltzeit (zuerst Nagend).",
   "NAGEND.SESSION_REMINDER": "Nagende Korruption ist aktiv ({config}) – Abbruch über das GM-Makro.",
   "NAGEND.CARD_ALIAS": "Nagende Korruption",
+  "NAGEND.RESULT_ALIAS": "Nagende Korruption: {name}",
   "NAGEND.CARD_REQUEST": "{name}: {count} fällige Probe(n) gegen {attribute} (Zielwert {target}).",
   "NAGEND.CARD_BUTTON": "Probe(n) würfeln",
   "NAGEND.CARD_REQUEST_CHOOSE": "{name}: {count} fällige Probe(n) – Eigenschaft wählen:",

@@ -1153,9 +1153,17 @@ export async function rollNagendProbes(actor, attributeRef) {
 		const { checkCorruptionThreshold } = await import('./item.js');
 		await checkCorruptionThreshold(actor, failures);
 	}
+	/* NAGENDE KORRUPTION v1.4 (Rudolfs v1.3-Testrunde: "GM-Ergebnis-
+	 * karte: Namen des SC in Titel der Karte einblenden, fuer den
+	 * das Ergebnis gilt"): Der Alias (Kartentitel) der ERGEBNIS-
+	 * Karte nennt jetzt den SC - der Koerper enthaelt nur die Wurf-
+	 * zeilen, bei mehreren SC sah der GM sonst nicht, wessen Er-
+	 * gebnis die Karte zeigt. Die ANFRAGE-Karte bleibt unveraendert
+	 * (nennt den SC bereits im Kartentext, Rudolfs Auswahlrunden-
+	 * Antwort "nur Ergebnis-Karte"). */
 	await ChatMessage.create({
 		user: game.user.id,
-		speaker: ChatMessage.getSpeaker({ alias: L('NAGEND.CARD_ALIAS'), actor: actor.id }),
+		speaker: ChatMessage.getSpeaker({ alias: F('NAGEND.RESULT_ALIAS', { name: actor.name }), actor: actor.id }),
 		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${lines.join('<br>')}</p></div></div></div>`,
 		whisper: await nagendWhisperTargets(actor),
 		flags: { [FLAG_SCOPE]: { nagendCard: true } },

@@ -2359,6 +2359,7 @@
   "NAGEND.NOTIFY_ABORTED": "Nagging corruption ended: remaining points decay via world time (nagging first).",
   "NAGEND.SESSION_REMINDER": "Nagging corruption is active ({config}) – cancel via the GM macro.",
   "NAGEND.CARD_ALIAS": "Nagging Corruption",
+  "NAGEND.RESULT_ALIAS": "Nagging Corruption: {name}",
   "NAGEND.CARD_REQUEST": "{name}: {count} due test(s) against {attribute} (target {target}).",
   "NAGEND.CARD_BUTTON": "Roll test(s)",
   "NAGEND.CARD_REQUEST_CHOOSE": "{name}: {count} due test(s) – choose an attribute:",
