@@ -1142,6 +1142,10 @@ export class PlayerSheet extends SymbaroumActorSheet {
 			effects: buildEffectsContext(this.actor.effects, {
 				localize: (key) => game.i18n.localize(key),
 				canRemove: !!(this.isEditable && this.actor.isOwner),
+				/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.):
+				 * der Nagend-Chip ist NUR fuer die SL entfernbar - isGM
+				 * schaltet den X-Button in effectsTab.js frei. */
+				isGM: !!game.user.isGM,
 				resolveAbility: (ref) => {
 					const key = game.symbaroum.config?.powersList?.[ref] ?? game.symbaroum.config?.abilitiesList?.[ref] ?? game.symbaroum.config?.traitsList?.[ref] ?? null;
 					if (!key) return ref;

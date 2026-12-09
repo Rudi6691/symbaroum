@@ -13,7 +13,7 @@ import { getAmmoThreshold, isAmmoAlchemical } from "../common/ammo.js";
 // ein Makro die Ressourcenverfolgung ein"), Reisetag abschließen und
 // Rations-Tagging-Migration (Welt-Items + Inventare, Muster
 // containerMigration). Zykel-Sicherheit: nur Funktionsdeklarationen.
-import { openTravelDayDialog, announceRationTracking } from "../common/travel.js";
+import { openTravelDayDialog, announceRationTracking, nagendConfigLabel, getNagendPending } from "../common/travel.js";
 
 export class SymbaroumMacros {
 	constructor() {}
@@ -1283,6 +1283,22 @@ export class SymbaroumMacros {
 				command: "game.symbaroum.macros.qualitiesNormalize();",
 				img: "icons/svg/checkmark.svg",
 			},
+			{
+				// NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.,
+				// Fahrtenbuch „NAGENDE-KORRUPTION-KONZEPT FESTGEZIEGT“):
+				// selbstbenennendes GM-Utility-Makro - inaktiv „Nagende
+				// Korruption“ + graues W20-Icon (Aufruf = Konfigurations-
+				// dialog), aktiv „Nagende Korruption – aktiv (Intervall ·
+				// Eigenschaft)“ + farbiges Korruptions-Icon (Aufruf =
+				// Abbruch-Dialog „Gebiet verlassen“); das Makro-Dokument
+				// benennt sich beim Umschalten selbst um (persistiert in
+				// der Welt, sichtbar in Makro-Verzeichnis und Hotbar).
+				// KEIN migrateIcons: das aktive farbige Icon ist Absicht
+				// und darf beim Reload nicht zurueckgesetzt werden.
+				name: game.i18n.localize("MACRO.NAGEND_NAME"),
+				command: "game.symbaroum.macros.nagendCorruption();",
+				img: "icons/svg/d20-grey.svg",
+			},
 		];
 		for (const def of utilities) {
 			// create only once, never overwrite an edited macro
@@ -1433,6 +1449,147 @@ export class SymbaroumMacros {
 			reset++;
 		}
 		ui.notifications.info(game.i18n.format("MACRO.RESET_CORRUPTION_DONE", { count: reset }));
+	}
+
+	/**********************************************
+	 * NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12., Fahrtenbuch
+	 * „NAGENDE-KORRUPTION-KONZEPT FESTGEZIEGT“): selbstbenennendes GM-
+	 * Utility-Makro. Aufruf INAKTIV = Konfigurations-Dialog (Zahl +
+	 * Einheit Stunde/Tag/Woche/Monat/Jahr + gepruefte Eigenschaft,
+	 * Default 1 Tag · Staerke; Anker = aktuelle Weltzeit, die ERSTE
+	 * Probe faellt erst nach vollem Intervall). Aufruf AKTIV = Abbruch-
+	 * Dialog „Nagende Korruption abbrechen?“ mit Live-Stand (Konfigu-
+	 * ration, faellige Proben); „Ja“ = Gebiet verlassen (faellige Proben
+	 * verfallen still, die verbliebenen Nagend-Punkte drainen ab jetzt
+	 * ueber die 15-Minuten-Abbau-Engine zuerst Nagend). Konfig-Aenderung
+	 * nur via Abbruch + Neustart (frischer Anker). Das Makro-Dokument
+	 * benennt sich beim Umschalten selbst um (inaktiv graues W20-Icon,
+	 * aktiv farbiges Korruptions-Icon, persistiert in der Welt).
+	 */
+	async nagendCorruption() {
+		if (!game.user.isGM) {
+			ui.notifications.warn(game.i18n.localize("MACRO.GM_ONLY"));
+			return;
+		}
+		const active = !!game.settings.get("symbaroum", "nagendActive");
+		if (active) await this.abortNagendDialog();
+		else await this.configureNagendDialog();
+	}
+
+	async configureNagendDialog() {
+		const units = [
+			["hour", "NAGEND.UNIT_HOUR"],
+			["day", "NAGEND.UNIT_DAY"],
+			["week", "NAGEND.UNIT_WEEK"],
+			["month", "NAGEND.UNIT_MONTH"],
+			["year", "NAGEND.UNIT_YEAR"],
+		];
+		const unitOptions = units
+			.map(([value, key]) => `<option value="${value}"${value === "day" ? " selected" : ""}>${game.i18n.localize(key)}</option>`)
+			.join("");
+		const attributes = game.symbaroum.config?.attributes ?? [];
+		const attrOptions = attributes
+			.map((ref) => {
+				const key = game.symbaroum.config?.attributeLabels?.[ref];
+				const label = key ? game.i18n.localize(key) : ref;
+				return `<option value="${ref}"${ref === "strong" ? " selected" : ""}>${label}</option>`;
+			})
+			.join("");
+		const opts = { amount: 1, unit: "day", attribute: "strong" };
+		const action = await foundry.applications.api.DialogV2.wait({
+			window: { title: game.i18n.localize("NAGEND.DIALOG_TITLE") },
+			classes: ["symb-dialog", "modern-dialog", "modern-theme-dark"],
+			position: { width: 440 },
+			content: `<div>
+  <div style="margin-bottom:0.6rem;"><label style="display:block;margin-bottom:0.25rem;">${game.i18n.localize("NAGEND.AMOUNT_LABEL")}</label>
+  <input type="number" id="nagend-amount" value="1" min="1" step="1" style="width:6rem;"></div>
+  <div style="margin-bottom:0.6rem;"><label style="display:block;margin-bottom:0.25rem;">${game.i18n.localize("NAGEND.UNIT_LABEL")}</label>
+  <select id="nagend-unit" style="width:100%;">${unitOptions}</select></div>
+  <div><label style="display:block;margin-bottom:0.25rem;">${game.i18n.localize("NAGEND.ATTRIBUTE_LABEL")}</label>
+  <select id="nagend-attribute" style="width:100%;">${attrOptions}</select></div>
+</div>`,
+			buttons: [
+				{
+					action: "start",
+					label: game.i18n.localize("NAGEND.BUTTON_ACTIVATE"),
+					default: true,
+					/* Formularwerte NUR im Button-Callback lesen (DialogV2.wait
+					   loest erst nach dem Schliessen auf - Bergen-Muster) */
+					callback: (event, button, dialog) => {
+						const root = dialog?.element ?? event?.target?.closest("dialog") ?? document;
+						opts.amount = Math.max(1, Math.round(Number(root.querySelector("#nagend-amount")?.value ?? 1)) || 1);
+						opts.unit = root.querySelector("#nagend-unit")?.value ?? "day";
+						opts.attribute = root.querySelector("#nagend-attribute")?.value ?? "strong";
+					},
+				},
+				{ action: "cancel", label: game.i18n.localize("BUTTON.CANCEL") },
+			],
+		});
+		if (action !== "start") return;
+		await game.settings.set("symbaroum", "nagendAmount", opts.amount);
+		await game.settings.set("symbaroum", "nagendUnit", opts.unit);
+		await game.settings.set("symbaroum", "nagendAttribute", opts.attribute);
+		/* Anker = AKTUELLE Weltzeit: die erste Probe faellt erst nach einem
+		 * VOLLEN Intervall (Konzept-Entscheidung). */
+		await game.settings.set("symbaroum", "nagendAnchor", Number(game.time?.worldTime ?? 0) || 0);
+		await game.settings.set("symbaroum", "nagendPending", {});
+		await game.settings.set("symbaroum", "nagendActive", true);
+		await this.renameNagendMacro(true);
+		ui.notifications.info(game.i18n.format("NAGEND.NOTIFY_STARTED", { config: nagendConfigLabel() }));
+	}
+
+	async abortNagendDialog() {
+		const pending = getNagendPending();
+		const entries = Object.entries(pending ?? {}).filter(([, count]) => Number(count) > 0);
+		const pendingLines =
+			entries.length > 0
+				? entries
+						.map(([actorId, count]) => {
+							const actor = game.actors.get(actorId);
+							return game.i18n.format("NAGEND.ABORT_PENDING_LINE", { name: actor?.name ?? actorId, count: Number(count) });
+						})
+						.join("<br>")
+				: game.i18n.localize("NAGEND.ABORT_PENDING_NONE");
+		const action = await foundry.applications.api.DialogV2.wait({
+			window: { title: game.i18n.localize("NAGEND.ABORT_TITLE") },
+			classes: ["symb-dialog", "modern-dialog", "modern-theme-dark"],
+			position: { width: 440 },
+			content: `<div>
+  <p style="margin-bottom:0.6rem;">${game.i18n.format("NAGEND.ABORT_STATUS", { config: nagendConfigLabel() })}</p>
+  <p style="margin-bottom:0.6rem;"><strong>${game.i18n.localize("NAGEND.ABORT_PENDING_LABEL")}</strong><br>${pendingLines}</p>
+  <p>${game.i18n.localize("NAGEND.ABORT_HINT")}</p>
+</div>`,
+			buttons: [
+				{ action: "leave", label: game.i18n.localize("NAGEND.BUTTON_ABORT"), default: true },
+				{ action: "cancel", label: game.i18n.localize("NAGEND.BUTTON_CONTINUE") },
+			],
+		});
+		if (action !== "leave") return;
+		/* „Gebiet verlassen“: Mechanik aus, faellige Proben verfallen
+		 * still (keine Nachhol-Proben mehr); die VERBLIEBENEN Nagend-
+		 * Punkte bleiben stehen und drainen ab jetzt ueber die 15-
+		 * Minuten-Abbau-Engine zuerst Nagend (Konzept-Entscheidung
+		 * „Restpunkte drainen“, s. travel.js handleCorruptionDecay). */
+		await game.settings.set("symbaroum", "nagendActive", false);
+		await game.settings.set("symbaroum", "nagendPending", {});
+		await game.settings.set("symbaroum", "nagendAnchor", 0);
+		await this.renameNagendMacro(false);
+		ui.notifications.info(game.i18n.localize("NAGEND.NOTIFY_ABORTED"));
+	}
+
+	/** Selbstbenennung (Konzept Variante A): Das Makro-Dokument traegt im
+	 *  AKTIV-Zustand Konfiguration im Namen + farbiges Icon, im INAKTIV-
+	 *  Zustand den Kurznamen + graues Icon - sichtbar in Makro-Verzeichnis
+	 *  und Hotbar, persistiert in der Welt. */
+	async renameNagendMacro(active) {
+		const command = "game.symbaroum.macros.nagendCorruption();";
+		const macro = game.macros.find((m) => m.command === command) ?? null;
+		if (!macro) return;
+		const name = active
+			? game.i18n.format("MACRO.NAGEND_ACTIVE_NAME", { config: nagendConfigLabel() })
+			: game.i18n.localize("MACRO.NAGEND_NAME");
+		const img = active ? "icons/svg/ice-aura.svg" : "icons/svg/d20-grey.svg";
+		if (macro.name !== name || macro.img !== img) await macro.update({ name, img });
 	}
 
 	/**********************************************

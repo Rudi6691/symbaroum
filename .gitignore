@@ -12,7 +12,7 @@ packs/*/MANIFEST-*
 packs/*/*.log
 packs/*/*.ldb
 
-# Buildings-Pack: kompilierte ldb als Build-Artifact (Variante A, darf committet werden)
+# Buildings-Pack: kompilierte ldb als Build-Artifact (Variante A, darf committet werden). CURRENT/MANIFEST aendert Foundry staendig ohne neuen Inhalt: lokal per git update-index --skip-worktree eingefroren, im Repo bleibt der letzte committete Stand.
 !packs/buildings/CURRENT
 !packs/buildings/MANIFEST-*
 !packs/buildings/*.ldb

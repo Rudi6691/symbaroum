@@ -164,6 +164,13 @@ const GENERIC_SKIP = new Set([
 	'travelDays', 'travelStrengthLoss',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
+	/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.): der
+	 * Snapshot des Nagend-Chips { attribute, points } laeuft als
+	 * KURATIERTE Unterzeile in buildEffectRow (gepruefte Eigenschaft +
+	 * Punktzahl), nicht als roher generischer Chip - Objekte fallen im
+	 * generischen Fallback ohnehin durch, die explizite Nennung
+	 * dokumentiert die Kuratierung. */
+	'nagend',
 ]);
 
 /** Kuratierte Key-Value-Schluessel -> i18n-Label-Schluessel. */
@@ -412,6 +419,25 @@ export function buildEffectRow(effect, localize, resolvers = {}) {
 	if (flagData?.probe?.ref && Number.isFinite(Number(flagData.probe.value))) {
 		subParts.push(`${resolveAttribute(String(flagData.probe.ref))} ${Number(flagData.probe.value)}`);
 	}
+	/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.): kuratierte
+	 * Unterzeile des Nagend-Chips - gepruefte Eigenschaft (via resolve-
+	 * Attribute aufgeloest; nur bei AKTIVER Gebiets-Mechanik im Snapshot
+	 * vorhanden, travel.js syncNagendConditionChip) plus Punktzahl (long-
+	 * term-Stand; Quelle der Wahrheit bleibt das Feld, der Chip ist reine
+	 * Anzeige). Ohne bekannte Eigenschaft (z. B. nach Abbruch oder Legacy-
+	 * Werte) steht nur die Punktzahl. */
+	if (flagData?.nagend) {
+		const nagendPoints = Number(flagData.nagend.points);
+		if (Number.isFinite(nagendPoints)) {
+			subParts.push(
+				flagData.nagend.attribute
+					? localize('NAGEND.EFFECTS_SUBLINE')
+							.replace('{attribute}', resolveAttribute(String(flagData.nagend.attribute)))
+							.replace('{points}', String(nagendPoints))
+					: localize('NAGEND.EFFECTS_SUBLINE_NOATTR').replace('{points}', String(nagendPoints))
+			);
+		}
+	}
 	/* v1.7 (Paket 3, B6): Heil-Ticks (dot resource 'heal', z. B.
 	 * A35-Regeneration) zeigen statt "Rundenschaden" die EIGENE
 	 * Familien-Bezeichnung - die Familie bleibt 'dot' (Chip-Farbe
@@ -440,17 +466,20 @@ const NON_REMOVABLE_STATUSES = new Set(['hungern', 'duersten']);
  * Gesamtkontext des Effekte-Tabs.
  * @param {Iterable} effects  AktiveEffekt-Dokumente des Aktors (foundry-
  *                            Collection oder Array; duck-getippt gelesen).
- * @param {object} options    { localize(key), canRemove(boolean),
+ * @param {object} options    { localize(key), canRemove(boolean), isGM(boolean),
  *                             resolveAbility(ref), resolveAttribute(ref) }
  *   canRemove liegt beim Aufrufer (player.js): isEditable && actor.isOwner.
- *   resolveAbility/resolveAttribute (v1.3) werden an die Zeilen/Zellen
- *   durchgereicht und kuratieren Kraft-/Attribut-Refs per i18n.
+ *   isGM (NAGENDE KORRUPTION v1) gibt den Nagend-Chip fuer die SL frei
+ *   (X-Button, s. u.); resolveAbility/resolveAttribute (v1.3) werden an
+ *   die Zeilen/Zellen durchgereicht und kuratieren Kraft-/Attribut-Refs
+ *   per i18n.
  *   Ohne Recht werden Zeilen reiner Anzeige (removable bleibt false) -
  *   der Tab selbst ist in limitedView eh nicht erreichbar.
  */
 export function buildEffectsContext(effects, options = {}) {
 	const localize = options.localize ?? ((key) => key);
 	const canRemove = options.canRemove === true;
+	const isGM = options.isGM === true;
 	const resolvers = { resolveAbility: options.resolveAbility, resolveAttribute: options.resolveAttribute };
 	const rows = [];
 	for (const effect of effects ?? []) {
@@ -462,6 +491,11 @@ export function buildEffectsContext(effects, options = {}) {
 		   ConditionChips) sind im Effekte-Tab NICHT per X entfernbar;
 		   Rueckweg nur ueber die Zaehler bzw. den Regel-Schalter. */
 		row.removable = !!(canRemove && row.statusId && !NON_REMOVABLE_STATUSES.has(row.statusId));
+		/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.): der
+		   Nagend-Chip ist NUR durch die SL entfernbar (Spieler sehen
+		   reine Anzeige; dazu der preDeleteActiveEffect-Hard-Guard in
+		   hooks.js gegen jegliche Nicht-GM-Loeschpfade). */
+		if (row.statusId === 'nagend') row.removable = !!(isGM && canRemove);
 		rows.push(row);
 	}
 	return {

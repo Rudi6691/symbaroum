@@ -184,6 +184,51 @@ export function registerTravelSettings() {
 		choices: { full: 'TRAVEL.RATION_FULL', half: 'TRAVEL.RATION_HALF' },
 		config: false,
 	});
+	// NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12., Fahrtenbuch
+	// „NAGENDE-KORRUPTION-KONZEPT FESTGEZIEGT“): interne Zustandswerte der
+	// Gebiets-Mechanik (KEINE Foundry-Einstellungsliste, config:false) -
+	// Konfiguration und Abbruch laufen EXKLUSIV ueber das GM-Utility-Makro
+	// (macro.js nagendCorruption, Dialog-Muster Fallschaden). Anker =
+	// Weltzeit bei Aktivierung, erste Probe erst nach vollem Intervall.
+	game.settings.register('symbaroum', 'nagendActive', {
+		scope: 'world',
+		type: Boolean,
+		default: false,
+		config: false,
+	});
+	game.settings.register('symbaroum', 'nagendAmount', {
+		scope: 'world',
+		type: Number,
+		default: 1,
+		config: false,
+	});
+	game.settings.register('symbaroum', 'nagendUnit', {
+		scope: 'world',
+		type: String,
+		default: 'day',
+		config: false,
+	});
+	game.settings.register('symbaroum', 'nagendAttribute', {
+		scope: 'world',
+		type: String,
+		default: 'strong',
+		config: false,
+	});
+	game.settings.register('symbaroum', 'nagendAnchor', {
+		scope: 'world',
+		type: Number,
+		default: 0,
+		config: false,
+	});
+	// Faellige, noch nicht gewuerfelte Proben je SC (Objekt Aktor-Id ->
+	// Anzahl; der Abbruch-Dialog zeigt sie als Live-Stand, Abbruch leert
+	// sie, die Ausloese-Taste konsumiert sie je SC).
+	game.settings.register('symbaroum', 'nagendPending', {
+		scope: 'world',
+		type: Object,
+		default: {},
+		config: false,
+	});
 }
 
 /** Effektiver Master-Schalter der Reiseregeln. */
@@ -879,7 +924,36 @@ async function handleCorruptionDecay(worldTime) {
 	game.settings.set('symbaroum', 'travelLastCorruptionTime', lastTime + points * 900);
 	for (const actor of getTravelGroup()) {
 		const temporary = Number(actor.system?.health?.corruption?.temporary);
-		if (!Number.isFinite(temporary) || temporary <= 0) continue;
+		if (!Number.isFinite(temporary)) continue;
+		const longterm = Math.max(0, Number(actor.system?.health?.corruption?.longterm ?? 0) || 0);
+		/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.):
+		 * waehrend AKTIV heilt unveraendert nur die TEMPORAERE Korruption
+		 * (die Punkte verbleiben im Gebiet im Koerper, RAW). NACH Ab-
+		 * schaltung („Gebiet verlassen“) drainen die 15-Minuten-Intervalle
+		 * ZUERST Nagend, Ueberhang temporaer - der Drain haengt am Setting
+		 * „Korruptions-Abbau“ (corruptionDecayEnabled), Klartext-Karte
+		 * (Muster TRAVEL.CARD_CORRUPTION_CLEAR), wenn der Nagend-Anteil
+		 * auf 0 faellt. */
+		if (!isNagendActive() && longterm > 0) {
+			const pool = Math.max(0, temporary) + longterm;
+			const reduction = Math.min(points, pool);
+			if (reduction <= 0) continue;
+			const fromLongterm = Math.min(longterm, reduction);
+			const newLongterm = longterm - fromLongterm;
+			const newTemporary = Math.max(0, temporary) - (reduction - fromLongterm);
+			await actor.update({
+				'system.health.corruption.longterm': newLongterm,
+				'system.health.corruption.temporary': newTemporary,
+			});
+			if (newLongterm === 0) {
+				await postWhisperSystemCard(F('TRAVEL.CARD_NAGEND_CLEAR', { name: actor.name }), actor);
+			}
+			if (temporary > 0 && newTemporary === 0) {
+				await postWhisperSystemCard(F('TRAVEL.CARD_CORRUPTION_CLEAR', { name: actor.name }), actor);
+			}
+			continue;
+		}
+		if (temporary <= 0) continue;
 		const reduction = Math.min(points, temporary);
 		if (reduction <= 0) continue;
 		const newTemporary = temporary - reduction;
@@ -916,6 +990,242 @@ async function postWhisperSystemCard(text, actor) {
 		content,
 		whisper: [...targets.values()],
 	});
+}
+
+/* ----------------------------------------------------------------
+ *  NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12., Fahrten-
+ *  buch „NAGENDE-KORRUPTION-KONZEPT FESTGEZIEGT“)
+ * ---------------------------------------------------------------- */
+
+/* Einheiten in Sekunden Weltzeit (Deutung im Auslieferungsdoc: kalender-
+ * unabhaengig fix, Monat = 30 Tage, Jahr = 365 Tage). */
+const NAGEND_UNIT_SECONDS = { hour: 3600, day: 86400, week: 604800, month: 2592000, year: 31536000 };
+
+/** Effektiver Schalter der Gebiets-Mechanik (GM-Makro setzt ihn). */
+export function isNagendActive() {
+	try {
+		return !!game.settings.get('symbaroum', 'nagendActive');
+	} catch (err) {
+		return false;
+	}
+}
+
+/** Formatierter Konfigurations-Stand „{amount} {unit} · {attribute}“
+ *  (Makro-Name im AKTIV-Zustand, Abbruch-Dialog, Session-Reminder). */
+export function nagendConfigLabel() {
+	const amount = Math.max(1, Math.round(Number(game.settings.get('symbaroum', 'nagendAmount')) || 1));
+	const unit = game.settings.get('symbaroum', 'nagendUnit') ?? 'day';
+	const attribute = game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong';
+	const unitKey = {
+		hour: 'NAGEND.UNIT_HOUR',
+		day: 'NAGEND.UNIT_DAY',
+		week: 'NAGEND.UNIT_WEEK',
+		month: 'NAGEND.UNIT_MONTH',
+		year: 'NAGEND.UNIT_YEAR',
+	}[unit] ?? 'NAGEND.UNIT_DAY';
+	const attrKey = game.symbaroum.config?.attributeLabels?.[attribute] ?? null;
+	const attrLabel = attrKey ? L(attrKey) : attribute;
+	return `${amount} ${L(unitKey)} · ${attrLabel}`;
+}
+
+/** Lokalisiertes Eigenschafts-Label der geprüften Eigenschaft. */
+function nagendAttributeLabel() {
+	const attribute = game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong';
+	const attrKey = game.symbaroum.config?.attributeLabels?.[attribute] ?? null;
+	return attrKey ? L(attrKey) : attribute;
+}
+
+/** Faellige Proben je SC (Kopie - nie die Setting-Referenz selbst mutieren). */
+export function getNagendPending() {
+	const raw = game.settings.get('symbaroum', 'nagendPending');
+	return raw && typeof raw === 'object' ? raw : {};
+}
+
+/** Geflüsterte Karte „Nagende Korruption“: an Spieler-Besitzer des Aktors
+ *  UND alle aktiven GMs (Muster postWhisperSystemCard-Zielgruppe). */
+async function nagendWhisperTargets(actor) {
+	const targets = new Map();
+	for (const user of game.users) {
+		if (user.active && user.isGM) targets.set(user.id, user.id);
+	}
+	if (actor) {
+		for (const user of await getOwnerPlayer(actor)) targets.set(user.id, user.id);
+	}
+	if (targets.size === 0) targets.set(game.user.id, game.user.id);
+	return [...targets.values()];
+}
+
+/** Probe-Aufforderungs-Karte je SC je Sweep (Muster Befreiungs-/Sterbend-
+ *  Karte): Eigenschaft + Zielwert + Ausloese-Taste; die Karte bleibt
+ *  klickbar, die faelligen Proben zaehlt zentral die nagendPending-Map. */
+async function postNagendProbeCard(actor, pendingTotal) {
+	const attribute = game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong';
+	const attrTotal = Number(actor.system?.attributes?.[attribute]?.total ?? 0) || 0;
+	await ChatMessage.create({
+		user: game.user.id,
+		speaker: ChatMessage.getSpeaker({ alias: L('NAGEND.CARD_ALIAS'), actor: actor.id }),
+		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${F('NAGEND.CARD_REQUEST', {
+			name: actor.name,
+			count: pendingTotal,
+			attribute: nagendAttributeLabel(),
+			target: attrTotal,
+		})}</p><p><button class="nagend-probe" data-nagend-probe="${actor.id}">${L('NAGEND.CARD_BUTTON')}</button></p></div></div></div>`,
+		whisper: await nagendWhisperTargets(actor),
+		flags: { [FLAG_SCOPE]: { nagendCard: true } },
+	});
+}
+
+/** Ausloese-Taste der Probe-Karte: wuerfelt je faelligem Intervall EINE
+ *  eigene Probe 1W20 <= Eigenschafts-Total (inkl. Modifikatoren, d. h.
+ *  attributes[x].total); INTERVALLSDECKEL: max 1 Punkt je vollendetem
+ *  Intervall (eine Probe je Intervall, RAW-Verallgemeinerung). Misserfolg
+ *  = +1 NAGEND (longterm), SCHWELLEN-KARTE feuert (checkCorruption-
+ *  Threshold, Muster GM-Apply-Pfad). Besitzer ODER GM duerfen wuerfeln. */
+export async function rollNagendProbes(actor) {
+	if (!actor) return;
+	const pending = { ...getNagendPending() };
+	const count = Number(pending[actor.id]) || 0;
+	if (count <= 0) {
+		ui.notifications.info(L('NAGEND.NOTIFY_NO_PENDING'));
+		return;
+	}
+	/* Sofort konsumieren (Doppelklick-Guard, Muster gm-apply-guard): die
+	 * Karte bleibt klickbar, ein Zweitklick findet keine faelligen
+	 * Proben mehr und meldet still ueber die Notification. */
+	pending[actor.id] = 0;
+	await game.settings.set('symbaroum', 'nagendPending', pending);
+	const attribute = game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong';
+	const attrTotal = Number(actor.system?.attributes?.[attribute]?.total ?? 0) || 0;
+	const lines = [];
+	let failures = 0;
+	for (let i = 0; i < count; i++) {
+		const roll = await new Roll('1d20').evaluate();
+		const success = roll.total <= attrTotal;
+		if (!success) failures++;
+		lines.push(
+			F(success ? 'NAGEND.CARD_RESULT_SUCCESS' : 'NAGEND.CARD_RESULT_FAILURE', {
+				roll: roll.total,
+				target: attrTotal,
+			})
+		);
+	}
+	if (failures > 0) {
+		const longterm = Math.max(0, Number(actor.system?.health?.corruption?.longterm ?? 0) || 0);
+		await actor.update({ 'system.health.corruption.longterm': longterm + failures });
+		/* SCHWELLEN-KARTE feuert (dynamischer Import: kein Zykel zu
+		 * item.js, Muster aoe.js checkCorruptionThreshold-Abruf). */
+		const { checkCorruptionThreshold } = await import('./item.js');
+		await checkCorruptionThreshold(actor, failures);
+	}
+	await ChatMessage.create({
+		user: game.user.id,
+		speaker: ChatMessage.getSpeaker({ alias: L('NAGEND.CARD_ALIAS'), actor: actor.id }),
+		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${lines.join('<br>')}</p></div></div></div>`,
+		whisper: await nagendWhisperTargets(actor),
+		flags: { [FLAG_SCOPE]: { nagendCard: true } },
+	});
+}
+
+/** Intervall-Sweep an der Weltzeit-Engine (Muster handleCorruptionDecay):
+ *  N = vollstaendige verstrichene Intervalle je Sweep, NACHHOLUNG wie der
+ *  Korruptions-Abbau (alle N zaehlen, EINE Karte je SC je Sweep); KAMPF
+ *  pausiert (Anker still nachgefuehrt, KEINE Nachholung, nur die laufende
+ *  Weltzeit zaehlt weiter); ZIELGRUPPE nur Charakter-Aktoren mit mindes-
+ *  tens einem Spieler-Besitzer (NSC bleiben SL-Verwaltung, bewusst
+ *  ignoriert). Bewusst EIGENER updateWorldTime-Hook (Registrierung in
+ *  setupTravelRuntime): die Gebiets-Mechanik haengt NICHT an den Reise-
+ *  Regeln, nur der Abbau-Drain ans Setting „Korruptions-Abbau“. */
+export async function handleNagendSweep(worldTime) {
+	if (!game.user.isActiveGM) return;
+	if (!isNagendActive()) return;
+	const currentTime = Number(worldTime) || 0;
+	if (game.combat?.active) {
+		game.settings.set('symbaroum', 'nagendAnchor', currentTime);
+		return;
+	}
+	const anchor = Number(game.settings.get('symbaroum', 'nagendAnchor')) || 0;
+	if (anchor <= 0) return;
+	const amount = Math.max(1, Math.round(Number(game.settings.get('symbaroum', 'nagendAmount')) || 1));
+	const unit = game.settings.get('symbaroum', 'nagendUnit') ?? 'day';
+	const interval = Math.max(60, (NAGEND_UNIT_SECONDS[unit] ?? 86400) * amount);
+	if (currentTime < anchor) {
+		/* Rueckwaertssprung: Anker still nachfuehren (Muster decay), keine
+		 * Proben zurueckbuchen. */
+		game.settings.set('symbaroum', 'nagendAnchor', currentTime);
+		return;
+	}
+	const due = Math.floor((currentTime - anchor) / interval);
+	if (due <= 0) return;
+	/* Restintervall erhalten (Muster decay): nur vollstaendige Intervalle
+	 * fortschreiben. */
+	game.settings.set('symbaroum', 'nagendAnchor', anchor + due * interval);
+	const pending = { ...getNagendPending() };
+	for (const actor of game.actors ?? []) {
+		if (!actor || actor.type !== 'player' || !actor.hasPlayerOwner) continue;
+		pending[actor.id] = (Number(pending[actor.id]) || 0) + due;
+		await postNagendProbeCard(actor, pending[actor.id]);
+	}
+	await game.settings.set('symbaroum', 'nagendPending', pending);
+}
+
+const nagendChipSyncInFlight = new Map();
+
+/** Ein Chip-Sync-Durchlauf (Lock/Nachlauf, Muster syncTravelConditionChips). */
+async function runNagendChipSync(actor) {
+	const longterm = Math.max(0, Number(actor.system?.health?.corruption?.longterm ?? 0) || 0);
+	const attribute = isNagendActive() ? game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong' : null;
+	const matches = collectStatusEffects(actor, 'nagend');
+	if (longterm >= 1) {
+		/* Genau EINEN behalten: Bestands-Duplikate abraeumen (Befund-1a-
+		 * Muster der Reise-Chips). */
+		for (let i = 1; i < matches.length; i++) await matches[i]?.delete?.();
+		const kept = matches[0] ?? null;
+		const snapshot = { nagend: { attribute, points: longterm } };
+		if (!kept) {
+			await actor.addCondition?.('nagend', snapshot);
+		} else {
+			/* Punktzahl/Eigenschaft idempotent aktuell halten - nur bei
+			 * Abweichung schreiben (kein Schreib-Sturm). */
+			const current = kept.getFlag?.('symbaroum', 'flagData') ?? kept?.flagData ?? null;
+			const cur = current?.nagend ?? null;
+			if (!cur || cur.attribute !== snapshot.nagend.attribute || Number(cur.points) !== longterm) {
+				await kept.update?.({ 'flags.symbaroum.flagData': snapshot });
+			}
+		}
+	} else {
+		for (const eff of matches) await eff?.delete?.();
+	}
+}
+
+/** Effekt-CHIP „Nagende Korruption“ im Effekte-Tab (SC UND NSC, beide
+ *  Sheets laufen ueber denselben Kontext-Builder): Waechter auf longterm-
+ *  Aenderung (hooks.js updateActor-Hook), entsteht sobald Nagend >= 1,
+ *  kuratierte Unterzeile gepruefte Eigenschaft + Punktzahl (effectsTab.js
+ *  buildEffectRow), bei jeder Aenderung aktualisiert, bei 0 entfernt.
+ *  KEIN retroaktives Anlegen bestehender Werte (Konzept-Entscheidung):
+ *  Der Chip entsteht erst mit der ERSTEN longterm-Aenderung nach Update.
+ *  Feld bleibt die Quelle der Wahrheit; NUR die SL darf ihn loeschen
+ *  (X-Gate effectsTab.js + preDeleteActiveEffect-Hard-Guard hooks.js). */
+export async function syncNagendConditionChip(actor) {
+	if (!actor) return;
+	const key = actor.id ?? actor.uuid ?? 'unknown';
+	if (nagendChipSyncInFlight.has(key)) {
+		nagendChipSyncInFlight.get(key).rerun = true;
+		return;
+	}
+	const entry = { rerun: false };
+	nagendChipSyncInFlight.set(key, entry);
+	try {
+		await runNagendChipSync(actor);
+		if (entry.rerun) {
+			entry.rerun = false;
+			await runNagendChipSync(actor);
+		}
+	} catch (err) {
+		console.warn('Symbaroum | Nagende Korruption: Chip-Sync fehlgeschlagen:', err);
+	} finally {
+		nagendChipSyncInFlight.delete(key);
+	}
 }
 
 /**
@@ -2331,6 +2641,30 @@ export async function setupTravelRuntime() {
 	} catch (err) {}
 	// Tageswechsel-Engine: läuft auf JEDEM Client, verarbeitet nur der GM
 	Hooks.on('updateWorldTime', (worldTime) => handleWorldTimeUpdate(worldTime));
+
+	/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.): Intervall-
+	 * Sweep an der Weltzeit-Engine - bewusst EIGENER updateWorldTime-Hook
+	 * (NICHT innerhalb handleWorldTimeUpdate: die Gebiets-Mechanik haengt
+	 * nicht an den Reise-Regeln). Verarbeitet nur der aktive GM. */
+	Hooks.on('updateWorldTime', (worldTime) => handleNagendSweep(worldTime));
+	/* Variante B des Konzepts: Session-Start-Erinnerung - einmalige GM-
+	 * Notification bei Login/Reload, solange die Mechanik aktiv ist. */
+	if (game.user.isGM && isNagendActive()) {
+		ui.notifications.info(F('NAGEND.SESSION_REMINDER', { config: nagendConfigLabel() }));
+	}
+	/* Ausloese-Taste der Nagend-Probe-Karte (gefluesterte Karte, Muster
+	 * travelCard-Buttons): Besitzer ODER GM duerfen wuerfeln. */
+	Hooks.on('renderChatMessageHTML', (message, html) => {
+		if (!message.getFlag(FLAG_SCOPE, 'nagendCard')) return;
+		html.querySelectorAll('[data-nagend-probe]').forEach((btn) => {
+			btn.addEventListener('click', async () => {
+				const actor = game.actors.get(btn.dataset.nagendProbe);
+				if (!actor) return;
+				if (!game.user.isGM && !actor.isOwner) return;
+				await rollNagendProbes(actor);
+			});
+		});
+	});
 
 	// Chat-Karten-Buttons der Tageskarte + Versorgungskarte
 	Hooks.on('renderChatMessageHTML', (message, html) => {

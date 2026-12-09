@@ -39,7 +39,7 @@ import { registerResourceSettings } from './resources.js';
 // Settings (Master „Reiseregeln" + „Rationsverfolgung", symbaroumConfig-
 // GM-Seite) + Runtime-Hooks (updateWorldTime-Tageswechsel, Akteur-
 // Kontextmenü, Chat-Karten-Buttons, Buschwissen-Ertrag). Engine: travel.js.
-import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu, syncTravelConditionChips } from './travel.js';
+import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu, syncTravelConditionChips, syncNagendConditionChip } from './travel.js';
 // Munitionsverbrauch v1: Welt-Settings „Munitionsverbrauch“/„Bergungsoption“
 // (GM, world, Default AUS, Registration direkt nach den Ressourcen-Settings)
 // + Runtime-Hooks (Bergungs-Karte beim Kampfende, Bergungs-Button in der
@@ -2371,6 +2371,35 @@ Hooks.on('createActor', (actor) => {
 	syncTravelConditionChips(actor);
 });
 
+/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.): Effekt-CHIP
+   „Nagende Korruption“ - Waechter auf longterm-Aenderung (deckt die
+   Probe-Buchung der Gebiets-Mechanik, die Abbau-Drain und die manuelle
+   SL-Erhoehung ueber den Korruptions-Dialog ab; SC- UND Monster-Aktoren,
+   beide Sheets laufen ueber denselben Kontext-Builder). Foundry meldet
+   gepunktete Updates als FLACHE Schluessel im Diff - beide Schreibweisen
+   pruefen (gepunktet und verschachtelt). KEIN retroaktives Anlegen
+   bestehender Werte (Konzept-Entscheidung): Bestands-Aktoren ohne long-
+   term-Aenderung bekommen den Chip nicht. */
+Hooks.on('updateActor', (actor, changed) => {
+	if (!game.user.isActiveGM) return;
+	if (actor?.type !== 'player' && actor?.type !== 'monster') return;
+	const flatNagend = changed?.['system.health.corruption.longterm'];
+	const nestedNagend = foundry.utils.getProperty(changed ?? {}, 'system.health.corruption.longterm');
+	if (flatNagend === undefined && nestedNagend === undefined) return;
+	syncNagendConditionChip(actor);
+});
+
+/* NAGENDE KORRUPTION v1: Hard-Guard - der Chip ist NUR durch die SL
+   loeschbar (X-Button-Gate siehe effectsTab.js); jeder Nicht-GM-Loesch-
+   versuch (Effekte-Panel, API, Makro) wird geblockt und verwarnt. Die
+   eigene Sync (aktiver GM) laeuft frei. */
+Hooks.on('preDeleteActiveEffect', (ae) => {
+	if (!ae?.statuses?.has?.('nagend')) return;
+	if (game.user.isGM) return;
+	ui.notifications.warn(game.i18n.localize('NAGEND.DELETE_GM_ONLY'));
+	return false;
+});
+
 Hooks.on('preCreateChatMessage', (doc, message, options, userid) => {
 	if (message.flags !== undefined) {
 		if (foundry.utils.getProperty(message.flags, 'core.initiativeRoll') && game.settings.get('symbaroum', 'hideIniativeRolls')) {
@@ -2810,6 +2839,24 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						// des Systems bleibt SL-Urteil (siehe applyCorruptionMaster-
 						// Reactions, item.js - Rückgabewert = reduzierter Betrag).
 						if (flagData.corruptionChange > 0) flagData.corruptionChange = await applyCorruptionMasterReactions(actor, token?.id ?? flagData.tokenId ?? null, flagData.corruptionChange);
+						/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.,
+						   Fahrtenbuch „NAGENDE-KORRUPTION-KONZEPT FESTGEZIEGT“):
+						   Negative Korruptions-Aenderungen senken ZUERST die
+						   NAGENDE Korruption (longterm), Ueberhang temporaer,
+						   Klemmung 0 (deckt Purpursaft/Elixiere und Meister-
+						   Reaktionen ab). Positive Buchungen bleiben unveraendert
+						   temporaer. Der von der Nagend-Aenderung nicht aufge-
+						   schluckte Rest wandert zurueck in flagData.corruption-
+						   Change, damit der Buchungs-Opener unten (Geistform-Spec-
+						   Anker) unberuehrt bleibt. */
+						if (flagData.corruptionChange < 0) {
+							const nagendBefore = Math.max(0, Number(actor.system.health.corruption.longterm ?? 0) || 0);
+							if (nagendBefore > 0) {
+								const nagendAbsorbed = Math.min(nagendBefore, -flagData.corruptionChange);
+								await actor.update({ 'system.health.corruption.longterm': nagendBefore - nagendAbsorbed });
+								flagData.corruptionChange += nagendAbsorbed;
+							}
+						}
 						let newCorruption = Math.max(0, actor.system.health.corruption.temporary + flagData.corruptionChange);
 						await actor.update({ 'system.health.corruption.temporary': newCorruption });
 					}
