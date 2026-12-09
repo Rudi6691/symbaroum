@@ -27,6 +27,13 @@
  *    aoe-zone-btn-Tasten, Stilllegen mit den AoE-Endetexten).
  *  - P10: Kreatur-Tod raeumt zusaetzlich die Grabeskaelte-
  *    Begleiteffekte derselben Szene (mm3GraveColdZoneCleanup).
+ *
+ * Ein v1.4-Anker (Rudolfs Testrunde v1.3, roter Punkt 6):
+ *  - P6: Die Kegel-Bereitkarte nutzt das volle AoE-Kartengeruest
+ *    (Container symbaroum chat aoe-card aoe-zone-card wie
+ *    aoe-zone-card.hbs, damit Rahmen und Tasten-Farbung der
+ *    css-Regeln .symbaroum.aoe-card greifen) samt AoE-Titel im
+ *    Format AOE.REGION_NAME „{Kraft} [{Wirker}]" im Karten-Flag.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -92,5 +99,11 @@ describe("mm3.js: v1.3-Anker (Brew-Optik, Kegel-Karte, Tod-Raeumung)", () => {
 		expect(mm3Js).toContain("const hadGraveCold = stale.some(");
 		expect(mm3Js).toContain("MM-3: Tod raeumt Grabeskaelte-Begleiteffekte");
 		expect(mm3Js).toContain("await mm3GraveColdZoneCleanup(scene);");
+	});
+
+	it("Bereitkarte im AoE-Kartengeruest mit Rahmen und AoE-Titel (v1.4/6)", () => {
+		expect(mm3Js).toContain('class="symbaroum chat aoe-card aoe-zone-card"');
+		expect(mm3Js).toContain('game.i18n.format("AOE.REGION_NAME"');
+		expect(mm3Js).toContain('name: String(cardName)');
 	});
 });

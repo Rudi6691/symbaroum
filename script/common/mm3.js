@@ -1333,9 +1333,17 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
       regionId: String(region.id),
       victimIds: victims.map((t) => String(t.id)),
     };
-    const title = `<h4>${game.i18n.localize(isFire ? "TRAIT_LABEL.FIREEBREATH" : "TRAIT_LABEL.DEADLYBREATH")} - ${game.i18n.localize(
-      isFire ? "TRAIT_FIREEBREATH.CONE_SWEEP_TITLE" : "TRAIT_DEADLYBREATH.CONE_SWEEP_TITLE"
-    )}</h4>`;
+    /* v1.4/6 (Rudolfs Testrunde v1.3): Titel der Bereitkarte im AoE-
+       Format AOE.REGION_NAME „{Kraft} [{Wirker}]" - derselbe Titel
+       wandert ins Karten-Flag, damit Bereit- UND Stilllegungs-Karte
+       ihn identisch zeigen (AoE-Paritaet: dieselbe Karte morpht nur
+       den Inhalt). Die Region selbst behaelt ihren CONE_NAME, die
+       separate Ergebnis-Karte ihren CONE_SWEEP_TITLE. */
+    const cardName = game.i18n.format("AOE.REGION_NAME", {
+      name: game.i18n.localize(isFire ? "TRAIT_LABEL.FIREEBREATH" : "TRAIT_LABEL.DEADLYBREATH"),
+      user: creatureActor.name,
+    });
+    const cardLine = `<div class="aoe-card-line"><i class="fas fa-draw-polygon"></i><b>${mm3EscapeHtml(cardName)}</b></div>`;
     /* v1.3/9 (Rudolfs Testrunde v1.2): Karte im AoE-Zonenkarten-Muster
        (aoe-zone-card.hbs): Tasten in aoe-zone-btn-Optik mit Icons und
        den AoE-Labels, Karten-Flag mm3ConeCard (regionId/sceneId/name)
@@ -1349,8 +1357,8 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
     )}"><i class="fas fa-times-circle"></i> ${game.i18n.localize("AOE.BUTTON_ABORT")}</button></div>`;
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
-      content: `<div class="symbaroum chat ability"><div class="foreground">${title}${triggerBtn}</div></div>`,
-      flags: { symbaroum: { mm3ConeCard: { regionId: String(region.id), sceneId: String(scene.id), name: String(region.name ?? "") } } },
+      content: `<div class="symbaroum chat aoe-card aoe-zone-card">${cardLine}${triggerBtn}</div>`,
+      flags: { symbaroum: { mm3ConeCard: { regionId: String(region.id), sceneId: String(scene.id), name: String(cardName) } } },
     });
     return null;
   } catch (coneError) {
