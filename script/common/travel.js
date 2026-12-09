@@ -1166,9 +1166,12 @@ export async function rollNagendProbes(actor, attributeRef) {
  *  N = vollstaendige verstrichene Intervalle je Sweep, NACHHOLUNG wie der
  *  Korruptions-Abbau (alle N zaehlen, EINE Karte je SC je Sweep); KAMPF
  *  pausiert (Anker still nachgefuehrt, KEINE Nachholung, nur die laufende
- *  Weltzeit zaehlt weiter); ZIELGRUPPE nur Charakter-Aktoren mit mindes-
- *  tens einem Spieler-Besitzer (NSC bleiben SL-Verwaltung, bewusst
- *  ignoriert). Bewusst EIGENER updateWorldTime-Hook (Registrierung in
+ *  Weltzeit zaehlt weiter); ZIELGRUPPE Reisegruppe via getTravelGroup()
+ *  (isMember-Flag, Fallback Spielerbesitz), gefiltert auf SC - NSC
+ *  bleiben SL-Verwaltung, bewusst ignoriert (v1.2, Rudolfs v1.1-Test-
+ *  runden-Wunsch „Auswahl der SC auf Reisegruppe beschraenken“; bis
+ *  v1.1 ALLE player-typisierten Welt-Aktoren mit Spielerbesitz).
+ *  Bewusst EIGENER updateWorldTime-Hook (Registrierung in
  *  setupTravelRuntime): die Gebiets-Mechanik haengt NICHT an den Reise-
  *  Regeln, nur der Abbau-Drain ans Setting „Korruptions-Abbau“. */
 export async function handleNagendSweep(worldTime) {
@@ -1196,8 +1199,17 @@ export async function handleNagendSweep(worldTime) {
 	 * fortschreiben. */
 	game.settings.set('symbaroum', 'nagendAnchor', anchor + due * interval);
 	const pending = { ...getNagendPending() };
-	for (const actor of game.actors ?? []) {
-		if (!actor || actor.type !== 'player' || !actor.hasPlayerOwner) continue;
+	/* NAGENDE KORRUPTION v1.2: ZIELGRUPPE = Reisegruppe (getTravelGroup:
+	 * isMember-Flag, Fallback Spielerbesitz) statt aller player-
+	 * typisierten Welt-Aktoren - konsistent mit Tagesabschluss, Ver-
+	 * sorgungssuche und Weltzeit-Abbau. Nur SC (type 'player'): NSC-
+	 * Gefaehrten bleiben auch mit isMember-Flag SL-Verwaltung, bewusst
+	 * ohne Probenkarten (Rudolfs Auswahlrunden-Antwort). Geflaggte SC
+	 * zaehlen OHNE Spielerbesitz (die Karte geht an die GMs, der SL
+	 * wuerfelt); im Fallback liefert getTravelGroup() ohnehin nur
+	 * Spielerbesitz-Aktoren. */
+	for (const actor of getTravelGroup()) {
+		if (!actor || actor.type !== 'player') continue;
 		pending[actor.id] = (Number(pending[actor.id]) || 0) + due;
 		await postNagendProbeCard(actor, pending[actor.id]);
 	}
