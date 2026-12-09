@@ -55,7 +55,10 @@
                     {{/if}}
                 </div>
                 {{#if removable}}
-                <button type="button" class="m-eff-remove" data-effect-remove="{{statusId}}" data-tooltip="{{localize "MODERN.EFFECTS_REMOVE_TIP"}}"><i class="fas fa-xmark"></i></button>
+                {{!-- MM-3 v1.1/F5: statuslose Chips (Immun-/Nagend-) tragen KEINE
+                    statusId - der X-Button gibt zusaetzlich die effect-id mit, der
+                    player.js-Handler loescht das ActiveEffect dann direkt. --}}
+                <button type="button" class="m-eff-remove" data-effect-remove="{{statusId}}" data-effect-id="{{id}}" data-tooltip="{{localize "MODERN.EFFECTS_REMOVE_TIP"}}"><i class="fas fa-xmark"></i></button>
                 {{/if}}
             </div>
             {{/each}}

@@ -1366,7 +1366,33 @@ export class PlayerSheet extends SymbaroumActorSheet {
 				ev.preventDefault();
 				const removeBtn = ev.target.closest?.('[data-effect-remove]');
 				const statusId = removeBtn?.dataset?.effectRemove;
-				if (!statusId) return;
+				/* MM-3 v1.1/F5: STATUSLOSE Chips (Grabeskaelte-Immun-Chip,
+				   Nagend-Chip) tragen KEINE statusId - der X-Button reicht
+				   zusaetzlich data-effect-id mit (effects.hbs), hier wird
+				   das ActiveEffect DIREKT geloescht: SL immer; Besitzer-
+				   Spieler nur beim Immun-Chip (flagData.gravelycoldImmune;
+				   die removable-Gates in effectsTab.js haben die Sicht-
+				   barkeit des X schon begrenzt, der Nagend-Chip zeigt
+				   nur der SL ein X). Die preDeleteActiveEffect-Guards in
+				   hooks.js decken beide Loeschpfade ab (SL + Besitzer
+				   immun / SL-only nagend). Statusbehaftete Chips laufen
+				   unten weiter ueber removeCondition. */
+				const effectId = removeBtn?.dataset?.effectId;
+				if (!statusId) {
+					if (!effectId) return;
+					const statuslessEffect = this.actor.effects?.get(effectId) ?? null;
+					if (!statuslessEffect) return;
+					const statuslessFlagData = statuslessEffect.getFlag?.(game.system.id, 'flagData') ?? null;
+					if (game.user.isGM) {
+						await statuslessEffect.delete();
+						return;
+					}
+					if (statuslessFlagData?.gravelycoldImmune && this.actor.isOwner) {
+						await statuslessEffect.delete();
+						return;
+					}
+					return;
+				}
 				/* SL entfernt direkt (wie v1). */
 				if (game.user.isGM) {
 					await this.actor.removeCondition(statusId);

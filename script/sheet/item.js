@@ -652,18 +652,6 @@ export class SymbaroumItemSheet extends SymbaroumItemSheetBase {
 				label: game.i18n.localize(a.label),
 			})),
 		];
-		/* MM-PAKET 3 „FLAECHEN & AUREN“ (Rudolfs Freigabe 09.12.2026):
-		   Schadensform-Wahl an Schaedlicher Aura und Toedlichem Atem
-		   (Novize-Tab, Muster Alternativer Schaden). Schema-loses Feld
-		   system.damageForm (kein template.json-Eintrag); nur "fire"
-		   wirkt mechanisch (mathDamageProt: Feuergeschmiedet/Feuerseele),
-		   die uebrigen Eintraege sind reine Anzeige/Kopplungs-Sicht;
-		   Feueratem ist fix Feuer und zeigt kein Select. */
-		context.isMm3DamageForm = ["harmfulaura", "deadlybreath"].includes(this.item.system.reference);
-		context.mm3_damageform_selection = game.symbaroum.config.MM3_DAMAGE_FORMS.map((id) => ({
-			id,
-			label: game.i18n.localize(`TRAIT.DAMAGE_FORM_${id.toUpperCase()}`),
-		}));
 		/* Aussergewoehnliche Eigenschaft v1 (Rudolfs Freigabe 02.12.2026):
 		   Eigenschafts-Wahl an der Faehigkeit im Novize-Tab (klassisch +
 		   modern, Muster Alternativer Schaden). Schema-loses Feld
