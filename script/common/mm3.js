@@ -921,7 +921,10 @@ async function mm3ConfirmDialog(traitLabel) {
     } catch (closeListenerError) {
       game.symbaroum.log("MM-3: Bestaetigungsdialog close-Listener", closeListenerError);
     }
-    dialog?.render?.(true);
+    /* v1.3/P3+P6 (Rudolfs Testrunde v1.2): KEIN zusaetzliches render
+       mehr - symbDialog rendert selbst (renderPromise-verdrahtet,
+       symbDialog.js Z66/173-174); der Re-Render wischte die onRender-
+       Inline-Styles und hob die Brew-Optik auf. */
   });
 }
 
@@ -992,7 +995,8 @@ async function mm3AuraEnergyDialog(actor) {
     } catch (closeListenerError) {
       game.symbaroum.log("MM-3: Energie-Dialog close-Listener", closeListenerError);
     }
-    dialog?.render?.(true);
+    /* v1.3/P3 (Rudolfs Testrunde v1.2): kein zusaetzliches render -
+       symbDialog rendert selbst, Re-Render hob die Brew-Optik auf. */
   });
 }
 
@@ -1168,7 +1172,8 @@ async function mm3BreathExecDialog(traitLabel) {
     } catch (closeListenerError) {
       game.symbaroum.log("MM-3: Ausfuehrungsdialog close-Listener", closeListenerError);
     }
-    dialog?.render?.(true);
+    /* v1.3/P6 (Rudolfs Testrunde v1.2): kein zusaetzliches render -
+       symbDialog rendert selbst, Re-Render hob die Brew-Optik auf. */
   });
 }
 
@@ -1331,18 +1336,21 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
     const title = `<h4>${game.i18n.localize(isFire ? "TRAIT_LABEL.FIREEBREATH" : "TRAIT_LABEL.DEADLYBREATH")} - ${game.i18n.localize(
       isFire ? "TRAIT_FIREEBREATH.CONE_SWEEP_TITLE" : "TRAIT_DEADLYBREATH.CONE_SWEEP_TITLE"
     )}</h4>`;
-    /* v1.2/13 (Rudolfs Testrunde v1.1): ABBRECHEN-Taste neben der
-       AUSLOESEN-Taste (Muster AoE-Zonenkarte): Region rueckwaerts
-       raeumen, Zielmarkierungen loesen - nichts wird gebucht. */
-    const triggerBtn = `<div class="finalTxt"><button class="mm3-cone-trigger" data-mm3-state="${encodeURIComponent(JSON.stringify(state))}">${game.i18n.localize(
-      "TRAIT_MM3.CONE_TRIGGER_BUTTON"
-    )}</button><button class="mm3-cone-cancel" data-mm3-state="${encodeURIComponent(JSON.stringify(state))}">${game.i18n.localize(
-      "BUTTON.CANCEL"
-    )}</button></div>`;
-    const readyLine = `<p>${game.i18n.format("TRAIT_MM3.CONE_READY", { count: victims.length })} ${victims.map((t) => t.name).join(", ")}</p>`;
+    /* v1.3/9 (Rudolfs Testrunde v1.2): Karte im AoE-Zonenkarten-Muster
+       (aoe-zone-card.hbs): Tasten in aoe-zone-btn-Optik mit Icons und
+       den AoE-Labels, Karten-Flag mm3ConeCard (regionId/sceneId/name)
+       fuer das Spaeter-Stilllegen (Muster aoe.js _settleZoneCards),
+       CONE_READY-Zeile entfaellt - die ausgewaehlten Token sind
+       ohnehin markiert (Rudolfs Ruecknahme der v1.1-Detailzeile). */
+    const triggerBtn = `<div class="aoe-card-buttons"><button type="button" class="aoe-zone-btn mm3-cone-trigger" data-mm3-state="${encodeURIComponent(
+      JSON.stringify(state)
+    )}"><i class="fas fa-bolt"></i> ${game.i18n.localize("AOE.BUTTON_TRIGGER")}</button><button type="button" class="aoe-zone-btn aoe-zone-end mm3-cone-cancel" data-mm3-state="${encodeURIComponent(
+      JSON.stringify(state)
+    )}"><i class="fas fa-times-circle"></i> ${game.i18n.localize("AOE.BUTTON_ABORT")}</button></div>`;
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
-      content: `<div class="symbaroum chat ability"><div class="foreground">${title}${readyLine}${triggerBtn}</div></div>`,
+      content: `<div class="symbaroum chat ability"><div class="foreground">${title}${triggerBtn}</div></div>`,
+      flags: { symbaroum: { mm3ConeCard: { regionId: String(region.id), sceneId: String(scene.id), name: String(region.name ?? "") } } },
     });
     return null;
   } catch (coneError) {
@@ -1351,10 +1359,37 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
   }
 }
 
+/* v1.3/9: Minimal-Escaping fuer Karteninhalte (Muster aoe.js
+   _escapeHtml; hier lokal, mm3.js hatte bislang keinen Helfer). */
+function mm3EscapeHtml(text) {
+  return String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/* v1.3/9 (Rudolfs Testrunde v1.2, Muster aoe.js _settleZoneCards):
+   Kegel-Bereitkarte stilllegen - der Karteninhalt wird auf den
+   Zonen-Namen plus Ende-Text ersetzt, die Tasten verschwinden damit;
+   die Karte bleibt als Beleg im Chat (AoE-Endekarten-Optik). */
+async function mm3SettleConeCards(regionId, sceneId, endText) {
+  for (const message of game.messages ?? []) {
+    const card = message.flags?.symbaroum?.mm3ConeCard;
+    if (!card || String(card.regionId ?? "") !== String(regionId) || String(card.sceneId ?? "") !== String(sceneId)) continue;
+    try {
+      await message.update({
+        content: `<div class="symbaroum aoe-card"><div class="aoe-card-line"><i class="fas fa-draw-polygon"></i><b>${mm3EscapeHtml(
+          card.name ?? ""
+        )}</b></div><div class="aoe-card-detail">${mm3EscapeHtml(endText)}</div></div>`,
+      });
+    } catch (settleError) {
+      game.symbaroum.log("MM-3: Kegel-Karte stilllegen", settleError);
+    }
+  }
+}
+
 /* ABBRECHEN-Taste der Kegel-Karte (v1.2/13, Muster AoE-Zonenkarte
    aoeEndZone): Region rueckwaerts raeumen, Zielmarkierungen loesen,
-   KEINE Wirkung und keine Buchung - die Karte verstummt (Tasten-
-   Div wird im Render-Hook versteckt). */
+   KEINE Wirkung und keine Buchung. v1.3/9 (Rudolfs Testrunde v1.2):
+   die Karte wird wie bei AoE auf die Abbruch-Meldung stillgelegt
+   (AOE.ABORT_MESSAGE) statt einer reinen Notification. */
 export async function mm3ConeCancel(encodedState) {
   try {
     const state = JSON.parse(decodeURIComponent(encodedState));
@@ -1373,7 +1408,9 @@ export async function mm3ConeCancel(encodedState) {
         game.symbaroum.log("MM-3: Atemkegel abbrechen (Markierung)", coneCancelTargetError);
       }
     }
-    ui.notifications.info(game.i18n.localize("TRAIT_MM3.CONE_CANCELLED"));
+    /* v1.3/9: Feedback nur ueber die stillgelegte Karte (AoE-Muster),
+       keine zusaetzliche Notification. */
+    await mm3SettleConeCards(String(state.regionId ?? ""), String(state.sceneId ?? ""), game.i18n.localize("AOE.ABORT_MESSAGE"));
   } catch (coneCancelError) {
     game.symbaroum.log("MM-3: Atemkegel abbrechen", coneCancelError);
   }
@@ -1481,6 +1518,11 @@ export async function mm3ConeTrigger(encodedState) {
         game.symbaroum.log("MM-3: Atemkegel raeumen", coneCleanupError);
       }
     }
+    /* v1.3/9 (Rudolfs Testrunde v1.2): Bereitkarte stilllegen (Text
+       AOE.END_MESSAGE, AoE-Muster) - mit dem Karteninhalt verschwinden
+       BEIDE Tasten, auch die Abbruch-Taste, obwohl die Zone bereits
+       weg ist (Rudolfs Kritikpunkt an der v1.2-Loesung). */
+    await mm3SettleConeCards(String(state.regionId ?? ""), String(state.sceneId ?? ""), game.i18n.localize("AOE.END_MESSAGE"));
   } catch (triggerError) {
     game.symbaroum.log("MM-3: Atemkegel ausloesen", triggerError);
   }
@@ -1516,10 +1558,22 @@ export function registerMm3Hooks() {
         return zf && String(zf.actorId ?? "") === String(actor.id);
       });
       if (stale.length === 0) continue;
+      /* v1.3/P10 (Rudolfs Testrunde v1.2): Tod raeumt zusaetzlich die
+         Grabeskaelte-Begleiteffekte (Laehmung + Immun-Chips) derselben
+         Szene - dieselbe Maschine wie die Deaktivierung
+         (mm3GraveColdZoneCleanup), kein neuer Aufraeumcode. */
+      const hadGraveCold = stale.some((r) => String(r.flags?.symbaroum?.[MM3_AURA_ZONE_FLAG]?.kind ?? "") === "gravelycold");
       try {
         await scene.deleteEmbeddedDocuments("Region", stale.map((r) => r.id));
       } catch (deathCleanupError) {
         game.symbaroum.log("MM-3: Aura-Regionen nach Kreatur-Tod raeumen", deathCleanupError);
+      }
+      if (hadGraveCold) {
+        try {
+          await mm3GraveColdZoneCleanup(scene);
+        } catch (graveColdCleanupError) {
+          game.symbaroum.log("MM-3: Tod raeumt Grabeskaelte-Begleiteffekte", graveColdCleanupError);
+        }
       }
     }
   });
@@ -1557,26 +1611,30 @@ export function registerMm3Hooks() {
         await mm3BreathChainContinue(btn.dataset.mm3State);
       });
     }
-    /* Karte: AUSLOESEN-Taste der Kegel-Zone (SL, v1.1/F3). */
+    /* Karte: AUSLOESEN-Taste der Kegel-Zone (SL, v1.1/F3). v1.3/9
+       (Rudolfs Testrunde v1.2): der Klick versteckt das GESAMTE
+       Tasten-Div (auch die Abbruch-Taste), die Karte wird am Ende
+       von mm3ConeTrigger stillgelegt. */
     const coneButtons = html.querySelectorAll("button.mm3-cone-trigger");
     for (const btn of coneButtons) {
       btn.addEventListener("click", async () => {
         if (btn.disabled) return;
         btn.disabled = true;
-        btn.style.display = "none";
+        const wrap = btn.closest(".aoe-card-buttons");
+        if (wrap) wrap.style.display = "none";
         const { mm3ConeTrigger } = await import("./mm3.js");
         await mm3ConeTrigger(btn.dataset.mm3State);
       });
     }
     /* Karte: ABBRECHEN-Taste der Kegel-Zone (SL, v1.2/13) - beide
        Tasten der Karte verstummen, dann Region + Markierungen
-       raeumen (mm3ConeCancel). */
+       raeumen (mm3ConeCancel, v1.3/9: Karte wird stillgelegt). */
     const coneCancelButtons = html.querySelectorAll("button.mm3-cone-cancel");
     for (const btn of coneCancelButtons) {
       btn.addEventListener("click", async () => {
         if (btn.disabled) return;
         btn.disabled = true;
-        const wrap = btn.closest(".finalTxt");
+        const wrap = btn.closest(".aoe-card-buttons");
         if (wrap) wrap.style.display = "none";
         const { mm3ConeCancel } = await import("./mm3.js");
         await mm3ConeCancel(btn.dataset.mm3State);

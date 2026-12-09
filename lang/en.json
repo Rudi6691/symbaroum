@@ -1740,8 +1740,6 @@
   "TRAIT_MM3.BREATH_EXEC_TITLE": "{trait}: Choose execution",
   "TRAIT_MM3.BREATH_EXEC_MANUAL": "Manual – target by target",
   "TRAIT_MM3.BREATH_EXEC_CONE": "Place zone (cone)",
-  "TRAIT_MM3.CONE_READY": "Zone placed, {count} tokens selected:",
-  "TRAIT_MM3.CONE_TRIGGER_BUTTON": "Trigger",
   "TRAIT_GRAVELYCOLD.ZONE_NAME": "Grave Cold ({name})",
   "TRAIT_GRAVELYCOLD.PROBE": "Resolute test of {targetname} (target value {targetValue})",
   "TRAIT_GRAVELYCOLD.PROBE_MASTER": "Resolute test of {creature} ({creatureValue}) against {targetname} ({targetValue})",
@@ -3199,6 +3197,5 @@
   "AOE.FREE_ZONEATTR_HINT": "Zone attribute:",
   "AOE.FREE_FAVOUR_HINT": "Zone favour: The zone's favour is mirrored onto the entering tokens' rolls (zone favour = the token rolls with ill favour, i.e. worse d20s).",
   "AOE.CASTER_LINE": "Originator: {name}",
-  "TRAIT_MM3.CHAT_PROTECT": "Protection for {targetname}:",
-  "TRAIT_MM3.CONE_CANCELLED": "Breath cone cancelled, zone removed."
+  "TRAIT_MM3.CHAT_PROTECT": "Protection for {targetname}:"
 }

@@ -1740,8 +1740,6 @@
   "TRAIT_MM3.BREATH_EXEC_TITLE": "{trait}: Wirkungsweise wählen",
   "TRAIT_MM3.BREATH_EXEC_MANUAL": "Manuell – Ziel für Ziel",
   "TRAIT_MM3.BREATH_EXEC_CONE": "Zone platzieren (Kegel)",
-  "TRAIT_MM3.CONE_READY": "Zone platziert, {count} Token ausgewählt:",
-  "TRAIT_MM3.CONE_TRIGGER_BUTTON": "Auslösen",
   "TRAIT_GRAVELYCOLD.ZONE_NAME": "Grabeskälte ({name})",
   "TRAIT_GRAVELYCOLD.PROBE": "Willenskraft-Probe von {targetname} (Zielwert {targetValue})",
   "TRAIT_GRAVELYCOLD.PROBE_MASTER": "Willenskraft-Probe von {creature} ({creatureValue}) gegen {targetname} ({targetValue})",
@@ -3199,6 +3197,5 @@
   "AOE.FREE_ZONEATTR_HINT": "Zonenattribut:",
   "AOE.FREE_FAVOUR_HINT": "Gunst der Zone: Die Gunst der Zone spiegelt sich auf die Würfe der eintretenden Token (Gunst der Zone = Token würfelt mit Missgunst, also schlechtere W20).",
   "AOE.CASTER_LINE": "Auslöser: {name}",
-  "TRAIT_MM3.CHAT_PROTECT": "Schutz für {targetname}:",
-  "TRAIT_MM3.CONE_CANCELLED": "Atemkegel abgebrochen, Zone entfernt."
+  "TRAIT_MM3.CHAT_PROTECT": "Schutz für {targetname}:"
 }

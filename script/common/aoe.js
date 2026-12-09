@@ -2633,13 +2633,57 @@ export async function placeZoneFromItem(item) {
 		ui.notifications.warn(game.i18n.localize('AOE.ERR_NO_CONFIG'));
 		return;
 	}
+	/* v1.3-MM3 (Rudolfs Testrunde v1.2, Nebenbefund, Lesart A): Die
+	   Zonen-Tab-Option 'Autoplatzierung' ist ab hier im generischen
+	   Kraft-Zonen-Pfad wirksam - mit der Bedeutung AUTOZENTRIERUNG:
+	   der Picker bleibt, aber die Zone startet auf dem Wirker-Token
+	   (KEINE Direktanlage; die Hymnen behalten ihre Direktanlage-
+	   Semantik in placeHymnZone). Kegel: Ursprung an den Wirker
+	   gepinnt, nur drehbar (Muster mm3PlaceBreathCone onMove);
+	   alle anderen Formen: zentrierte Startposition, weiterhin
+	   frei verschiebbar. Ohne Wirker-Token gilt der alte Zustand.
+	   Keine je-Kraft-Liste im Code - die Konfiguration liegt auf
+	   dem Item (system.areaZone.autoplace). */
+	const autoplaceOn = zone.config?.autoplace === true || String(zone.config?.autoplace ?? '') === 'true';
+	const autoCasterDoc = casterToken?.document ?? casterToken ?? null;
+	const autoCone = !!(autoplaceOn && autoCasterDoc && regionData.shapes?.[0]?.type === 'cone');
+	let autoCenter = null;
+	if (autoplaceOn && autoCasterDoc) {
+		const gridSize = Math.max(1, Math.round(canvas.scene.grid?.size ?? 0)) || 100;
+		autoCenter = {
+			x: (Number(autoCasterDoc.x) || 0) + ((Number(autoCasterDoc.width) || 1) * gridSize) / 2,
+			y: (Number(autoCasterDoc.y) || 0) + ((Number(autoCasterDoc.height) || 1) * gridSize) / 2,
+		};
+		const shape = regionData.shapes?.[0] ?? null;
+		if (shape) {
+			shape.x = autoCenter.x;
+			shape.y = autoCenter.y;
+		}
+	}
 	let regions = null;
-	try {
-		regions = await canvas.regions.placeRegions([regionData]);
-	} catch (error) {
-		console.error('Symbaroum AoE: placeRegions failed', error);
-		ui.notifications.error(game.i18n.format('AOE.ERR_PLACEMENT', { message: error?.message ?? String(error) }));
-		return;
+	if (autoCone && autoCenter) {
+		const pinned = { ...autoCenter };
+		try {
+			const created = await canvas.regions.placeRegion(regionData, {
+				onMove: (args) => {
+					args?.shape?.move?.({ x: pinned.x, y: pinned.y }, { snap: false });
+					return false;
+				},
+			});
+			regions = created ? [created] : null;
+		} catch (error) {
+			console.error('Symbaroum AoE: placeRegion failed', error);
+			ui.notifications.error(game.i18n.format('AOE.ERR_PLACEMENT', { message: error?.message ?? String(error) }));
+			return;
+		}
+	} else {
+		try {
+			regions = await canvas.regions.placeRegions([regionData]);
+		} catch (error) {
+			console.error('Symbaroum AoE: placeRegions failed', error);
+			ui.notifications.error(game.i18n.format('AOE.ERR_PLACEMENT', { message: error?.message ?? String(error) }));
+			return;
+		}
 	}
 	if (!regions?.length) return; // Abbruch (Rechtsklick): kein Lärm, keine Karte
 	/* v1.2 (Rudolfs Testrunde 2, P9): enter-Zonen von Spielern wurden

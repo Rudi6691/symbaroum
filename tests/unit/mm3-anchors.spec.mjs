@@ -19,6 +19,14 @@
  *  - F5 (Button-Daten): Der X-Button in effects.hbs traegt zusaetzlich
  *    data-effect-id, damit statuslose Chips ueberhaupt adressierbar
  *    sind.
+ *
+ * Drei zusaetzliche v1.3-Anker (Rudolfs Testrunde v1.2):
+ *  - P3/P6: kein zusaetzliches dialog.render nach symbDialog mehr
+ *    (der Re-Render wischte die onRender-Inline-Styles der Brew-Optik).
+ *  - P9: Kegel-Bereitkarte im AoE-Zonenkarten-Muster (mm3ConeCard-Flag,
+ *    aoe-zone-btn-Tasten, Stilllegen mit den AoE-Endetexten).
+ *  - P10: Kreatur-Tod raeumt zusaetzlich die Grabeskaelte-
+ *    Begleiteffekte derselben Szene (mm3GraveColdZoneCleanup).
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -58,5 +66,31 @@ describe("Effekte-Tab: statuslose Chips per X loeschbar (v1.1/F5)", () => {
 	it("effects.hbs traegt data-effect-id am X-Button", () => {
 		expect(effectsHbs).toContain('data-effect-remove="{{statusId}}"');
 		expect(effectsHbs).toContain('data-effect-id="{{id}}"');
+	});
+});
+
+describe("mm3.js: v1.3-Anker (Brew-Optik, Kegel-Karte, Tod-Raeumung)", () => {
+	it("kein zusaetzliches render nach symbDialog mehr (Re-Render hob die Brew-Optik auf)", () => {
+		/* symbDialog rendert selbst (renderPromise-verdrahtet); ein
+		   dialog?.render?.(true) danach wischt die onRender-Inline-
+		   Styles (Tasten nebeneinander statt uebereinander). */
+		expect(mm3Js).not.toContain("dialog?.render?.(true)");
+	});
+
+	it("Kegel-Bereitkarte im AoE-Zonenkarten-Muster mit Stilllege-Flag", () => {
+		expect(mm3Js).toContain("function mm3SettleConeCards(regionId, sceneId, endText)");
+		expect(mm3Js).toContain("flags: { symbaroum: { mm3ConeCard:");
+		expect(mm3Js).toContain('class="aoe-zone-btn mm3-cone-trigger"');
+		expect(mm3Js).toContain('class="aoe-zone-btn aoe-zone-end mm3-cone-cancel"');
+		expect(mm3Js).toContain('game.i18n.localize("AOE.BUTTON_TRIGGER")');
+		expect(mm3Js).toContain('game.i18n.localize("AOE.BUTTON_ABORT")');
+		expect(mm3Js).toContain('game.i18n.localize("AOE.END_MESSAGE")');
+		expect(mm3Js).toContain('game.i18n.localize("AOE.ABORT_MESSAGE")');
+	});
+
+	it("Kreatur-Tod raeumt Grabeskaelte-Begleiteffekte derselben Szene", () => {
+		expect(mm3Js).toContain("const hadGraveCold = stale.some(");
+		expect(mm3Js).toContain("MM-3: Tod raeumt Grabeskaelte-Begleiteffekte");
+		expect(mm3Js).toContain("await mm3GraveColdZoneCleanup(scene);");
 	});
 });
