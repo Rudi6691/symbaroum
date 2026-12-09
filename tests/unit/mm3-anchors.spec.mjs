@@ -1,0 +1,62 @@
+/**
+ * MM-3-ANKER v1.2 (Rudolfs Bau-Freigabe 12.12.2026): Statische Regression-
+ * Anker fuer die v1.1-Fundstellen des Flaechen-&-Auren-Pakets, Muster
+ * attr-display.spec.mjs (readFileSync + toContain; mm3.js und player.js
+ * sind im Harness nicht ladbar, deshalb Quelltext-Anker).
+ *
+ * Vier Anker der v1.1-Funde:
+ *  - BUG A (Kopplung am unverbundenen Token): Der Wirker der Atem-/
+ *    Grabeskaelte-Maschinen wird per UUID aufgeloest (fromUuidSync,
+ *    aoe.js-Kanonik) mit game.actors.get-Fallback - NICHT mehr allein
+ *    ueber game.actors.get, das bei Kompendiums-NPCs nur den Basis-
+ *    Aktor ohne Rider-Daten lieferte.
+ *  - BUG B (leere Zonen): Alle Sweeps sammeln Opfer ueber die Fallback-
+ *    Kette mit TokenDocument#testInsideRegion (Muster aoe.js
+ *    _collectRegionTokens) - region.tokens allein ist unzuverlaessig.
+ *  - F5 (statusloser X-Zweig): Der X-Handler in player.js loescht
+ *    statuslose Chips direkt als ActiveEffect (SL immer, Immun-Chip
+ *    auch Besitzer; Nagend-Chip GM-only via removable-Gate).
+ *  - F5 (Button-Daten): Der X-Button in effects.hbs traegt zusaetzlich
+ *    data-effect-id, damit statuslose Chips ueberhaupt adressierbar
+ *    sind.
+ */
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { repoPath } from "../helpers/repo-paths.mjs";
+
+const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
+const mm3Js = readSrc("script", "common", "mm3.js");
+const playerJs = readSrc("script", "sheet", "player.js");
+const effectsHbs = readSrc("template", "sheet", "modern", "tab", "effects.hbs");
+
+describe("mm3.js: Wirker-Aufloesung und Opfer-Sammlung (v1.1 BUG A/B)", () => {
+	it("Wirker wird primaer per fromUuidSync aufgeloest (game.actors.get nur als Fallback)", () => {
+		expect(mm3Js).toContain("function mm3ResolveCreatureActor(uuid, legacyId)");
+		expect(mm3Js).toContain("doc = fromUuidSync(uuidText);");
+		expect(mm3Js).toContain('game.actors?.get(legacyText) ?? null');
+		/* UUID-Feld ist an allen Maschinen-Stellen im Spiel (Anfragekarte
+		   UND Bereit-Karte tragen data-mm3-creature/state). */
+		expect(mm3Js).toContain("creatureActorUuid: creatureActor?.uuid ?? \"\"");
+		expect(mm3Js).toContain("creatureActorUuid: String(creatureActor.uuid ?? \"\")");
+	});
+
+	it("Opfer-Sammlung faellt auf TokenDocument#testInsideRegion zurueck (Muster _collectRegionTokens)", () => {
+		expect(mm3Js).toContain("function mm3CollectRegionTokens(region)");
+		expect(mm3Js).toContain('typeof doc.testInsideRegion === "function"');
+		expect(mm3Js).toContain("inside = doc.testInsideRegion(region);");
+	});
+});
+
+describe("Effekte-Tab: statuslose Chips per X loeschbar (v1.1/F5)", () => {
+	it("player.js loescht statuslose Chips direkt als ActiveEffect (SL immer, Immun auch Besitzer)", () => {
+		expect(playerJs).toContain("const effectId = removeBtn?.dataset?.effectId;");
+		expect(playerJs).toContain("if (!statusId) {");
+		expect(playerJs).toContain("const statuslessEffect = this.actor.effects?.get(effectId) ?? null;");
+		expect(playerJs).toContain("statuslessFlagData?.gravelycoldImmune && this.actor.isOwner");
+	});
+
+	it("effects.hbs traegt data-effect-id am X-Button", () => {
+		expect(effectsHbs).toContain('data-effect-remove="{{statusId}}"');
+		expect(effectsHbs).toContain('data-effect-id="{{id}}"');
+	});
+});

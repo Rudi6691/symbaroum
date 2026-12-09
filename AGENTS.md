@@ -92,6 +92,22 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   dann mit Begründung im Code-Kommentar. Aktivierte Restrictions
   unterliegen REGEL 1 (Abschnitt 5: levels mit GENAU EINEM Level;
   angehängte Regionen erfüllen sie per Konstruktion).
+- WIEDERVERWENDUNG VOR NEUBAU (Rudolf, 09.12.2026, aus seiner Meta-
+  Frage der MM-3-Testrunde v1.1): Vor jedem Neubau zuerst die
+  bestehenden Engines, Rezepte und Dialoge des Forks suchen und
+  wiederverwenden - kanonische Anlaufstellen sind u. a. preDialog-
+  Function-Muster und Dispatcher in item.js (Muster preDialogRootwall-
+  Direct), das Brew-Menue-Rezept fuer gestapelte Dialog-Tasten (Quelle
+  brewing.js, Kanonik aoe.js maybeZoneExecutionChoice: onRender mit
+  footer flex-column, width 100% important, width 460), die Opfer-
+  Sammlung _collectRegionTokens inklusive testInsideRegion-Fallback
+  (aoe.js), Core-placeRegion mit onMove-Pin, symbDialog mit close-
+  Event-Abfang sowie mathDamageProt als Schutz-Pipeline. Ein neuer
+  Helfer/Dialog entsteht nur bei nachweislicher Luecke, mit Begrün-
+  dung im Code-Kommentar und Verweis auf die geprueften Kandidaten.
+  Vor der Umsetzung einer neuen Maschine: grep auf Existing-Pattern
+  (z. B. 'preDialogFunction', 'onRender:', 'testInsideRegion') und
+  Befund ins Auslieferungsdoc.
 
 ## 5. Auslieferung
 

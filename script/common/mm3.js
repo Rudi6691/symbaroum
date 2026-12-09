@@ -1,6 +1,10 @@
 /* ==================================================================
    MM-PAKET 3 „FLAECHEN & AUREN“ (Rudolfs Freigabe 09.12.2026)
    v1.1 (Rudolfs Testrunde + F-Antworten 12.12.2026)
+   v1.2 (Rudolfs Testrunde v1.1, Bau-Freigabe 12.12.2026: Radius 1,5
+   beide Kreis-Zonen, Feueratem-Kopplungen raus (RAW), slim-Schutz-
+   zeile sichtbar, Energie-Flag-Nachtrag, Brew-Menue-Optik aller
+   MM-3-Dialoge ohne Hint-Texte, Kegel-ABBRUCH-Taste)
    ==================================================================
    Vier automatisierte Monster-Merkmale (MCX/GRW/WoW/TWH, Vault-
    Notizen „Schaedliche Aura“, „Grabeskaelte“, „Toedlicher Atem“,
@@ -96,7 +100,7 @@
      RegionDocument.tokens, Rueckfalle TokenDocument#testInside-
      Region, Muster aoe.js _collectRegionTokens/F5): region.tokens
      ist unzuverlaessig - der Feueratem-Meister-Kegel meldete
-     fälschlich „keine Kreaturen“, obwohl Token in der Zone
+     faelschlich „keine Kreaturen“, obwohl Token in der Zone
      standen.
    GM-only: Regionen duerfen nur SL anlegen (Foundry-Regel, Netz-
    Praezedenz) - Monstermerkmale spielen ohnehin SLs. */
@@ -116,10 +120,10 @@ const MM3_AURA_COLOR = "#650698";
 const MM3_GRAVE_COLD_COLOR = "#34353c";
 const MM3_FIRE_CONE_COLOR = "#c7561a";
 const MM3_DEADLY_CONE_COLOR = "#34353c";
-/* v1.1/F4: beide Kreis-Zonen decken den Nahbereich ab - Radius
-   2 Felder (alle Felder, die unmittelbar an das Wirker-Token
-   grenzen). */
-const MM3_AURA_RADIUS_FIELDS = 2;
+/* v1.1/F4: beide Kreis-Zonen decken den Nahbereich ab.
+   v1.2/5b (Rudolfs Testrunde v1.1): Radius 1,5 Felder statt 2 -
+   deckt die angrenzenden Felder inklusive Halb-Feld-Uebergang. */
+const MM3_AURA_RADIUS_FIELDS = 1.5;
 /* Reentranz-Guard des Zugbeginn-Takts (Doppel-Feuerungen turn+round). */
 const mm3TurnGuard = new Set();
 
@@ -216,7 +220,7 @@ function mm3AuraRegionData(tokenDoc, kind, actorName, energy) {
     levels: [tokenDoc.level],
     hidden: tokenDoc.hidden,
     attachment: { token: tokenDoc.id },
-    /* v1.1/F4: Radius 2 Felder (Nahbereich-Deckung). */
+    /* v1.1/F4 + v1.2/5b: Radius 1,5 Felder (Nahbereich-Deckung). */
     shapes: [{ type: "circle", x: center.x, y: center.y, rotation: 0, radius: MM3_AURA_RADIUS_FIELDS * gridSize }],
     /* CORE-CLIP statt Raytracing (Rudolfs Vorgabe, Flammenwand-Idiom
        v1.4/Wurzelwand v2): restriction 'move' beschneidet die Flaeche
@@ -246,7 +250,23 @@ export async function mm3CreateAuraRegion(tokenDoc, kind, energy = "none") {
   const scene = tokenDoc?.parent ?? canvas?.scene;
   if (!scene || !tokenDoc?.actor) return null;
   const existing = mm3AuraRegionFor(scene, tokenDoc.id, kind);
-  if (existing) return existing;
+  if (existing) {
+    /* v1.2 (Rudolfs Testrunde v1.1, Punkt 4, Robustheit): Die
+       Energie-Wahl der Aktivierung gewinnt IMMER. Bei einer bereits
+       existierenden Region (z. B. Raeumung fehlgeschlagen oder manuell
+       im Regionen-Werkzeug uebrig geblieben) wird das Flag nachge-
+       tragen, sonst wuerde ein alter Wert den Feuer-Schutz-Pfad
+       der Zugbeginn-Sweeps schlagen. */
+    try {
+      const zf = existing.flags?.symbaroum?.[MM3_AURA_ZONE_FLAG];
+      if (zf && String(zf.energy ?? "none") !== String(energy ?? "none")) {
+        await existing.setFlag("symbaroum", MM3_AURA_ZONE_FLAG, { ...zf, energy: String(energy ?? "none") });
+      }
+    } catch (energyRefreshError) {
+      game.symbaroum.log("MM-3: Energie-Flag nachtragen", energyRefreshError);
+    }
+    return existing;
+  }
   const dupes = [...(scene.regions ?? [])].filter((r) => {
     const zf = r.flags?.symbaroum?.[MM3_AURA_ZONE_FLAG];
     return zf && String(zf.kind ?? "") === String(kind) && String(zf.tokenId ?? "") === String(tokenDoc.id);
@@ -289,6 +309,14 @@ export async function mm3RemoveAuraRegion(tokenDoc, kind) {
    Eigenschaft; Korruptionsangriff/Giftig (gleiche oder hoehere Stufe)
    haelt Korruptions- bzw. Gift-Rider auf. */
 export function mm3Coupling(creatureActor, traitRef, traitLevel) {
+  /* v1.2 (Rudolfs Testrunde v1.1, Punkt 12, RAW): Der FEUERATEM
+     koppelt NICHT (kein Alternativer Schaden, kein Korruptions-
+     angriff, kein Giftig) - die RAW-Kette laesst keine Rider auf
+     dem Atem zu. Schaedliche Aura, Grabeskaelte und Toedlicher
+     Atem behalten ihre Kopplungen unveraendert. */
+  if (String(traitRef ?? "") === "firebreath") {
+    return { altAttribute: null, corruptionDie: null, poisonLevel: null };
+  }
   const altLvl = getActorAbilityLevel(creatureActor, "alternativedamage");
   let altAttribute = null;
   if (altLvl >= traitLevel) {
@@ -345,6 +373,19 @@ async function mm3ApplyDamage({ victimToken, creatureActor, traitRef, traitLevel
   const prot = await mathDamageProt(victimActor, finalDamage, isFire ? { fire: true } : {});
   finalDamage = prot.damage;
   infoText = prot.text ?? "";
+  /* v1.2 (Rudolfs Testrunde v1.1, Punkt 4): Die Schutz-Auswertung
+     von mathDamageProt (Feuergeschmiedet/Feuerseele, Feuer-Aura)
+     greift auch im slim-Pfad MECHANISCH (die Reduktion laeuft vor
+     der Buchung auf Zaehigkeit ODER Eigenschaft, deckt also auch
+     den Alternativer-Schaden-Rider ab) - aber die slim-Karte der
+     Variante B unterdrueckt die Betrags-Zeile, die den Schutz-
+     Hinweis traegt. Der Hinweis laeuft jetzt als EIGENE schlanke
+     Zeile OHNE Betrag, damit die Auswertung auf der oeffentlichen
+     Karte sichtbar ist (Feueratem zeigt sie ohnehin auf der
+     vollen Ergebnis-Karte). */
+  if (slim && infoText) {
+    lines.push(`<p>${game.i18n.format("TRAIT_MM3.CHAT_PROTECT", { targetname: victimToken.name })}${infoText}</p>`);
+  }
   const actions = [];
   if (finalDamage > 0) {
     if (coupling.altAttribute) {
@@ -847,7 +888,29 @@ async function mm3ConfirmDialog(traitLabel) {
           callback: () => settle(false),
         },
       },
+      /* v1.2/3a (Rudolfs Testrunde v1.1): Brew-Menue-Rezept (Quelle
+         brewing.js, Kanonik aoe.js maybeZoneExecutionChoice) - Tasten
+         UNTEREINANDER mit voller Breite (width 100% important gegen
+         die System-CSS-Regel width:auto !important), Dialogbreite
+         460. Alle MM-3-Dialoge sehen damit aus wie die Alchemie- und
+         Kraefte-Dialoge. */
+      onRender: (element) => {
+        const btns = element?.querySelectorAll?.("footer button");
+        if (!btns || btns.length === 0) return;
+        const footer = btns[0].closest("footer") ?? btns[0].parentElement;
+        if (footer) {
+          footer.style.display = "flex";
+          footer.style.flexDirection = "column";
+          footer.style.gap = "0.25rem";
+        }
+        for (const b of btns) {
+          b.style.boxSizing = "border-box";
+          b.style.setProperty("width", "100%", "important");
+          b.style.setProperty("align-self", "stretch", "important");
+        }
+      },
       default: "no",
+      width: 460,
     });
     /* symbDialog unterstuetzt bewusst KEINE close-Option (symbDialog.js
        Z. 54) - X-Schliessen stattdessen als close-Event an der Dialog-
@@ -898,10 +961,31 @@ async function mm3AuraEnergyDialog(actor) {
     const modern = isModernDialogActive();
     const dialog = symbDialog({
       title: game.i18n.format("TRAIT_MM3.ZONE_ENERGY_TITLE", { name: actor.name }),
-      content: `<div class="symbaroum${modern ? " modern-roll-dialog" : " dialog"}"><p>${game.i18n.localize("TRAIT_MM3.ZONE_ENERGY_HINT")}</p></div>`,
+      /* v1.2/3a: Beschreibungstext ueber den Tasten ENTFERNT (Rudolfs
+         Wunsch; der ZONE_ENERGY_HINT-Key ist damit ungenutzt und aus
+         beiden lang-Dateien entfernt). */
+      content: `<div class="symbaroum${modern ? " modern-roll-dialog" : " dialog"}"></div>`,
       classes: ["symb-roll-dialog", `symb-roll-user-${game.user.id}`, ...(modern ? modernDialogClasses("modern-roll-dialog") : [])],
       buttons,
+      /* v1.2/3a: Brew-Menue-Rezept - Tasten untereinander, volle
+         Breite, Dialogbreite 460 (Muster mm3ConfirmDialog). */
+      onRender: (element) => {
+        const btns = element?.querySelectorAll?.("footer button");
+        if (!btns || btns.length === 0) return;
+        const footer = btns[0].closest("footer") ?? btns[0].parentElement;
+        if (footer) {
+          footer.style.display = "flex";
+          footer.style.flexDirection = "column";
+          footer.style.gap = "0.25rem";
+        }
+        for (const b of btns) {
+          b.style.boxSizing = "border-box";
+          b.style.setProperty("width", "100%", "important");
+          b.style.setProperty("align-self", "stretch", "important");
+        }
+      },
       default: "none",
+      width: 460,
     });
     try {
       dialog?.addEventListener?.("close", () => settle("cancel"));
@@ -1035,7 +1119,10 @@ async function mm3BreathExecDialog(traitLabel) {
     const modern = isModernDialogActive();
     const dialog = symbDialog({
       title: game.i18n.format("TRAIT_MM3.BREATH_EXEC_TITLE", { trait: traitLabel }),
-      content: `<div class="symbaroum${modern ? " modern-roll-dialog" : " dialog"}"><p>${game.i18n.localize("TRAIT_MM3.BREATH_EXEC_HINT")}</p></div>`,
+      /* v1.2/8a: Beschreibungstext ueber den Tasten ENTFERNT (Rudolfs
+         Wunsch; der BREATH_EXEC_HINT-Key ist damit ungenutzt und aus
+         beiden lang-Dateien entfernt). */
+      content: `<div class="symbaroum${modern ? " modern-roll-dialog" : " dialog"}"></div>`,
       classes: ["symb-roll-dialog", `symb-roll-user-${game.user.id}`, ...(modern ? modernDialogClasses("modern-roll-dialog") : [])],
       buttons: {
         manual: {
@@ -1054,7 +1141,27 @@ async function mm3BreathExecDialog(traitLabel) {
           callback: () => settle("cancel"),
         },
       },
+      /* v1.2/8a: Brew-Menue-Rezept - Tasten untereinander, volle
+         Breite, Dialogbreite 460 (Muster mm3ConfirmDialog); der
+         Dialog sieht damit aus wie die Kraefte-Ausfuehrungs-
+         dialoge (aoe.js maybeZoneExecutionChoice). */
+      onRender: (element) => {
+        const btns = element?.querySelectorAll?.("footer button");
+        if (!btns || btns.length === 0) return;
+        const footer = btns[0].closest("footer") ?? btns[0].parentElement;
+        if (footer) {
+          footer.style.display = "flex";
+          footer.style.flexDirection = "column";
+          footer.style.gap = "0.25rem";
+        }
+        for (const b of btns) {
+          b.style.boxSizing = "border-box";
+          b.style.setProperty("width", "100%", "important");
+          b.style.setProperty("align-self", "stretch", "important");
+        }
+      },
       default: "manual",
+      width: 460,
     });
     try {
       dialog?.addEventListener?.("close", () => settle("cancel"));
@@ -1224,8 +1331,13 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
     const title = `<h4>${game.i18n.localize(isFire ? "TRAIT_LABEL.FIREEBREATH" : "TRAIT_LABEL.DEADLYBREATH")} - ${game.i18n.localize(
       isFire ? "TRAIT_FIREEBREATH.CONE_SWEEP_TITLE" : "TRAIT_DEADLYBREATH.CONE_SWEEP_TITLE"
     )}</h4>`;
+    /* v1.2/13 (Rudolfs Testrunde v1.1): ABBRECHEN-Taste neben der
+       AUSLOESEN-Taste (Muster AoE-Zonenkarte): Region rueckwaerts
+       raeumen, Zielmarkierungen loesen - nichts wird gebucht. */
     const triggerBtn = `<div class="finalTxt"><button class="mm3-cone-trigger" data-mm3-state="${encodeURIComponent(JSON.stringify(state))}">${game.i18n.localize(
       "TRAIT_MM3.CONE_TRIGGER_BUTTON"
+    )}</button><button class="mm3-cone-cancel" data-mm3-state="${encodeURIComponent(JSON.stringify(state))}">${game.i18n.localize(
+      "BUTTON.CANCEL"
     )}</button></div>`;
     const readyLine = `<p>${game.i18n.format("TRAIT_MM3.CONE_READY", { count: victims.length })} ${victims.map((t) => t.name).join(", ")}</p>`;
     await ChatMessage.create({
@@ -1236,6 +1348,34 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
   } catch (coneError) {
     game.symbaroum.log("MM-3: Atemkegel platzieren", coneError);
     return null;
+  }
+}
+
+/* ABBRECHEN-Taste der Kegel-Karte (v1.2/13, Muster AoE-Zonenkarte
+   aoeEndZone): Region rueckwaerts raeumen, Zielmarkierungen loesen,
+   KEINE Wirkung und keine Buchung - die Karte verstummt (Tasten-
+   Div wird im Render-Hook versteckt). */
+export async function mm3ConeCancel(encodedState) {
+  try {
+    const state = JSON.parse(decodeURIComponent(encodedState));
+    const scene = game.scenes?.get(String(state.sceneId ?? "")) ?? canvas?.scene;
+    if (!scene) return;
+    try {
+      const region = scene.regions?.get(String(state.regionId ?? "")) ?? null;
+      if (region) await scene.deleteEmbeddedDocuments("Region", [region.id]);
+    } catch (coneCancelRegionError) {
+      game.symbaroum.log("MM-3: Atemkegel abbrechen (Region)", coneCancelRegionError);
+    }
+    for (const victimId of Array.isArray(state.victimIds) ? state.victimIds.map(String) : []) {
+      try {
+        scene.tokens?.get(victimId)?.object?.setTarget(false);
+      } catch (coneCancelTargetError) {
+        game.symbaroum.log("MM-3: Atemkegel abbrechen (Markierung)", coneCancelTargetError);
+      }
+    }
+    ui.notifications.info(game.i18n.localize("TRAIT_MM3.CONE_CANCELLED"));
+  } catch (coneCancelError) {
+    game.symbaroum.log("MM-3: Atemkegel abbrechen", coneCancelError);
   }
 }
 
@@ -1426,6 +1566,20 @@ export function registerMm3Hooks() {
         btn.style.display = "none";
         const { mm3ConeTrigger } = await import("./mm3.js");
         await mm3ConeTrigger(btn.dataset.mm3State);
+      });
+    }
+    /* Karte: ABBRECHEN-Taste der Kegel-Zone (SL, v1.2/13) - beide
+       Tasten der Karte verstummen, dann Region + Markierungen
+       raeumen (mm3ConeCancel). */
+    const coneCancelButtons = html.querySelectorAll("button.mm3-cone-cancel");
+    for (const btn of coneCancelButtons) {
+      btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        const wrap = btn.closest(".finalTxt");
+        if (wrap) wrap.style.display = "none";
+        const { mm3ConeCancel } = await import("./mm3.js");
+        await mm3ConeCancel(btn.dataset.mm3State);
       });
     }
   });

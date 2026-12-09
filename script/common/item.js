@@ -4437,24 +4437,33 @@ export class SymbaroumItem extends Item {
    * - Toedlicher Atem/Feueratem: Kachel-Klick startet die Atem-
    *   Maschine (GENAU EIN markiertes Ziel, RAW-Kette je Stufe;
    *   Feueratem-Meister zuerst Auswahldialog Manuell/Kegel).
+   *   v1.2 (Rudolfs Testrunde v1.1, Punkte 3a/5a/8a/12): Alle vier
+   *   traitSetups tragen eine preDialogFunction - der Kachel-Klick
+   *   laeuft OHNE den funktional leeren Standard-Wuerfeldialog
+   *   DIREKT in die mm3-Maschinen (Energie-Dialog/Direkt-Aktivie-
+   *   rung/Ausfuehrungs-Dialog, Muster preDialogRootwallDirect).
    * ================================================================ */
   traitSetupHarmfulaura(base) {
     base.casting = game.symbaroum.config.CASTING_NOT;
+    base.preDialogFunction = preDialogMm3AuraToggle;
     return base;
   }
 
   traitSetupGravelycold(base) {
     base.casting = game.symbaroum.config.CASTING_NOT;
+    base.preDialogFunction = preDialogMm3AuraToggle;
     return base;
   }
 
   traitSetupDeadlybreath(base) {
     base.casting = game.symbaroum.config.CASTING_NOT;
+    base.preDialogFunction = preDialogMm3Breath;
     return base;
   }
 
   traitSetupFirebreath(base) {
     base.casting = game.symbaroum.config.CASTING_NOT;
+    base.preDialogFunction = preDialogMm3Breath;
     return base;
   }
 
@@ -10887,6 +10896,25 @@ async function mm3AuraToggleResult(_null, functionStuff) {
 async function mm3BreathResultWrapper(_null, functionStuff) {
   const { mm3BreathResult } = await import("./mm3.js");
   return mm3BreathResult(_null, functionStuff);
+}
+
+/* MM-3 v1.2 (Rudolfs Testrunde v1.1, Punkte 3a/5a/8a/12): Duenn-
+   Wrapper als preDialogFunction (Muster preDialogRootwallDirect)
+   - der Kachel-Klick laeuft OHNE Standard-Wuerfeldialog direkt in
+   die mm3.js-Maschinen: Aura-Merkmale in den Energie-Dialog (Schaed-
+   liche Aura) bzw. die Direkt-Aktivierung (Grabeskaelte) oder den
+   Abbruch-Dialog (Zone aktiv), Atem-Merkmale in den Ausfuehrungs-
+   Dialog (ab Adept) bzw. die Einzelziel-Kette (Novize, ohne mar-
+   kiertes Ziel: Meldung aus mm3BreathResult). Gleicher dynami-
+   scher Import wie die Result-Dispatcher, kein Kreis-Import. */
+async function preDialogMm3AuraToggle(functionStuff) {
+  const { mm3AuraToggle } = await import("./mm3.js");
+  return mm3AuraToggle(functionStuff?.actor, String(functionStuff?.ability?.reference ?? ""));
+}
+
+async function preDialogMm3Breath(functionStuff) {
+  const { mm3BreathResult } = await import("./mm3.js");
+  return mm3BreathResult(null, functionStuff);
 }
 
 /* Sammelfix v2.1 (Rudolfs Option A, 11.12.): preDialogFunction-
