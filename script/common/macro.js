@@ -1138,6 +1138,11 @@ export class SymbaroumMacros {
 				migrateIcons: ["icons/svg/regeneration.svg"],
 			},
 			{
+				// NAGENDE KORRUPTION v1.1 (Rudolfs Entscheidung F2, Punkt 3):
+				// Label-Wechsel auf "Korruption zuruecksetzen" (neuer
+				// Checkbox-Umfang mit Nagend); Bestandsmakros benennt die
+				// Nachbenenn-Logik unterhalb der create-Schleife um
+				// (create-once legt nie neu an).
 				name: game.i18n.localize("MACRO.RESET_CORRUPTION_NAME"),
 				command: "game.symbaroum.macros.resetTemporaryCorruption();",
 				// A25 F11 (Rudolf, 23.10.): ice-aura icon for the corruption
@@ -1323,6 +1328,18 @@ export class SymbaroumMacros {
 				...(def.ownership != null ? { "ownership.default": def.ownership } : {}),
 			});
 		}
+		/* NAGENDE KORRUPTION v1.1 (Rudolfs Entscheidung F2, Punkt 3): Das
+		 * Reset-Utility heisst jetzt "Korruption zuruecksetzen" (neuer
+		 * Checkbox-Umfang). Bestehende Welt-Makros mit dem exakten Alt-
+		 * Namen werden einmalig nachbenannt - create-once legt nie neu
+		 * an; MANUELL umbenannte Makros (anderer Name) bleiben unberuehrt. */
+		const resetCommand = "game.symbaroum.macros.resetTemporaryCorruption();";
+		const resetMacro = game.macros.find((m) => m.command === resetCommand);
+		const resetName = game.i18n.localize("MACRO.RESET_CORRUPTION_NAME");
+		const oldResetName = game.i18n.localize("MACRO.RESET_CORRUPTION_OLD_NAME");
+		if (resetMacro && resetName && resetMacro.name === oldResetName && resetMacro.name !== resetName) {
+			await resetMacro.update({ name: resetName });
+		}
 	}
 
 	/**********************************************
@@ -1435,20 +1452,74 @@ export class SymbaroumMacros {
 			ui.notifications.warn(game.i18n.localize("MACRO.GM_ONLY"));
 			return;
 		}
+		/* NAGENDE KORRUPTION v1.1 (Punkt 3, Rudolfs Wunsch): Auswahl-
+		 * Dialog VOR der Token-Auswahl - "Temporaere Korruption" default
+		 * gesetzt, "Nagende Korruption" default leer; nur Gewaehltes
+		 * wird auf 0 gesetzt. Beim Nagend-Reset verfallen ZUSAETZLICH
+		 * die faelligen Proben des Tokens (Rudolfs Entscheidung F1).
+		 * Formularwerte NUR im Button-Callback (DialogV2.wait loest
+		 * erst nach dem Schliessen auf, Bergen-Muster). */
+		const apply = { temporary: true, nagend: false };
+		const dialogAction = await foundry.applications.api.DialogV2.wait({
+			window: { title: game.i18n.localize("MACRO.RESET_DIALOG_TITLE") },
+			classes: ["symb-dialog", "modern-dialog", "modern-theme-dark"],
+			position: { width: 440 },
+			content: `<div>
+  <div style="margin-bottom:0.4rem;"><label style="display:block;"><input type="checkbox" id="reset-temporary" checked> ${game.i18n.localize("MACRO.RESET_CHECK_TEMPORARY")}</label></div>
+  <div><label style="display:block;"><input type="checkbox" id="reset-nagend"> ${game.i18n.localize("MACRO.RESET_CHECK_NAGEND")}</label></div>
+</div>`,
+			buttons: [
+				{
+					action: "apply",
+					label: game.i18n.localize("BUTTON.CONFIRM"),
+					default: true,
+					callback: (event, button, dialog) => {
+						const root = dialog?.element ?? event?.target?.closest("dialog") ?? document;
+						apply.temporary = !!root.querySelector("#reset-temporary")?.checked;
+						apply.nagend = !!root.querySelector("#reset-nagend")?.checked;
+					},
+				},
+				{ action: "cancel", label: game.i18n.localize("BUTTON.CANCEL") },
+			],
+		});
+		if (dialogAction !== "apply") return;
+		if (!apply.temporary && !apply.nagend) {
+			ui.notifications.info(game.i18n.localize("MACRO.RESET_NOTHING_SELECTED"));
+			return;
+		}
 		const tokens = await this.selectGMUtilityTokens("MACRO.RESET_CORRUPTION_NAME");
 		if (!tokens) return;
 		if (tokens.length === 0) {
 			ui.notifications.info(game.i18n.localize("MACRO.RESET_NO_TOKENS"));
 			return;
 		}
-		let reset = 0;
+		let tempReset = 0;
+		let nagendReset = 0;
+		/* Faellige Proben loeschen sich MIT dem Nagend-Reset (F1): die
+		 * pending-Map wird EINMAL am Ende zurueckgeschrieben, nie je
+		 * Token (Kopie-Schutz wie getNagendPending). */
+		const pending = apply.nagend ? { ...getNagendPending() } : null;
 		for (const token of tokens) {
 			const actor = token.actor;
 			if (!actor?.system?.health?.corruption) continue;
-			await actor.update({ "system.health.corruption.temporary": 0 });
-			reset++;
+			if (apply.temporary) {
+				await actor.update({ "system.health.corruption.temporary": 0 });
+				tempReset++;
+			}
+			if (apply.nagend) {
+				/* Direkte Feldbuchung (bewusst NICHT ueber die cor-
+				 * ruptionChange-Senke: purer Reset, keine Nagend-first-
+				 * Abbaulogik, keine Schwellenkarte); der Chip raeumt
+				 * sich ueber den updateActor-Waechter selbst ab. */
+				await actor.update({ "system.health.corruption.longterm": 0 });
+				if (pending) pending[actor.id] = 0;
+				nagendReset++;
+			}
 		}
-		ui.notifications.info(game.i18n.format("MACRO.RESET_CORRUPTION_DONE", { count: reset }));
+		if (pending) await game.settings.set("symbaroum", "nagendPending", pending);
+		ui.notifications.info(
+			game.i18n.format("MACRO.RESET_CORRUPTION_DONE", { tempCount: tempReset, nagCount: nagendReset })
+		);
 	}
 
 	/**********************************************
@@ -1495,7 +1566,22 @@ export class SymbaroumMacros {
 				return `<option value="${ref}"${ref === "strong" ? " selected" : ""}>${label}</option>`;
 			})
 			.join("");
-		const opts = { amount: 1, unit: "day", attribute: "strong" };
+		/* NAGENDE KORRUPTION v1.1 (Punkt 4, Rudolfs Freigabe "Zwei
+		 * Eigenschaften zum Widerstehen"): optionale ZWEITE gepruefte
+		 * Eigenschaft - Leer-Option default, RAW-Wahlmuster "Scharfsinn
+		 * oder Aufmerksamkeit - der Charakter entscheidet" (APG A9-1);
+		 * gesetzt zeigt die Karte beide Zielwerte mit je einer Wuerfel-
+		 * Taste. */
+		const attr2Options =
+			`<option value="" selected>${game.i18n.localize("NAGEND.ATTRIBUTE2_NONE")}</option>` +
+			attributes
+				.map((ref) => {
+					const key = game.symbaroum.config?.attributeLabels?.[ref];
+					const label = key ? game.i18n.localize(key) : ref;
+					return `<option value="${ref}">${label}</option>`;
+				})
+				.join("");
+		const opts = { amount: 1, unit: "day", attribute: "strong", attribute2: "" };
 		const action = await foundry.applications.api.DialogV2.wait({
 			window: { title: game.i18n.localize("NAGEND.DIALOG_TITLE") },
 			classes: ["symb-dialog", "modern-dialog", "modern-theme-dark"],
@@ -1505,8 +1591,10 @@ export class SymbaroumMacros {
   <input type="number" id="nagend-amount" value="1" min="1" step="1" style="width:6rem;"></div>
   <div style="margin-bottom:0.6rem;"><label style="display:block;margin-bottom:0.25rem;">${game.i18n.localize("NAGEND.UNIT_LABEL")}</label>
   <select id="nagend-unit" style="width:100%;">${unitOptions}</select></div>
-  <div><label style="display:block;margin-bottom:0.25rem;">${game.i18n.localize("NAGEND.ATTRIBUTE_LABEL")}</label>
+  <div style="margin-bottom:0.6rem;"><label style="display:block;margin-bottom:0.25rem;">${game.i18n.localize("NAGEND.ATTRIBUTE_LABEL")}</label>
   <select id="nagend-attribute" style="width:100%;">${attrOptions}</select></div>
+  <div><label style="display:block;margin-bottom:0.25rem;">${game.i18n.localize("NAGEND.ATTRIBUTE2_LABEL")}</label>
+  <select id="nagend-attribute2" style="width:100%;">${attr2Options}</select></div>
 </div>`,
 			buttons: [
 				{
@@ -1520,6 +1608,7 @@ export class SymbaroumMacros {
 						opts.amount = Math.max(1, Math.round(Number(root.querySelector("#nagend-amount")?.value ?? 1)) || 1);
 						opts.unit = root.querySelector("#nagend-unit")?.value ?? "day";
 						opts.attribute = root.querySelector("#nagend-attribute")?.value ?? "strong";
+						opts.attribute2 = root.querySelector("#nagend-attribute2")?.value ?? "";
 					},
 				},
 				{ action: "cancel", label: game.i18n.localize("BUTTON.CANCEL") },
@@ -1529,6 +1618,7 @@ export class SymbaroumMacros {
 		await game.settings.set("symbaroum", "nagendAmount", opts.amount);
 		await game.settings.set("symbaroum", "nagendUnit", opts.unit);
 		await game.settings.set("symbaroum", "nagendAttribute", opts.attribute);
+		await game.settings.set("symbaroum", "nagendAttribute2", opts.attribute2 || "");
 		/* Anker = AKTUELLE Weltzeit: die erste Probe faellt erst nach einem
 		 * VOLLEN Intervall (Konzept-Entscheidung). */
 		await game.settings.set("symbaroum", "nagendAnchor", Number(game.time?.worldTime ?? 0) || 0);

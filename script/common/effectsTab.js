@@ -429,12 +429,22 @@ export function buildEffectRow(effect, localize, resolvers = {}) {
 	if (flagData?.nagend) {
 		const nagendPoints = Number(flagData.nagend.points);
 		if (Number.isFinite(nagendPoints)) {
+			const nagendAttr = flagData.nagend.attribute ? resolveAttribute(String(flagData.nagend.attribute)) : '';
+			/* v1.1 (Punkt 4): zweite Eigenschaft gesetzt = Unterzeile
+			 * "A oder B" (RAW-Wahlmuster APG A9-1), sonst die Bestands-
+			 * Unterzeile bzw. nur die Punktzahl. */
+			const nagendAttr2 = flagData.nagend.attribute2 ? resolveAttribute(String(flagData.nagend.attribute2)) : '';
 			subParts.push(
-				flagData.nagend.attribute
-					? localize('NAGEND.EFFECTS_SUBLINE')
-							.replace('{attribute}', resolveAttribute(String(flagData.nagend.attribute)))
+				nagendAttr && nagendAttr2
+					? localize('NAGEND.EFFECTS_SUBLINE_DUAL')
+							.replace('{attribute1}', nagendAttr)
+							.replace('{attribute2}', nagendAttr2)
 							.replace('{points}', String(nagendPoints))
-					: localize('NAGEND.EFFECTS_SUBLINE_NOATTR').replace('{points}', String(nagendPoints))
+					: nagendAttr
+						? localize('NAGEND.EFFECTS_SUBLINE')
+								.replace('{attribute}', nagendAttr)
+								.replace('{points}', String(nagendPoints))
+						: localize('NAGEND.EFFECTS_SUBLINE_NOATTR').replace('{points}', String(nagendPoints))
 			);
 		}
 	}
@@ -494,8 +504,12 @@ export function buildEffectsContext(effects, options = {}) {
 		/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.): der
 		   Nagend-Chip ist NUR durch die SL entfernbar (Spieler sehen
 		   reine Anzeige; dazu der preDeleteActiveEffect-Hard-Guard in
-		   hooks.js gegen jegliche Nicht-GM-Loeschpfade). */
-		if (row.statusId === 'nagend') row.removable = !!(isGM && canRemove);
+		   hooks.js gegen jegliche Nicht-GM-Loeschpfade).
+		   v1.1 (Punkt 1): Der Chip ist STATUSLOS (kein Token-Symbol) -
+		   das Gate haengt zusaetzlich am flagData-Snapshot statt nur
+		   an der Status-Id; LEGACY-Chips mit statusId 'nagend' bleiben
+		   abgedeckt. */
+		if (row.statusId === 'nagend' || readFlagData(effect)?.nagend) row.removable = !!(isGM && canRemove);
 		rows.push(row);
 	}
 	return {

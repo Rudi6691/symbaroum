@@ -214,6 +214,19 @@ export function registerTravelSettings() {
 		default: 'strong',
 		config: false,
 	});
+	// NAGENDE KORRUPTION v1.1 (Punkt 4, Rudolfs Freigabe "Zwei Eigen-
+	// schaften zum Widerstehen"): optionale ZWEITE gepruefte Eigen-
+	// schaft. RAW-Anker APG A9-1: Wahlmuster "Scharfsinn oder Aufmerk-
+	// samkeit - der Charakter entscheidet" (steht im selben Anhang beim
+	// Nachbar-Effekt "Verseuchtes Land"). Leer = heutiges Verhalten
+	// (eine Eigenschaft); gesetzt = die Karte zeigt beide Zielwerte
+	// mit je einer Wuerfel-Taste, gewaehlt wird je Probe-Ausloesung.
+	game.settings.register('symbaroum', 'nagendAttribute2', {
+		scope: 'world',
+		type: String,
+		default: '',
+		config: false,
+	});
 	game.settings.register('symbaroum', 'nagendAnchor', {
 		scope: 'world',
 		type: Number,
@@ -1025,12 +1038,21 @@ export function nagendConfigLabel() {
 	}[unit] ?? 'NAGEND.UNIT_DAY';
 	const attrKey = game.symbaroum.config?.attributeLabels?.[attribute] ?? null;
 	const attrLabel = attrKey ? L(attrKey) : attribute;
+	/* v1.1 (Punkt 4): zweite Eigenschaft im Label ("A oder B"), nur wenn
+	 * gesetzt (leer = heutiges Verhalten mit einer Eigenschaft). */
+	const attribute2 = game.settings.get('symbaroum', 'nagendAttribute2') ?? '';
+	if (attribute2) {
+		const attr2Key = game.symbaroum.config?.attributeLabels?.[attribute2] ?? null;
+		const attr2Label = attr2Key ? L(attr2Key) : attribute2;
+		return `${amount} ${L(unitKey)} · ${attrLabel} oder ${attr2Label}`;
+	}
 	return `${amount} ${L(unitKey)} · ${attrLabel}`;
 }
 
-/** Lokalisiertes Eigenschafts-Label der geprüften Eigenschaft. */
-function nagendAttributeLabel() {
-	const attribute = game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong';
+/** Lokalisiertes Eigenschafts-Label (v1.1: optionale Ref-Parameterin,
+ *  Default die erste gepruefte Eigenschaft). */
+function nagendAttributeLabel(ref) {
+	const attribute = ref || (game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong');
 	const attrKey = game.symbaroum.config?.attributeLabels?.[attribute] ?? null;
 	return attrKey ? L(attrKey) : attribute;
 }
@@ -1061,15 +1083,26 @@ async function nagendWhisperTargets(actor) {
 async function postNagendProbeCard(actor, pendingTotal) {
 	const attribute = game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong';
 	const attrTotal = Number(actor.system?.attributes?.[attribute]?.total ?? 0) || 0;
+	/* v1.1 (Punkt 4): zweite Eigenschaft gesetzt = Karte mit BEIDEN
+	 * Zielwerten, je Zeile eine eigene Wuerfel-Taste (Wahl je Probe-
+	 * Ausloesung, RAW "der Charakter entscheidet"); leer = heutige
+	 * Ein-Eigenschaften-Karte. Gleiche Eigenschaft doppelt gewaehlt =
+	 * still die Ein-Eigenschaften-Karte (keine sinnlose Doppel-Taste). */
+	const attribute2 = game.settings.get('symbaroum', 'nagendAttribute2') ?? '';
+	const attr2Total = attribute2 ? Number(actor.system?.attributes?.[attribute2]?.total ?? 0) || 0 : 0;
+	const dual = !!attribute2 && attribute2 !== attribute;
+	const content = dual
+		? `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${F('NAGEND.CARD_REQUEST_CHOOSE', { name: actor.name, count: pendingTotal })}</p><p>${F('NAGEND.CARD_TARGET_LINE', { attribute: nagendAttributeLabel(), target: attrTotal })} <button class="nagend-probe" data-nagend-probe="${actor.id}" data-nagend-attr="${attribute}">${L('NAGEND.CARD_BUTTON')}</button></p><p>${F('NAGEND.CARD_TARGET_LINE', { attribute: nagendAttributeLabel(attribute2), target: attr2Total })} <button class="nagend-probe" data-nagend-probe="${actor.id}" data-nagend-attr="${attribute2}">${L('NAGEND.CARD_BUTTON')}</button></p></div></div></div>`
+		: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${F('NAGEND.CARD_REQUEST', {
+				name: actor.name,
+				count: pendingTotal,
+				attribute: nagendAttributeLabel(),
+				target: attrTotal,
+			})}</p><p><button class="nagend-probe" data-nagend-probe="${actor.id}">${L('NAGEND.CARD_BUTTON')}</button></p></div></div></div>`;
 	await ChatMessage.create({
 		user: game.user.id,
 		speaker: ChatMessage.getSpeaker({ alias: L('NAGEND.CARD_ALIAS'), actor: actor.id }),
-		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${F('NAGEND.CARD_REQUEST', {
-			name: actor.name,
-			count: pendingTotal,
-			attribute: nagendAttributeLabel(),
-			target: attrTotal,
-		})}</p><p><button class="nagend-probe" data-nagend-probe="${actor.id}">${L('NAGEND.CARD_BUTTON')}</button></p></div></div></div>`,
+		content,
 		whisper: await nagendWhisperTargets(actor),
 		flags: { [FLAG_SCOPE]: { nagendCard: true } },
 	});
@@ -1081,7 +1114,7 @@ async function postNagendProbeCard(actor, pendingTotal) {
  *  Intervall (eine Probe je Intervall, RAW-Verallgemeinerung). Misserfolg
  *  = +1 NAGEND (longterm), SCHWELLEN-KARTE feuert (checkCorruption-
  *  Threshold, Muster GM-Apply-Pfad). Besitzer ODER GM duerfen wuerfeln. */
-export async function rollNagendProbes(actor) {
+export async function rollNagendProbes(actor, attributeRef) {
 	if (!actor) return;
 	const pending = { ...getNagendPending() };
 	const count = Number(pending[actor.id]) || 0;
@@ -1094,7 +1127,10 @@ export async function rollNagendProbes(actor) {
 	 * Proben mehr und meldet still ueber die Notification. */
 	pending[actor.id] = 0;
 	await game.settings.set('symbaroum', 'nagendPending', pending);
-	const attribute = game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong';
+	/* v1.1 (Punkt 4): gewaehlte Eigenschaft (data-nagend-attr der Karte),
+	 * Rueckfall die erste gepruefte Eigenschaft; der Wurf-Schwarm nutzt
+	 * EINheitlich die gewaehlte Eigenschaft (Wahl je Ausloesung). */
+	const attribute = attributeRef || (game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong');
 	const attrTotal = Number(actor.system?.attributes?.[attribute]?.total ?? 0) || 0;
 	const lines = [];
 	let failures = 0;
@@ -1170,25 +1206,68 @@ export async function handleNagendSweep(worldTime) {
 
 const nagendChipSyncInFlight = new Map();
 
+/* NAGENDE KORRUPTION v1.1 (Punkt 1, Rudolfs Entscheidung: kein Token-
+ * Symbol, der Effekt-Tab-Chip genuegt): Matcher auf das flagData-
+ * Snapshot statt auf die Status-Id - der Chip traegt KEINE statuses
+ * mehr, Foundry zeigt damit KEIN Symbol am Token. LEGACY-Chips der v1
+ * (statuses 'nagend', mit Token-Symbol) laufen im Matcher weiter mit
+ * und werden beim Sync-Durchlauf ersetzt (Loeschung + statuslose
+ * Neuanlage im selben Lauf, Migration im Flug). */
+function collectNagendChips(actor) {
+	return (actor.effects ?? []).filter((eff) => {
+		if (eff?.statuses?.has?.('nagend') === true) return true;
+		const flagData = eff?.getFlag?.('symbaroum', 'flagData') ?? eff?.flagData ?? null;
+		return !!flagData?.nagend;
+	});
+}
+
 /** Ein Chip-Sync-Durchlauf (Lock/Nachlauf, Muster syncTravelConditionChips). */
 async function runNagendChipSync(actor) {
 	const longterm = Math.max(0, Number(actor.system?.health?.corruption?.longterm ?? 0) || 0);
-	const attribute = isNagendActive() ? game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong' : null;
-	const matches = collectStatusEffects(actor, 'nagend');
+	const active = isNagendActive();
+	const attribute = active ? game.settings.get('symbaroum', 'nagendAttribute') ?? 'strong' : null;
+	/* v1.1 (Punkt 4): zweite Eigenschaft nur bei AKTIVER Mechanik im
+	 * Snapshot (Unterzeile "A oder B"), sonst null wie attribute. */
+	const attribute2 = active ? game.settings.get('symbaroum', 'nagendAttribute2') ?? '' : null;
+	const matches = collectNagendChips(actor);
 	if (longterm >= 1) {
-		/* Genau EINEN behalten: Bestands-Duplikate abraeumen (Befund-1a-
-		 * Muster der Reise-Chips). */
-		for (let i = 1; i < matches.length; i++) await matches[i]?.delete?.();
-		const kept = matches[0] ?? null;
-		const snapshot = { nagend: { attribute, points: longterm } };
+		/* LEGACY-Abraum (v1-Chips mit statuses 'nagend') haben ein Token-
+		 * Symbol - loeschen; der statuslose Nachfolger entsteht im selben
+		 * Durchlauf. Genau EINEN statuslosen behalten: Bestands-Duplikate
+		 * abraeumen (Befund-1a-Muster der Reise-Chips). */
+		for (const eff of matches) {
+			if (eff?.statuses?.has?.('nagend') === true) await eff?.delete?.();
+		}
+		const flagMatches = matches.filter((eff) => eff?.statuses?.has?.('nagend') !== true);
+		for (let i = 1; i < flagMatches.length; i++) await flagMatches[i]?.delete?.();
+		const kept = flagMatches[0] ?? null;
+		const snapshot = { nagend: { attribute, attribute2: attribute2 || null, points: longterm } };
 		if (!kept) {
-			await actor.addCondition?.('nagend', snapshot);
+			/* Anlage OHNE Status (kein Token-Symbol): direkt anlegen,
+			 * NICHT ueber addCondition - das wuerde statuses = ['nagend']
+			 * setzen und das Token-Symbol zurueckbringen. Name/Icon aus
+			 * CONDITION.NAGEND lokalisiert (Grossbuchstaben-Guertel wie
+			 * addCondition), KEINE duration (engine-managed, Elixiere-
+			 * v1.4-Muster), flagData-Snapshot wie bisher. */
+			const chipLabel = L('CONDITION.NAGEND')?.replace(/(^\w{1})|(\s+\w{1})/g, (letter) => letter.toUpperCase());
+			await actor.createEmbeddedDocuments?.('ActiveEffect', [
+				{
+					name: chipLabel || 'Nagend',
+					img: 'icons/svg/ice-aura.svg',
+					flags: { [game.system.id ?? 'symbaroum']: { flagData: snapshot } },
+				},
+			]);
 		} else {
-			/* Punktzahl/Eigenschaft idempotent aktuell halten - nur bei
+			/* Punktzahl/Eigenschaften idempotent aktuell halten - nur bei
 			 * Abweichung schreiben (kein Schreib-Sturm). */
 			const current = kept.getFlag?.('symbaroum', 'flagData') ?? kept?.flagData ?? null;
 			const cur = current?.nagend ?? null;
-			if (!cur || cur.attribute !== snapshot.nagend.attribute || Number(cur.points) !== longterm) {
+			if (
+				!cur ||
+				cur.attribute !== snapshot.nagend.attribute ||
+				cur.attribute2 !== snapshot.nagend.attribute2 ||
+				Number(cur.points) !== longterm
+			) {
 				await kept.update?.({ 'flags.symbaroum.flagData': snapshot });
 			}
 		}
@@ -2661,7 +2740,17 @@ export async function setupTravelRuntime() {
 				const actor = game.actors.get(btn.dataset.nagendProbe);
 				if (!actor) return;
 				if (!game.user.isGM && !actor.isOwner) return;
-				await rollNagendProbes(actor);
+				/* v1.1 (Punkt 2, Rudolfs Wunsch): Nach dem Klick ver-
+				 * schwindet die Anfrage-Karte KOMPLETT (Muster hunger-
+				 * Request/nightmaresRequest, Loeschung VOR dem Wurf).
+				 * Besonderheit: Die Karte gehoert dem GM-Client (Sweep
+				 * laeuft dort), ein Spieler-Besitzer darf fremde Nach-
+				 * richten nicht loeschen - dann laeuft der Wurf trotzdem
+				 * und die Taste verschwindet lokal (btn.remove, Prae-
+				 * zedenz travelApply). */
+				if (message.canDelete) await message.delete();
+				else btn.remove();
+				await rollNagendProbes(actor, btn.dataset.nagendAttr || null);
 			});
 		});
 	});

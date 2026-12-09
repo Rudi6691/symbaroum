@@ -841,21 +841,6 @@ SYMBAROUM.systemConditionEffects = [
     icon: "icons/containers/kitchenware/goblet-worn-white.webp",
   },
   {
-    // NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12., Fahrtenbuch
-    // "NAGENDE-KORRUPTION-KONZEPT FESTGEZIEGT"): Effekt-CHIP "Nagende
-    // Korruption" im Effekte-Tab (SC + NSC) - travel.js syncNagend-
-    // ConditionChip legt/aktualisiert/entfernt ihn als Waechter auf
-    // longterm-Aenderung (Muster hungern/duersten), das Feld bleibt die
-    // Quelle der Wahrheit. NUR die SL darf den Chip loeschen (X-Button-
-    // Gate effectsTab.js + preDeleteActiveEffect-Hard-Guard hooks.js).
-    // Icon = das bestehende Korruptions-Icon des Systems (A25-F11-
-    // Praezedenz ice-aura.svg, erprobtes Kern-Asset, canvas-tauglich).
-    id: "nagend",
-    label: "CONDITION.NAGEND",
-    name: "CONDITION.NAGEND",
-    icon: "icons/svg/ice-aura.svg",
-  },
-  {
     // MM-Paket 1 v1.1 (Rudolfs Testrunde, Antwort auf Bewertungsfrage 3):
     // "Zwei Chancen zu scheitern" des Laehmenden Gifts wird als MISSGUNST
     // abgebildet, nicht mehr als Benommen-Malus: die Condition-traegende

@@ -2394,7 +2394,12 @@ Hooks.on('updateActor', (actor, changed) => {
    versuch (Effekte-Panel, API, Makro) wird geblockt und verwarnt. Die
    eigene Sync (aktiver GM) laeuft frei. */
 Hooks.on('preDeleteActiveEffect', (ae) => {
-	if (!ae?.statuses?.has?.('nagend')) return;
+	/* NAGENDE KORRUPTION v1.1 (Punkt 1): Der Chip traegt keine Status-Id
+	   mehr (statuslos, KEIN Token-Symbol) - der Guard erkennt ihn zu-
+	   saetzlich ueber das flagData-Snapshot; LEGACY-Chips der v1 mit
+	   statuses 'nagend' bleiben abgedeckt. */
+	const nagendFlagData = ae?.getFlag?.('symbaroum', 'flagData') ?? ae?.flagData ?? null;
+	if (!ae?.statuses?.has?.('nagend') && !nagendFlagData?.nagend) return;
 	if (game.user.isGM) return;
 	ui.notifications.warn(game.i18n.localize('NAGEND.DELETE_GM_ONLY'));
 	return false;
