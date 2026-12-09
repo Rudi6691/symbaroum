@@ -904,8 +904,6 @@
   "SYMBAROUM.OPTIONAL_NPC_ATTACKS_HINT": "Advertencia: el sistema hace todo lo posible para procesar esto, pero no puede integrar algunos rasgos / habilidades que son situacionales o complejos.",
   "SYMBAROUM.OPTIONAL_ENHANCEDDEATHSAVEBONUS": "La bonifiguración de salvación de Muerte aplica por crítico",
   "SYMBAROUM.OPTIONAL_ENHANCEDDEATHSAVEBONUS_HINT": "Cualquier bonificación de salvación de muerte se aplica a las probabilidades de éxito crítico, es decir, mejora o elimina la probabilidad de éxito crítico de las salvaciones de muerte",
-  "SYMBAROUM.OPTIONAL_ALLROLLSDICESONICE": "Dice so Nice module en todas las tiradas",
-  "SYMBAROUM.OPTIONAL_ALLROLLSDICESONICE_HINT": "Cuando se añade el módulo Dice so Nice y se activa la opción Enhanced Combat, se pueden lanzar muchos dados al mismo tiempo en la pantalla. Por defecto, sólo se mostrará la tirada de acción del d20 base. Marca esta opción si prefieres que se muestren todos los dados (daño, veneno, etc).",
   "SYMBAROUM.OPTIONAL_SHOWLOCALLANGPACK": "Mostrar solo el compedium de lenguaje local",
   "SYMBAROUM.OPTIONAL_SHOWLOCALLANGPACK_HINT": "Sólo mostrará el compendio de idiomas que coincida con el idioma elegido y el compendio de macros y sistemas en inglés",
   "SYMBAROUM.OPTIONAL_SHOWENGLISHPACKS": "Incluir todo el compendio de inglés con el idioma elegido",

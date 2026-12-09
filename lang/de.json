@@ -1917,8 +1917,6 @@
   "SYMBAROUM.OPTIONAL_NPC_ATTACKS_HINT": "Warnung: Das System kann die Berechnungen bei komplexen Kombinationen von Merkmalen eventuell nicht fehlerfrei darstellen.",
   "SYMBAROUM.OPTIONAL_ENHANCEDDEATHSAVEBONUS": "Bonusse/Malusse auf Todesproben wirken sich auf den kritischen Erfolg aus.",
   "SYMBAROUM.OPTIONAL_ENHANCEDDEATHSAVEBONUS_HINT": "Das System erkennt bei Aktivierung dieser Option auch dann das maximale/minimale Würfelergebnis an, wenn das Würfelergebnis durch statische Modifikatoren, z.B. +1, beeinflusst wurde.",
-  "SYMBAROUM.OPTIONAL_ALLROLLSDICESONICE": "Dice so Nice Modul animiert alle Würfe",
-  "SYMBAROUM.OPTIONAL_ALLROLLSDICESONICE_HINT": "Wenn das Dice so Nice Modul aktiviert wurde, werden mit dieser Option nicht nur Proben mit dem W20, sondern auch alle Proben und Schadenswürfel in 3D animiert.",
   "SYMBAROUM.OPTIONAL_SHOWLOCALLANGPACK": "Zeige nur das Kompendium der ausgewählten Sprache",
   "SYMBAROUM.OPTIONAL_SHOWLOCALLANGPACK_HINT": "Blendet alle Kompendien des Systems aus, die nicht zur deutschen Übersetzung gehören, außer dem Makro&System-Kompendium.",
   "SYMBAROUM.OPTIONAL_SHOWENGLISHPACKS": "Zeige das englischsprachige Kompendium an",

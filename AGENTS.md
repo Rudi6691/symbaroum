@@ -193,4 +193,40 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Unit-Test (TDD), greifbare Regeln zusätzlich als statische Checks in
   scripts/validate.mjs. Konventionsbruch aus einer Testrunde = roter
   Testpunkt = Bewertungsfrage.
+
+## 7. Struktur: Pakete, Kerne, Fassaden
+
+(verbindlich; von Rudolf gebilligt in der Architektur-Runde nach MM-3 v1.4)
+
+- NACH FUNKTION WIEDERVERWENDEN, NACH THEMA LIEFERN: Die Funktionsschicht
+  (item.js, hooks.js, actor.js, roll.js, config.js) bleibt die Heimat der
+  wiederverwendbaren Maschinen. Neue Pakete werden nach THEMEN geliefert:
+  Ein Paket = ein eigener Block (mm3.js fuer MM-3, mm4.js fuer MM-4,
+  mm5.js fuer MM-5), nicht verstreute Einzelaenderungen.
+- MASCHINEN MITNEHMEN, NICHT KOPIEREN: Ein Paket, das bestehende Maschinen
+  braucht (Schadenspipeline, Dialog-Rezepte, Zonengeruest), zieht die
+  Funktionen aus item.js/aoe.js mit, statt sie zu duplizieren. In item.js
+  bleiben duenne Dispatcher-Cases zurueck (Muster preDialogRootwall-
+  Direct). Das gilt auch fuer aoe.js: Anpassungen nur bei Anlass.
+- HOOKS INS PAKET: Neue Hook-Handler registriert das Paket in seiner
+  eigenen Datei (registerMm3Hooks-Muster), hooks.js wird nicht
+  planlos weiter aufgeblaehnt.
+- KEIN TYPSPLIT: Aufteilung der Funktionsschicht nach Item-Typen
+  (weapon.js, armor.js usw.) ist VERWORFEN. Waffe/Ruestung sind nur ein
+  kleiner Teil der item.js-Logik; ein Typsplit zerfasert die Schicht,
+  ohne die grossen Dateien spuerbar zu entlasten.
+- KERN-EXTRAKTION NUR BEI ANLASS, MIT FASSADE: Eine Kern-Datei (z. B.
+  damage.js) entsteht nur bei konkretem Anlass (neuer Verbraucher oder
+  Ueberlaenge), nie prophylaktisch. Dabei bleibt item.js Fassade: Sie
+  re-exportiert die verschobenen Exporte, damit die Importer und die
+  Specs, die item.js als Text mit statischen Ankern lesen, unberuehrt
+  bleiben.
+- SCHWELLE RUNG 2000 ZEILEN: Liegt ein Themenblock deutlich ueber rund
+  2000 Zeilen, wird INNERHALB des Pakets gesplittet (z. B. mm4-x.js
+  neben mm4.js), das Themenprinzip bleibt.
+- KEIN BIG-BANG, AUFTEILUNG = UMSETZUNG: Die grossen Bloecke (item.js,
+  hooks.js, aoe.js) werden nicht im Zug umgebaut. Jede Aufteilung ist
+  eine UMSETZUNG und braucht Rudolfs explizite Freigabe wie das
+  Bau-Gate (Abschnitt 1); eine Antwort in einer Auswahlrunde ist keine
+  Freigabe, eine Freigabe gilt einmal fuer den vereinbarten Umfang.
   

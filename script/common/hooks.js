@@ -1061,9 +1061,21 @@ Hooks.on('preDeleteActiveEffect', async (ae) => {
 });
 
 Hooks.once('diceSoNiceReady', (dice3d) => {
-	dice3d.addSystem({ id: 'symbaroum', name: 'Symbaroum' }, 'preferred');
-	dice3d.addColorset(
-		{
+	// DSN-Schnittstelle v1 (Zwischenthema vor MM-4): Registrierung ohne
+	// den unter DSN 6.x nur noch als Legacy markierten 'preferred'-Modus.
+	// Feature-Gate statt Versionsvergleich: Die Rollen-API existiert nur
+	// in der reinen V14-Linie (6.x); die 13er-Linie (5.x, laeuft vereinzelt
+	// noch auf Foundry 14) kennt nur 'preferred'.
+	if (typeof dice3d.addRole === 'function') {
+		// Dice So Nice 6.x: System-Default als 'basic'-Rollen-Default via
+		// roleDefaults, Farbthema via addRole - beide je 1:1 zum internen
+		// Legacy-Uebersetzungspfad ab v6, aber ohne den Legacy-Aufruf.
+		dice3d.addSystem({
+			id: 'symbaroum',
+			name: 'Symbaroum',
+			roleDefaults: { basic: { global: { system: 'symbaroum' } } }
+		});
+		dice3d.addColorset({
 			name: 'Symbaroum',
 			description: 'Symbaroum',
 			category: 'Symbaroum',
@@ -1071,10 +1083,32 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 			background: '#d6b076',
 			outline: '#3b3832',
 			texture: 'stars',
-			edge: '#211f19',
-		},
-		'preferred'
-	);
+			edge: '#211f19'
+		});
+		dice3d.addRole(
+			{ id: 'basic', defaults: { global: { colorset: 'Symbaroum' } } },
+			{ package: 'symbaroum' }
+		);
+		// Eigene Symbaroum-Presets gibt es bislang nicht; der Aufruf
+		// haelt den Erstwurf lagfrei, sobald welche registriert sind.
+		dice3d.preloadPresets('symbaroum');
+	} else {
+		// Dice So Nice 5.x: 'preferred' ist dort der native Modus.
+		dice3d.addSystem({ id: 'symbaroum', name: 'Symbaroum' }, 'preferred');
+		dice3d.addColorset(
+			{
+				name: 'Symbaroum',
+				description: 'Symbaroum',
+				category: 'Symbaroum',
+				foreground: '#e9e7c5',
+				background: '#d6b076',
+				outline: '#3b3832',
+				texture: 'stars',
+				edge: '#211f19'
+			},
+			'preferred'
+		);
+	}
 });
 
 Hooks.on('combatStart', async (combat, ...args) => {

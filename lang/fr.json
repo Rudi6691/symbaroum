@@ -932,8 +932,6 @@
   "SYMBAROUM.OPTIONAL_NPC_ATTACKS_HINT": "Cochez pour afficher les attaques multiples dans la case de dégâts des armes de la feuille de personnage des PNJs. Avertissement: Ces calculs sont indicatifs et ne prennent pas en compte certains talents / traits au mécanismes complexes ou situationnels.",
   "SYMBAROUM.OPTIONAL_ENHANCEDDEATHSAVEBONUS": "Critiques du test de Mort incluent bonus",
   "SYMBAROUM.OPTIONAL_ENHANCEDDEATHSAVEBONUS_HINT": "Appliquer le bonus / malus du test de Mort pour déterminer s’il s’agit d’un critique.",
-  "SYMBAROUM.OPTIONAL_ALLROLLSDICESONICE": "Tous les jets avec le module DsN",
-  "SYMBAROUM.OPTIONAL_ALLROLLSDICESONICE_HINT": "Lorsque le module Dice so Nice est installé et que l’option Combats accélérés est activée, il arrive que beaucoup de dés soient affichés en même temps sur l’écran. Pour plus de lisibilité, activer cette option n’affichera que le dé d’action (d20) et pas les autres (dégâts, poison, etc).",
   "SYMBAROUM.OPTIONAL_SHOWLOCALLANGPACK": "Show only local language compendium",
   "SYMBAROUM.OPTIONAL_SHOWLOCALLANGPACK_HINT": "Will only show language compendium that matches your chosen language and the english macro & system compendium",
   "SYMBAROUM.OPTIONAL_SHOWENGLISHPACKS": "Include all english compendium with the chosen language",

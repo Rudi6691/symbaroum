@@ -933,8 +933,6 @@
   "SYMBAROUM.OPTIONAL_NPC_ATTACKS_HINT": "Aviso: o sistema tenta o seu melhor para processar isso, mas não pode integrar alguns traços / habilidades que são situacionais ou complexas.",
   "SYMBAROUM.OPTIONAL_ENHANCEDDEATHSAVEBONUS": "Bônus de teste de morte se aplica a crítico",
   "SYMBAROUM.OPTIONAL_ENHANCEDDEATHSAVEBONUS_HINT": "Qualquer bônus de teste de morte se aplica às chances de sucesso crítico, ou seja, melhora ou remove a chance de sucesso crítico em testes de morte",
-  "SYMBAROUM.OPTIONAL_ALLROLLSDICESONICE": "Módulo Dice so Nice em todas as rolagens",
-  "SYMBAROUM.OPTIONAL_ALLROLLSDICESONICE_HINT": "Quando o módulo Dice so Nice é adicionado e a opção de Combate Aprimorado está habilitada, muitos dados podem ser lançados ao mesmo tempo na tela. Por padrão, apenas a rolagem de ação base de d20 será exibida. Marque esta opção se preferir que todos os dados sejam exibidos (dano, veneno, etc).",
   "SYMBAROUM.OPTIONAL_SHOWLOCALLANGPACK": "Mostrar apenas compêndio de idioma local",
   "SYMBAROUM.OPTIONAL_SHOWLOCALLANGPACK_HINT": "Mostrará apenas o compêndio de idioma que corresponde ao seu idioma escolhido e o compêndio de macro e sistema em inglês",
   "SYMBAROUM.OPTIONAL_SHOWENGLISHPACKS": "Incluir todos os compêndios em inglês com o idioma escolhido",
