@@ -1637,6 +1637,37 @@ export class SymbaroumItem extends Item {
   }
 
   /* ================================================================
+   * MM-PAKET 3 „FLAECHEN & AUREN“ (Rudolfs Freigabe 09.12.2026): die
+   * vier neu automatisierten Merkmale tragen das Integriert-Badge
+   * (Saeureblut-Muster - die Maschinen laufen in mm3.js: Aura/Grabes-
+   * kaelte als Zugbeginn-Sweeps ueber angehaengte Kreis-Regionen,
+   * Toedlicher Atem/Feueratem als Kachel-Maschinen mit RAW-Kette).
+   * ================================================================ */
+  getItemModifierHarmfulaura(combatMods, armors, weapons, abilities) {
+    const lvl = this.getLevel();
+    if (lvl.level === 0) return;
+    this.system.isIntegrated = true;
+  }
+
+  getItemModifierGravelycold(combatMods, armors, weapons, abilities) {
+    const lvl = this.getLevel();
+    if (lvl.level === 0) return;
+    this.system.isIntegrated = true;
+  }
+
+  getItemModifierDeadlybreath(combatMods, armors, weapons, abilities) {
+    const lvl = this.getLevel();
+    if (lvl.level === 0) return;
+    this.system.isIntegrated = true;
+  }
+
+  getItemModifierFirebreath(combatMods, armors, weapons, abilities) {
+    const lvl = this.getLevel();
+    if (lvl.level === 0) return;
+    this.system.isIntegrated = true;
+  }
+
+  /* ================================================================
    * MM-Paket 2 v1 „Festhalten & Kampf-Kontrolle" (Rudolfs Baufreigabe
    * 24.11.2026, Konzept Rev. 2 + Rudolfs Baufrage-Antwort „Kern MIT
    * Gestaltwandel bauen"). Checkbox-Pakete der REAKTIONS-Merkmale an
@@ -4394,6 +4425,39 @@ export class SymbaroumItem extends Item {
     return base;
   }
 
+  /* ================================================================
+   * MM-PAKET 3 „FLAECHEN & AUREN“ (Rudolfs Freigabe 09.12.2026):
+   * Alle vier Merkmale sind Klickbar ueber den traitSetup*-Dispatcher
+   * (Web/Wurzelwand-Muster, CASTING_NOT - keine eigene Wurfmaschine
+   * im Standard-Dialog). Die Ergebnis-Funktionen (Dispatcher unten)
+   * schalten/steuern die mm3.js-Maschinen:
+   * - Schaedliche Aura/Grabeskaelte: Kachel-Klick schaltet die an-
+   *   gehaengte GM-Kreis-Region ein/aus (wie bei Kraeften); der
+   *   Rundentakt (hooks.js updateCombat) laeuft ohne Klick.
+   * - Toedlicher Atem/Feueratem: Kachel-Klick startet die Atem-
+   *   Maschine (GENAU EIN markiertes Ziel, RAW-Kette je Stufe;
+   *   Feueratem-Meister zuerst Auswahldialog Manuell/Kegel).
+   * ================================================================ */
+  traitSetupHarmfulaura(base) {
+    base.casting = game.symbaroum.config.CASTING_NOT;
+    return base;
+  }
+
+  traitSetupGravelycold(base) {
+    base.casting = game.symbaroum.config.CASTING_NOT;
+    return base;
+  }
+
+  traitSetupDeadlybreath(base) {
+    base.casting = game.symbaroum.config.CASTING_NOT;
+    return base;
+  }
+
+  traitSetupFirebreath(base) {
+    base.casting = game.symbaroum.config.CASTING_NOT;
+    return base;
+  }
+
   async getFunctionStuffDefault(actor, actingToken) {
     let functionStuff = {
       casting: game.symbaroum.config.CASTING,
@@ -6084,6 +6148,18 @@ function getPowerResultFunction(functionStuff) {
        Objekt-Actor); keine Wurfeldialog, keine Kette. */
     case "rootwall":
       return rootwallWallResult;
+    /* MM-Paket 3 „Flaechen & Auren“ (CASTING_NOT, Web/Wurzelwand-
+       Muster): Aura-Merkmale schalten ihre angehaengte GM-Kreis-
+       Region ein/aus (mm3.js), Atem-Merkmale starten die Kachel-
+       Maschine mit RAW-Kette (Feueratem-Meister mit Auswahldialog
+       Manuell/Kegel). Duenn-Wrapper mit dynamischem Import, kein
+       Kreis-Import (rootwallWallResult-Muster). */
+    case "harmfulaura":
+    case "gravelycold":
+      return mm3AuraToggleResult;
+    case "deadlybreath":
+    case "firebreath":
+      return mm3BreathResultWrapper;
     /* MM-Paket 2 v1.2 Cross-Flag-Waffen (Konzept Runde 3, Teil A - Commit 1,
        Rudolfs Entscheidung A-3 "Kachel behalten"): Kachel-Klick oeffnet den
        STANDARD-Waffendialog der Cross-Waffe - dieselbe Zeile wie im Kampf-Tab,
@@ -10797,6 +10873,22 @@ async function rootwallWallResult(_null, functionStuff) {
   return rootwallWallCouple(functionStuff);
 }
 
+/* MM-Paket 3 „Flaechen & Auren“: Duenn-Wrapper auf die mm3.js-
+   Maschinen (dynamischer Import wie rootwallWallResult, kein
+   Kreis-Import). Aura-Merkmale: Kachel-Klick schaltet die ange-
+   haengte GM-Kreis-Region ein/aus; Atem-Merkmale: Kachel-Klick
+   startet die RAW-Ketten-Maschine (Feueratem-Meister mit
+   Auswahldialog Manuell/Kegel). */
+async function mm3AuraToggleResult(_null, functionStuff) {
+  const { mm3AuraToggle } = await import("./mm3.js");
+  return mm3AuraToggle(functionStuff?.actor, String(functionStuff?.ability?.reference ?? ""));
+}
+
+async function mm3BreathResultWrapper(_null, functionStuff) {
+  const { mm3BreathResult } = await import("./mm3.js");
+  return mm3BreathResult(_null, functionStuff);
+}
+
 /* Sammelfix v2.1 (Rudolfs Option A, 11.12.): preDialogFunction-
    Gegenstueck fuer actor.js usePower - der Kachel-Klick laeuft
    OHNE Wuerfeldialog direkt in die Wurzelwand-Platzierung (alle
@@ -14661,8 +14753,11 @@ export function checkSpecialResistanceMod(damageReductions, autoParams = "", abi
   };
 }
 
-/* This function applies damage reduction (Undead trait, swarm...) to the final damage */
-async function mathDamageProt(targetActor, damage, damageType = {}) {
+/* This function applies damage reduction (Undead trait, swarm...) to the final damage.
+   MM-Paket 3 „Flaechen & Auren“: exportiert fuer die GM-Maschinen in
+   mm3.js (Schaedliche Aura/Grabeskaelte/Atem-Merkmale buchen ihren
+   Schaden ueber dieselbe Schutz-Pipeline wie der Standard-Fluss). */
+export async function mathDamageProt(targetActor, damage, damageType = {}) {
   async function damageReductionText(value) {
     if (value != 1) {
       return " (x" + value + ")";
@@ -16871,7 +16966,9 @@ export async function resolveWeaponPoisonChoice(actor, choiceId, context) {
   return result;
 }
 
-async function poisonCalc(functionStuff, poisonRoll) {
+/* MM-Paket 3 „Flaechen & Auren“: exportiert fuer den Giftig-Rider der
+   Kopplungen in mm3.js (Giftprobe + Gift-DoT in Giftig-Festwerten). */
+export async function poisonCalc(functionStuff, poisonRoll) {
   let poisonRes = {};
   poisonRes.printPoison = false;
   poisonRes.poisonChatIntro = functionStuff.actingCharName + game.i18n.localize("COMBAT.CHAT_POISON") + functionStuff.targetData.name;

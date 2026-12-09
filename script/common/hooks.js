@@ -56,6 +56,10 @@ import { registerAmmoSettings } from './ammo.js';
 // system.areaZone (template.json, additives Feld).
 import { registerAoeSettings, registerAoeHooks, aoeMaintainZoneRound, aoeFindZoneRegionFor, removeHymnZoneRegions, removeThornCloakZones, removeAuraZoneRegions } from './aoe.js';
 import { registerRootwallHooks } from './rootwall.js';
+// MM-Paket 3 „Flaechen & Auren“ (Rudolfs Freigabe 09.12.2026): Aura-
+// Kreis-Regionen (Schaedliche Aura/Grabeskaelte), Zugbeginn-Sweeps,
+// Grabeskaelte-Anfragekarten, Atem-Ketten + Feuerwolke (Engine: mm3.js).
+import { registerMm3Hooks } from './mm3.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
 import { registerBrewSettings } from './brewing.js';
@@ -2264,6 +2268,10 @@ registerAoeHooks();
 /* MM-2a Commit 2: Wurzelwand-Hooks (Karten-Tasten + Regions-Raeumung,
    Muster registerAoeHooks - alle Listener an einem Ort). */
 registerRootwallHooks();
+/* MM-Paket 3 „Flaechen & Auren“: Karten-Tasten + Kampf-Takt
+   (Region-Anlage je Kampfstart/Combatant, Sweeps je Zugbeginn,
+   Raeumung bei Kampfende - alle Listener an einem Ort). */
+registerMm3Hooks();
 
 Hooks.on('updateCombat', async (combat, changed) => {
 	if (!game.user.isActiveGM) return;
@@ -2399,7 +2407,19 @@ Hooks.on('preDeleteActiveEffect', (ae) => {
 	   saetzlich ueber das flagData-Snapshot; LEGACY-Chips der v1 mit
 	   statuses 'nagend' bleiben abgedeckt. */
 	const nagendFlagData = ae?.getFlag?.('symbaroum', 'flagData') ?? ae?.flagData ?? null;
-	if (!ae?.statuses?.has?.('nagend') && !nagendFlagData?.nagend) return;
+	if (!ae?.statuses?.has?.('nagend') && !nagendFlagData?.nagend) {
+		/* MM-PAKET 3 „FLAECHEN & AUREN“ (Rudolfs Entscheidung 09.12.2026):
+		   Der Grabeskaelte-IMMUN-Chip ist von SL UND Besitzer-Spieler
+		   manuell loeschbar (X-Gate effectsTab.js) - jeder ANDERE
+		   Loeschversuch wird geblockt und verwarnt. */
+		if (nagendFlagData?.gravelycoldImmune) {
+			const parentActor = ae?.parent;
+			if (game.user.isGM || (parentActor?.isOwner === true && game.user.isGM !== true)) return;
+			ui.notifications.warn(game.i18n.localize('TRAIT_GRAVELYCOLD.DELETE_BLOCKED'));
+			return false;
+		}
+		return;
+	}
 	if (game.user.isGM) return;
 	ui.notifications.warn(game.i18n.localize('NAGEND.DELETE_GM_ONLY'));
 	return false;

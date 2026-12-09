@@ -217,6 +217,10 @@ SYMBAROUM.traitsList = {
   enthrall: "TRAIT_LABEL.ENTHRALL",
   earthbound: "TRAIT_LABEL.EARTHBOUND",
   freespirit: "TRAIT_LABEL.FREESPIRIT",
+  /* MM-Paket 3 „Flaechen & Auren“ (Rudolfs Freigabe 09.12.2026):
+     Feueratem ist ein NEUES Merkmal (WoW/TWH, Vault-Notiz) - Kanonik-
+     Stelle des Merkmals-Labels. */
+  firebreath: "TRAIT_LABEL.FIREEBREATH",
   grapplingtongue: "TRAIT_LABEL.GRAPPLINGTONGUE",
   gravelycold: "TRAIT_LABEL.GRAVELYCOLD",
   harmfulaura: "TRAIT_LABEL.HARMFULAURA",
@@ -519,6 +523,15 @@ SYMBAROUM.scriptedAbilities = [
   "prehensileclaws",
   "poisonspit",
   "boneprojectile",
+  /* MM-Paket 3 „Flaechen & Auren“ (Rudolfs Freigabe 09.12.2026): die
+     vier neu automatisierten Merkmale tragen das Integriert-Badge
+     (Knochengeschoss-Präzedenz). Schaedliche Aura/Grabeskaelte laufen
+     als Zugbeginn-Sweeps ueber angehaengte Kreis-Regionen (mm3.js),
+     Toedlicher Atem/Feueratem als Kachel-Maschinen mit RAW-Kette. */
+  "harmfulaura",
+  "gravelycold",
+  "deadlybreath",
+  "firebreath",
   "rampage",
   "swift",
   "regeneration",
@@ -648,7 +661,9 @@ SYMBAROUM.steadFastAdeptResistList = [
   "serenity",
 ];
 
-SYMBAROUM.rapidReflexesResistList = ["brimstonecascade", "deadlybreath"];
+/* MM-Paket 3 „Flaechen & Auren“: Feueratem tritt zur Feuerkaskade als
+   blitzreflexen-widerstehbarer Atem hinzu (RAW-Basis identisch). */
+SYMBAROUM.rapidReflexesResistList = ["brimstonecascade", "deadlybreath", "firebreath"];
 
 SYMBAROUM.monsterTraitLevels = {
   0: "ABILITY.NOT_LEARNED",
@@ -1763,7 +1778,7 @@ SYMBAROUM.BOON_MAX_LEVEL_DEFAULT = 3;
    damageType.fire, was den Feuergeschmiedet-Schutz (Math.max(0, Schaden-1))
    in mathDamageProt ausloest UND die Kontext-Zeile des WERFENDEN
    Feuergeschmiedeten im Wurf-Dialog freigibt (context.fire). */
-SYMBAROUM.FIRE_DAMAGE_REFERENCES = ["brimstonecascade", "flamewall", "priosburningglass"];
+SYMBAROUM.FIRE_DAMAGE_REFERENCES = ["brimstonecascade", "flamewall", "priosburningglass", "firebreath"];
 
 /* Ressourcen v1 (Rudolfs Startsignal 31.10.): Item-Kategorisierung fuer den
    Ressourcenverbrauch - additives FELD system.resourceCategory (String,
@@ -2278,6 +2293,26 @@ SYMBAROUM.MM2_WEB_SHOTS_PER_LEVEL = [0, 0, 1, 3];
 SYMBAROUM.MM2_WEB_ZONE_RADIUS_CELLS = 2;
 SYMBAROUM.MM2_FALL_PROBE_REDUCE = 3;
 SYMBAROUM.MM2_FALL_SOFT_REDUCE = 5;
+/* MM-PAKET 3 „FLAECHEN & AUREN“ (Rudolfs Freigabe 09.12.2026, MCX/GRW/
+   WoW/TWH, Vault-Notizen „Schaedliche Aura“, „Grabeskaelte“, „Toedlicher
+   Atem“, „Feueratem“): MM3_AURA_DAMAGE = Schaedliche-Aura-Schaden je
+   Runde nach Stufe (Index = Stufe, Ruestung ignoriert, RAW 2/3/4).
+   MM3_GRAVE_COLD_DAMAGE = Grabeskaelte-Adept-Zusaatzschaden je Runde
+   (Ruestung ignoriert, RAW 2). MM3_DEADLY_BREATH / MM3_FIRE_BREATH =
+   Atem-Schaden je Probeausgang (RAW: Toedlicher Atem Ziel-Probe
+   [GE<-PR], Erfolg 3 / Fehlschlag 6; Feueratem Kreatur-Probe
+   [PR<-GE], Erfolg 6 / Fehlschlag 3; Ruestung schuetzt wie immer).
+   MM3_FIRE_CONE_FIELDS = Feuerwolke-Reichweite des Feueratem-Meisters
+   (Rudolfs Vorgabe 20 Felder, Kegel 60 Grad Standard-Core-Winkel).
+   MM3_DAMAGE_FORMS = Schadensform-Auswahl am Merkmals-Item (Schaedliche
+   Aura + Toedlicher Atem, RAW „Feuer/Kaelte/Saeure/Blitz“; Feuer
+   markiert damageType.fire fuer Feuergeschmiedet/Feuerseele). */
+SYMBAROUM.MM3_AURA_DAMAGE = { 1: 2, 2: 3, 3: 4 };
+SYMBAROUM.MM3_GRAVE_COLD_DAMAGE = 2;
+SYMBAROUM.MM3_DEADLY_BREATH = { success: 3, fail: 6 };
+SYMBAROUM.MM3_FIRE_BREATH = { success: 6, fail: 3 };
+SYMBAROUM.MM3_FIRE_CONE_FIELDS = 20;
+SYMBAROUM.MM3_DAMAGE_FORMS = ["none", "fire", "cold", "acid", "lightning"];
 /* MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026,
    4-Entscheidungs-Runde + Quellen-Suffix-Entscheidung): zentrale
    Quellen-Registry des Fessel-Rahmens, analog zum Master-Zonen-Rahmen

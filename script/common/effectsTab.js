@@ -510,6 +510,15 @@ export function buildEffectsContext(effects, options = {}) {
 		   an der Status-Id; LEGACY-Chips mit statusId 'nagend' bleiben
 		   abgedeckt. */
 		if (row.statusId === 'nagend' || readFlagData(effect)?.nagend) row.removable = !!(isGM && canRemove);
+		/* MM-PAKET 3 „FLAECHEN & AUREN“ (Rudolfs Entscheidung 09.12.2026):
+		   Der Grabeskaelte-IMMUN-Chip (statuslos, flagData.gravelycold-
+		   Immune) ist von SL UND Besitzer-Spieler manuell loeschbar -
+		   canRemove liegt beim Aufrufer bereits auf isEditable &&
+		   actor.isOwner, das GM-Kriterium faellt hier bewusst weg
+		   (dazu der preDeleteActiveEffect-Guard in hooks.js). Die
+		   Lähmung darunter ist eine normale Condition und bleibt
+		   ueber das Standard-Gate loeschbar. */
+		if (readFlagData(effect)?.gravelycoldImmune) row.removable = !!canRemove;
 		rows.push(row);
 	}
 	return {

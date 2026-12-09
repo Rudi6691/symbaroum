@@ -73,6 +73,19 @@
                         </select>
                     </div>
                     {{/if}}
+                    {{!-- MM-Paket 3 „Flaechen & Auren“ (Rudolfs Freigabe 09.12.2026):
+                        Schadensform-Wahl nur an Schaedlicher Aura und Toedlichem Atem
+                        (Novize-Tab, Muster Alternativer Schaden); schema-loses Feld
+                        system.damageForm, nur "fire" wirkt mechanisch. Feueratem ist
+                        fix Feuer und zeigt kein Select. --}}
+                    {{#if isMm3DamageForm}}
+                    <div class="action">
+                        <label for="{{id}}-system.damageForm">{{localize "TRAIT.DAMAGE_FORM"}}</label>
+                        <select id="{{id}}-system.damageForm" name="system.damageForm">
+                            {{selectOptions mm3_damageform_selection selected=system.damageForm labelAttr="label" valueAttr="id"}}
+                        </select>
+                    </div>
+                    {{/if}}
                     {{#if isOwned}}
                     <div class="active">
                         <label for="{{id}}-system.novice.isActive">{{localize "TRAIT.ACTIVE"}}</label>
