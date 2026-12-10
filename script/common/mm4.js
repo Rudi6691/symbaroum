@@ -1,6 +1,7 @@
 /* =========================================================================
-   MM-PAKET 4 "TOD & REAKTION" v1 (Rudolfs Bau-Freigabe 10.12.2026,
-   Auswahlrunde F1-F10 festgezogen): Todeskampf (deathstruggle,
+   MM-PAKET 4 "TOD & REAKTION" v1.1 (Rudolfs Bau-Freigabe 10.12.2026,
+   Auswahlrunde F1-F10 festgezogen; v1.1-Umbau nach Rudolfs Testrunde
+   v1, Wurzelbefunde P3/P9a/P10): Todeskampf (deathstruggle,
    Reaktion auf den toedlichen Treffer), Raechender Nachfolger
    (avengingsuccessor, Erinnerungs-Karte im Moment des Todes) und
    Blutrausch (bloodlust, aktives Merkmal, Bezaubern+Beissen als
@@ -19,7 +20,11 @@ import {
   createRollData,
   getAttributeValue,
 } from "./roll.js";
-import { isObjectActor, getActorAbilityLevel } from "./item.js";
+import {
+  isObjectActor,
+  getActorAbilityLevel,
+  standardPowerResult,
+} from "./item.js";
 import {
   mm3ResolveCreatureActor,
   mm3GraveColdZoneCleanup,
@@ -63,9 +68,14 @@ function mm4FindActorToken(actor) {
 
 /* Nahkampfreichweite des Todeskampfs (F1): alle Kreaturen-Token im
    Radius um das Zentrum des sterbenden Akteurs, Chebyshev <= 1,5
-   Zellen (= 1 Feld). Egorestriktion "keine eigenen Leute" ueber
-   abweichende Disposition (Muster Toll-gcd-Filter der MM-3-Sweeps);
-   Objekt-Aktoren (isObjectActor), Spieler und Tote sind nie Ziele. */
+   Zellen (= 1 Feld). Egorestriktion "keine eigenen Leute" nach der
+   thornCloak-v1.7-Konvention (v1.1, Rudolfs Testrunde v1 P3): nur
+   GLEICHE nicht-neutrale Disposition zaehlt als eigener Trupp,
+   NEUTRALE (Standard-Einstellung) sind immer dabei - der v1-Gleich-
+   heits-Skip warf bei Neutral/Neutral JEDES Ziel raus. Spieler sind
+   zulaessige Ziele (der Angreifer des Todeskampfs ist im Spiel fast
+   immer ein SC), Objekt-Aktoren (isObjectActor) und Tote bleiben
+   draussen. */
 function mm4MeleeEnemies(scene, tokenDoc) {
   if (!scene || !tokenDoc) return [];
   const origin = mm4TokenCenter(tokenDoc);
@@ -76,8 +86,8 @@ function mm4MeleeEnemies(scene, tokenDoc) {
   for (const other of scene.tokens ?? []) {
     if (!other?.actor) continue;
     if (String(other.actor.id) === String(tokenDoc.actor?.id)) continue;
-    if (Number(other.disposition ?? 0) === myDisposition) continue;
-    if (other.actor?.type === "player") continue;
+    const otherDisposition = Number(other.disposition ?? 0);
+    if (otherDisposition !== 0 && otherDisposition === myDisposition) continue;
     if (isObjectActor(other.actor)) continue;
     if (other.actor?.statuses?.has?.("dead")) continue;
     const center = mm4TokenCenter(other);
@@ -358,12 +368,14 @@ async function mm4AvengerCard(actor) {
 }
 
 /* -------------------------------------------------------------------------
-   Blutrausch (F6-F8): Aktivierung per Kachel-Klick OHNE Dialog
-   (duenner Wrapper in item.js), vergleichende [Wil<-Wil]-Probe, bei
-   Erfolg Trance-Chip (statusloser ActiveEffect), Aufrechterhaltung
-   am OPFER-Zugbeginn (NSC auto, SC Widerstands-Taste), Drain 2/2/3
-   ruestungslos, Heiltransfer ab Adept, Trance-Bruch NUR ueber
-   Schaden [Wil - Schaden] (Konzentrationsmuster).
+   Blutrausch (F6-F8), v1.1 nach Rudolfs Testrunde v1: Aktivierung
+   ueber den STANDARD-Merkmals-Wurffluss (traitSetupBloodlust in
+   item.js: getTarget/targetMandatory, CASTING_RES [Wil<-Wil]), Wurf-
+   dialog mit Modifikator- und Gunst-Block, bei Erfolg Trance-Chip
+   (statusloser ActiveEffect), Aufrechterhaltung am OPFER-Zugbeginn
+   (NSC auto, SC Widerstands-Taste), Drain 2/2/3 (ignoriert Ruestung),
+   Heiltransfer ab Adept, Trance-Bruch ueber Schaden AN DER KREATUR
+   [Willenskraft der Kreatur - Schaden] (Konzentrationsmuster).
    ------------------------------------------------------------------------- */
 
 /* Bestehenden Trance-Chip des Akteurs finden (Muster mm3ImmunityChip:
@@ -390,7 +402,9 @@ async function mm4CreateTranceChip(
     if (existing) await existing.effect.delete();
     await ActiveEffect.create(
       {
-        name: game.i18n.localize("TRAIT_BLOODLUST.TRANCE_CHIP").toUpperCase(),
+        /* v1.1 (Rudolfs Testrunde v1, P9a): Wortanfangs-Schreib-
+           weisung wie der mm3-Immun-Chip, KEIN toUpperCase(). */
+        name: game.i18n.localize("TRAIT_BLOODLUST.TRANCE_CHIP"),
         img: "icons/svg/blood.svg",
         statuses: [],
         flags: {
@@ -416,82 +430,46 @@ async function mm4CreateTranceChip(
   }
 }
 
-/* Aktivierung (item.js-Wrapper ruft): genau EIN markiertes Ziel,
-   Bezaubern+Beissen als EINE Kampfaktion, vergleichende [Wil<-Wil]
-   ueber baseRoll, bei Erfolg Chip + Ergebnis-Karte (Muster Grab-
-   kaelte-Ergebniskarte: Probenwerte + Wurf + Wirkung als Zeilen). */
-export async function mm4BloodlustActivate(actor) {
+/* Aktivierung v1.1 (Rudolfs Testrunde v1, P9a b+d): Der Kachel-Klick
+   laeuft ueber den STANDARD-Merkmals-Wurffluss (traitSetupBloodlust
+   in item.js: getTarget/targetMandatory, CASTING_RES [Wil<-Wil]),
+   der Wurfedialog oeffnet mit Modifikator- und Gunst-Block und die
+   Standard-Kette zeigt die Widerstandszeile (formatRollString).
+   Diese Result-Funktion (Muster blackbreathChainResult) legt nur
+   bei Probeerfolg den Trance-Chip, formatiert die Erfolgszeile mit
+   der Drain-Anzahl vor (namesForText kennt nur {actorname}/
+   {targetname}) und uebergibt dann an die Standard-Ergebniskarte. */
+export async function mm4BloodlustResult(rollData, functionStuff) {
   try {
-    if (!actor) return null;
-    const scene = canvas?.scene;
-    if (!scene) {
-      ui.notifications.warn(game.i18n.localize("AOE.ERR_NO_SCENE"));
-      return null;
+    const actor = functionStuff?.actor ?? null;
+    const victimActor = functionStuff?.targetData?.actor ?? null;
+    const succeeded = Array.isArray(rollData)
+      ? rollData[0]?.trueActorSucceeded === true
+      : true;
+    if (succeeded && actor && victimActor) {
+      const level = getActorAbilityLevel(actor, "bloodlust");
+      if (level >= 1) {
+        const scene = canvas?.scene ?? null;
+        const victimToken =
+          functionStuff?.targetData?.token?.document ??
+          mm4FindActorToken(victimActor) ??
+          null;
+        await mm4CreateTranceChip(victimActor, victimToken, actor, level, scene);
+        functionStuff.resultTextSuccess = game.i18n.format(
+          "TRAIT_BLOODLUST.CHAT_TRANCE",
+          {
+            targetname: victimActor.name,
+            creature: actor.name,
+            count: Number(
+              game.symbaroum?.config?.MM4_BLOODLUST_DRAIN?.[level] ?? 2
+            ),
+          }
+        );
+      }
     }
-    const marked = Array.from(game.user?.targets ?? []).filter(
-      (t) => t?.actor && String(t.actor?.id ?? "") !== String(actor.id ?? "")
-    );
-    if (marked.length !== 1) {
-      ui.notifications.warn(game.i18n.localize("TRAIT_BLOODLUST.NEED_TARGET"));
-      return null;
-    }
-    const victimPlaceable = marked[0];
-    const victimActor = victimPlaceable.actor;
-    const victimToken =
-      scene?.tokens?.get(String(victimPlaceable.id ?? "")) ??
-      victimPlaceable.document ??
-      null;
-    const level = getActorAbilityLevel(actor, "bloodlust");
-    if (level < 1) return null;
-    const probe = await baseRoll(
-      actor,
-      "resolute",
-      victimActor,
-      "resolute",
-      0,
-      0,
-      false
-    );
-    const rolls = [...(probe.rolls ?? [])];
-    const lines = [];
-    if (probe.hasSucceed) {
-      await mm4CreateTranceChip(victimActor, victimToken, actor, level, scene);
-      lines.push(
-        game.i18n.format("TRAIT_BLOODLUST.CHAT_TRANCE", {
-          targetname: victimActor.name,
-          creature: actor.name,
-          count: Number(
-            game.symbaroum?.config?.MM4_BLOODLUST_DRAIN?.[level] ?? 2
-          ),
-        })
-      );
-    } else {
-      lines.push(
-        game.i18n.format("TRAIT_BLOODLUST.CHAT_RESIST", {
-          targetname: victimActor.name,
-        })
-      );
-    }
-    const probeText = game.i18n.format("TRAIT_BLOODLUST.PROBE_BEGUILE", {
-      creature: actor.name,
-      creatureValue: probe.actingAttributeValue,
-      targetname: victimActor.name,
-      targetValue: probe.resistAttributeValue,
-    });
-    const rollText = `${probe.diceResult} / ${probe.diceTarget}`;
-    const title = `<h4>${game.i18n.localize("TRAIT_LABEL.BLOODLUST")}</h4>`;
-    await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({
-        alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE"),
-      }),
-      rolls: rolls.length > 0 ? [createRollData(rolls)] : undefined,
-      content: `<div class="symbaroum chat ability"><div class="foreground">${title}<p>${probeText}: ${rollText}</p>${lines
-        .map((l) => `<p>${l}</p>`)
-        .join("")}</div></div>`,
-    });
-    return probe.hasSucceed;
-  } catch (activateError) {
-    game.symbaroum.log("MM-4: Blutrausch aktivieren", activateError);
+    return await standardPowerResult(rollData, functionStuff);
+  } catch (resultError) {
+    game.symbaroum.log("MM-4: Blutrausch-Ergebnis", resultError);
     return null;
   }
 }
@@ -629,11 +607,15 @@ export async function mm4ResolveBloodlustMaintain({
   }
 }
 
-/* Trance-Bruch ueber Schaden (F8, Konzentrationsmuster): Probe
-   W20 <= max(1, Willenskraft - Schaden), Erfolg haelt die Trance,
-   Fehlschlag beendet sie. NSC-Opfer: automatische Probe am GM-Client;
-   SC-Opfer: Klick loest diese Funktion viaPlayer aus (Chip-Loeschung
-   am eigenen Aktor erlaubt, Muster Grabkaelte-viaPlayer). */
+/* Trance-Bruch ueber Schaden (F8, Konzentrationsmuster, v1.1 nach
+   Rudolfs Testrunde v1 P10b, RAW Blutrausch): "Wenn man der blut-
+   saugenden KREATUR Schaden zufuegt, kann das auch die Trance
+   brechen [Willenskraft - Schaden]" - die Probe laeuft gegen die
+   WILLENSKRAFT DER KREATUR, W20 <= max(1, Willenskraft der Kreatur
+   - Schaden); Erfolg haelt die Trance, Fehlschlag beendet sie.
+   sceneId/tokenId benennen das OPFER-Token (Chip-Fundstelle), die
+   Kreatur wird daraus aufgeloest. Der Klick-Pfad (SC-Kreatur, Rand-
+   fall) und die automatische NSC-Probe laufen beide hier. */
 export async function mm4ResolveBloodlustBreak({
   sceneId,
   tokenId,
@@ -650,13 +632,21 @@ export async function mm4ResolveBloodlustBreak({
     if (!victimActor) return false;
     const chip = mm4TranceChip(victimActor);
     if (!chip) return false;
-    const resolute = getAttributeValue(victimActor, "resolute");
-    const target = Math.max(1, resolute - Number(damage ?? 0));
+    const trance = chip.fd.mm4Trance ?? {};
+    const creature = mm3ResolveCreatureActor(
+      trance.creatureActorUuid ?? creatureActorUuid,
+      trance.creatureActorId ?? creatureActorId
+    );
+    if (!creature) return false;
+    const creatureResolute = getAttributeValue(creature, "resolute");
+    const target = Math.max(1, creatureResolute - Number(damage ?? 0));
     const probe = await new Roll("1d20").evaluate();
     const total = Number(probe.total ?? 0);
+    const victimName = tokenDoc?.name ?? victimActor.name;
     const lines = [
       game.i18n.format("TRAIT_BLOODLUST.BREAK_TARGET", {
-        resolute,
+        creature: creature.name,
+        resolute: creatureResolute,
         damage: Number(damage ?? 0),
         target,
       }),
@@ -664,7 +654,8 @@ export async function mm4ResolveBloodlustBreak({
     if (total <= target) {
       lines.push(
         game.i18n.format("TRAIT_BLOODLUST.BREAK_HELD", {
-          actorname: tokenDoc?.name ?? victimActor.name,
+          creature: creature.name,
+          victimname: victimName,
           total,
           target,
         })
@@ -672,7 +663,8 @@ export async function mm4ResolveBloodlustBreak({
     } else {
       lines.push(
         game.i18n.format("TRAIT_BLOODLUST.BREAK_ENDED", {
-          actorname: tokenDoc?.name ?? victimActor.name,
+          creature: creature.name,
+          victimname: victimName,
           total,
           target,
         })
@@ -700,9 +692,12 @@ export async function mm4ResolveBloodlustBreak({
   }
 }
 
-/* Anfragekarte fuer SC-Opfer (Muster mm3PostGraveColdRequestCard:
-   gefluestert an Besitzer + GM, Widerstands-Taste wuerfelt auf dem
-   Client des Spielers). kind = maintain | break. */
+/* Anfragekarte (Muster mm3PostGraveColdRequestCard: gefluestert an
+   Besitzer + GM, Taste wuerfelt auf dem Client des Spielers).
+   kind = maintain | break; v1.1 (P10b): maintain geht an den BESITZER
+   DES OPFERS (Widerstandsprobe des Opfers), break an den BESITZER
+   DER KREATUR (Trance-Bruch-Probe der Kreatur nach erlittenem
+   Schaden). */
 async function mm4PostBloodlustRequestCard(victimActor, tokenDoc, trance, kind, owner, damage = 0) {
   try {
     const sceneId = String(trance.sceneId ?? "");
@@ -713,8 +708,8 @@ async function mm4PostBloodlustRequestCard(victimActor, tokenDoc, trance, kind, 
     const body =
       kind === "break"
         ? game.i18n.format("TRAIT_BLOODLUST.BREAK_REQUEST", {
-            actorname: tokenDoc?.name ?? victimActor.name,
             creature: String(trance.creatureName ?? ""),
+            victimname: tokenDoc?.name ?? victimActor.name,
           })
         : game.i18n.format("TRAIT_BLOODLUST.RESIST_REQUEST", {
             actorname: tokenDoc?.name ?? victimActor.name,
@@ -885,10 +880,15 @@ export function registerMm4Hooks() {
     }
   });
 
-  /* Trance-Bruch-Check (F8): Schadens-Ereignis am Trance-Opfer
-     (Muster Konzentrationsmaschine preUpdateActor). NSC: automatische
-     Probe, SC: Anfragekarte an den Besitzer (Klick wuerfelt am
-     Spieler-Client). */
+  /* Trance-Bruch-Check (F8, v1.1 nach Rudolfs Testrunde v1 P10b,
+     RAW Blutrausch): Schadens-Ereignis an der blutsaugenden KREATUR
+     prueft ALLE Trance-Chips dieser Kreatur - "Wenn man der blut-
+     saugenden Kreatur Schaden zufuegt, kann das auch die Trance
+     brechen [Willenskraft - Schaden]". Schaden am OPFER (auch der
+     Runden-Drain) loest NICHTS aus. Muster: Konzentrationsmaschine
+     preUpdateActor. NSC-Kreatur: automatische Probe am GM-Client;
+     SC-Kreatur (Randfall): Anfragekarte an den Besitzer, Klick
+     wuerfelt am Spieler-Client. */
   Hooks.on("preUpdateActor", (actor, change) => {
     try {
       if (!game.user?.isActiveGM) return;
@@ -897,10 +897,15 @@ export function registerMm4Hooks() {
       const oldValue = Number(actor?.system?.health?.toughness?.value ?? 0);
       const damage = oldValue - Number(newValue);
       if (!(damage > 0)) return;
-      const chip = mm4TranceChip(actor);
-      if (!chip) return;
-      const trance = chip.fd.mm4Trance ?? {};
-      const tokenDoc = mm4FindActorToken(actor);
+      const creatureId = String(actor?.id ?? "");
+      if (!creatureId) return;
+      /* Alle Opfer-Chips dieser Kreatur finden: Weltakteure plus
+         Token der aktiven Szene, Set-dedup (Muster mm4TranceDeath-
+         Cleanup). */
+      const holders = new Set(game.actors ?? []);
+      for (const tokenDoc of canvas?.scene?.tokens ?? []) {
+        if (tokenDoc?.actor) holders.add(tokenDoc.actor);
+      }
       /* Besitzer-Test im mm3-Sync-Muster (der Hook laeuft syn-
          chron, getOwnerPlayer waere async und liefert ein Array). */
       const owner = game.users?.find(
@@ -909,18 +914,39 @@ export function registerMm4Hooks() {
           !user.isGM &&
           actor.testUserPermission?.(user, "OWNER")
       );
-      if (owner) {
-        mm4PostBloodlustRequestCard(actor, tokenDoc, trance, "break", owner, damage);
-      } else {
-        mm4ResolveBloodlustBreak({
-          sceneId: trance.sceneId,
-          tokenId: tokenDoc?.id ?? "",
-          creatureActorUuid: trance.creatureActorUuid,
-          creatureActorId: trance.creatureActorId,
-          level: trance.level,
-          damage,
-          viaPlayer: false,
-        });
+      for (const holder of holders) {
+        const chip = mm4TranceChip(holder);
+        if (!chip) continue;
+        const trance = chip.fd.mm4Trance ?? {};
+        if (String(trance.creatureActorId ?? "") !== creatureId) continue;
+        /* Opfer-Token ueber die Chip-Fundstelle (sceneId + victim-
+           TokenId), Fallback Akteur-Suche. */
+        const scene =
+          game.scenes?.get(String(trance.sceneId ?? "")) ?? canvas?.scene ?? null;
+        const victimTokenDoc =
+          scene?.tokens?.get(String(trance.victimTokenId ?? "")) ??
+          mm4FindActorToken(holder) ??
+          null;
+        if (owner) {
+          mm4PostBloodlustRequestCard(
+            holder,
+            victimTokenDoc,
+            trance,
+            "break",
+            owner,
+            damage
+          );
+        } else {
+          mm4ResolveBloodlustBreak({
+            sceneId: trance.sceneId,
+            tokenId: victimTokenDoc?.id ?? "",
+            creatureActorUuid: trance.creatureActorUuid,
+            creatureActorId: trance.creatureActorId,
+            level: trance.level,
+            damage,
+            viaPlayer: false,
+          });
+        }
       }
     } catch (preUpdateError) {
       game.symbaroum.log("MM-4: Trance-Bruch-Check", preUpdateError);

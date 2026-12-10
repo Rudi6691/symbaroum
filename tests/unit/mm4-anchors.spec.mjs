@@ -31,8 +31,19 @@
  *    (mm4KillerContext) ein, mm4.js verbraucht ihn fuer den
  *    Novizen-Autopick.
  *  - i18n-Paritaet: TRAIT_LABEL.BLOODLUST = "Blutrausch" (de) bei
- *    unveraendertem "Bloodlust" (en) und je 30 neue MM-4-Keys in
+ *    unveraendertem "Bloodlust" (en) und je 29 neue MM-4-Keys in
  *    beiden Sprachen (de = en).
+ *
+ * v1.1 (Rudolfs Testrunde v1, Wurzelanalysen bestaetigt):
+ *  - P3 Todeskampf-Pool: Dispositions-Regel nach der thornCloak-
+ *    v1.7-Konvention (nur GLEICHE nicht-neutrale Disposition ist
+ *    eigener Trupp, NEUTRALE immer dabei, Spieler zulaessig).
+ *  - P9a Blutrausch-Aktivierung ueber den STANDARD-Wurffluss
+ *    (CASTING_RES [Wil<-Wil], traitSetupBloodlust, mm4BloodlustResult
+ *    als Result-Funktion, Standard-Ergebniskarte).
+ *  - P10b Trance-Bruch auf der KREATUR-Seite: Schaden an der blut-
+ *    saugenden Kreatur prueft ihre Chips, Probe gegen die Willens-
+ *    kraft DER KREATUR minus Schaden.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -90,20 +101,30 @@ describe("MM-4 v1: Blutrausch vergleichende Probe und Trance-Chip (F6)", () => {
     expect(mm4Source).toContain("TRAIT_BLOODLUST.TRANCE_CHIP");
   });
 
-  it("haelt die i18n-Paritaet: Blutrausch (de) gegenueber Bloodlust (en) mit je 31 neuen Keys", () => {
+  it("aktiviert v1.1 ueber den Standard-Wurffluss (Result-Funktion statt Direkt-Aktivierung)", () => {
+    expect(mm4Source).toContain("mm4BloodlustResult");
+    expect(mm4Source).toContain("standardPowerResult");
+    expect(itemSource).toContain("traitSetupBloodlust");
+    expect(itemSource).toContain("mm4BloodlustResultWrapper");
+    expect(itemSource).toContain("TRAIT_BLOODLUST.CHAT_INTRO");
+  });
+
+  it("haelt die i18n-Paritaet: Blutrausch (de) gegenueber Bloodlust (en) mit je 29 neuen Keys", () => {
     expect(deSource).toContain('"TRAIT_LABEL.BLOODLUST": "Blutrausch"');
     expect(enSource).toContain('"TRAIT_LABEL.BLOODLUST": "Bloodlust"');
     for (const key of [
       "TRAIT_DEATHSTRUGGLE.CHAT_EMPTY",
       "TRAIT_DEATHSTRUGGLE.NEED_TARGETS",
       "TRAIT_AVENGINGSUCCESSOR.LINE_SL",
-      "TRAIT_BLOODLUST.NEED_TARGET",
+      "TRAIT_BLOODLUST.CHAT_INTRO",
       "TRAIT_BLOODLUST.BUTTON_RESIST",
       "TRAIT_BLOODLUST.BUTTON_BREAK",
     ]) {
       expect(deSource).toContain(`"${key}"`);
       expect(enSource).toContain(`"${key}"`);
     }
+    expect(deSource).not.toContain("TRAIT_BLOODLUST.NEED_TARGET");
+    expect(enSource).not.toContain("TRAIT_BLOODLUST.NEED_TARGET");
   });
 });
 
@@ -118,10 +139,10 @@ describe("MM-4 v1: Blutrausch-Sweep mit Drain und Heiltransfer (F7)", () => {
 });
 
 describe("MM-4 v1: Trance-Bruch nur ueber Schaden (F8)", () => {
-  it("prueft im preUpdateActor-Muster mit W20 gegen max(1, Willenskraft - Schaden)", () => {
+  it("prueft im preUpdateActor-Muster mit W20 gegen max(1, Willenskraft der Kreatur - Schaden)", () => {
     expect(mm4Source).toContain('Hooks.on("preUpdateActor"');
     expect(mm4Source).toContain('new Roll("1d20")');
-    expect(mm4Source).toContain("Math.max(1, resolute - Number(damage ?? 0))");
+    expect(mm4Source).toContain("Math.max(1, creatureResolute - Number(damage ?? 0))");
     expect(mm4Source).toContain("mm4-bloodlust-break");
     expect(mm4Source).toContain("mm4ResolveBloodlustBreak");
   });
@@ -133,5 +154,25 @@ describe("MM-4 v1: Killer-Kontext aus der GM-Anwenden-Runde (F3)", () => {
     expect(hooksSource).toContain("mm4KillerContext");
     expect(mm4Source).toContain("mm4KillerContext");
     expect(hooksSource).toContain("registerMm4Hooks");
+  });
+});
+
+describe("MM-4 v1.1: Todeskampf-Pool nach der Testrunde (P3)", () => {
+  it("laesst NEUTRALE und Spieler als Ziele zu und filtert nur gleiche nicht-neutrale Disposition", () => {
+    expect(mm4Source).toContain(
+      "otherDisposition !== 0 && otherDisposition === myDisposition"
+    );
+    expect(mm4Source).not.toContain('other.actor?.type === "player"');
+  });
+});
+
+describe("MM-4 v1.1: Trance-Bruch auf der Kreatur-Seite (P10b)", () => {
+  it("triggert auf Schaden an der Kreatur und prueft ihre Chips, nicht das Opfer", () => {
+    expect(mm4Source).toContain(
+      'String(trance.creatureActorId ?? "") !== creatureId'
+    );
+    expect(mm4Source).toContain('getAttributeValue(creature, "resolute")');
+    expect(mm4Source).toContain("BREAK_TARGET");
+    expect(mm4Source).toContain("BREAK_HELD");
   });
 });

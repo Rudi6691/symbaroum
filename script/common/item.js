@@ -4467,12 +4467,21 @@ export class SymbaroumItem extends Item {
     return base;
   }
 
-  /* MM-Paket 4 "Tod & Reaktion" (Rudolfs Bau-Freigabe 10.12.2026):
-     Blutrausch als aktives Kachel-Merkmal OHNE Standard-Wuerfel-
-     dialog (Muster Grabeskaelte-Direkt-Aktivierung). */
+  /* MM-Paket 4 "Tod & Reaktion" v1.1 (Rudolfs Testrunde v1, P9a b+d):
+     Blutrausch-Kachel-Klick ueber den STANDARD-Merkmals-Wurffluss -
+     Wurfedialog mit Modifikator- und Gunst-Block, vergleichende
+     [Wil<-Wil]-Probe (CASTING_RES, Muster traitSetupPoisonous),
+     Ziel-Pflicht; die Erfolgszeile mit der Drain-Anzahl formatiert
+     mm4BloodlustResult vor, die Trance-Maschine sitzt in mm4.js. */
   traitSetupBloodlust(base) {
-    base.casting = game.symbaroum.config.CASTING_NOT;
-    base.preDialogFunction = preDialogMm4Bloodlust;
+    base.getTarget = true;
+    base.targetMandatory = true;
+    base.casting = game.symbaroum.config.CASTING_RES;
+    base.castingAttributeName = "resolute";
+    base.targetResistAttribute = "resolute";
+    base.introText = game.i18n.localize("TRAIT_BLOODLUST.CHAT_INTRO");
+    base.resultTextSuccess = game.i18n.localize("TRAIT_BLOODLUST.CHAT_TRANCE");
+    base.resultTextFail = game.i18n.localize("TRAIT_BLOODLUST.CHAT_RESIST");
     return base;
   }
 
@@ -6178,10 +6187,12 @@ function getPowerResultFunction(functionStuff) {
     case "deadlybreath":
     case "firebreath":
       return mm3BreathResultWrapper;
-    /* MM-Paket 4 "Tod & Reaktion" (CASTING_NOT, MM-3-Muster): Blut-
-       rausch-Kachel-Klick direkt in die mm4-Maschine (Bezaubern+
-       Beissen als EINE Kampfaktion, vergleichende [Wil<-Wil]-Probe,
-       Trance-Chip); Duenn-Wrapper mit dynamischem Import, kein
+    /* MM-Paket 4 "Tod & Reaktion" v1.1 (Rudolfs Testrunde v1, P9a):
+       Blut-rausch-Kachel-Klick laeuft ueber die STANDARD-Merkmals-
+       Wurffluss-Kette (CASTING_RES [Wil<-Wil], Ziel-Pflicht); der
+       Duenn-Wrapper reicht rollData/functionStuff an mm4BloodlustResult
+       weiter (Trance-Chip bei Probeerfolg, vorformatierte Erfolgs-
+       zeile), die Standard-Ergebniskarte macht der Rest. Kein
        Kreis-Import. */
     case "bloodlust":
       return mm4BloodlustResultWrapper;
@@ -10933,22 +10944,18 @@ async function preDialogMm3Breath(functionStuff) {
   return mm3BreathResult(null, functionStuff);
 }
 
-/* MM-Paket 4 "Tod & Reaktion" v1 (Rudolfs Bau-Freigabe 10.12.2026,
-   Auswahlrunde F6-F8): Duenn-Wrapper fuer den Blutrausch-Kachel-
-   klick (Result-Dispatcher) und als preDialogFunction (Muster
-   preDialogMm3AuraToggle/preDialogMm3Breath) - der Klick laeuft
-   OHNE Standard-Wuerfeldialog direkt in die mm4-Bezauberungs-
-   maschine (Ziel-Anforderung + vergleichende [Wil<-Wil]-Probe,
-   bei Erfolg Trance-Chip). Gleicher dynamischer Import, kein
-   Kreis-Import. */
-async function mm4BloodlustResultWrapper(_null, functionStuff) {
-  const { mm4BloodlustActivate } = await import("./mm4.js");
-  return mm4BloodlustActivate(functionStuff?.actor);
-}
-
-async function preDialogMm4Bloodlust(functionStuff) {
-  const { mm4BloodlustActivate } = await import("./mm4.js");
-  return mm4BloodlustActivate(functionStuff?.actor);
+/* MM-Paket 4 "Tod & Reaktion" v1.1 (Rudolfs Testrunde v1, P9a):
+   Duenn-Wrapper fuer den Blutrausch-Kachel-Klick im Result-
+   Dispatcher (Muster blackbreathChainResult) - der Kachel-Klick
+   laeuft ueber den STANDARD-Wuerfeldialog (traitSetupBloodlust:
+   CASTING_RES [Wil<-Wil], Ziel-Pflicht), diese Funktion reicht
+   rollData/functionStuff an mm4BloodlustResult weiter (Trance-Chip
+   bei Probeerfolg + vorformatierte Erfolgszeile mit Drain-Anzahl),
+   die Standard-Ergebniskarte macht der Rest. Gleicher dynamischer
+   Import, kein Kreis-Import. */
+async function mm4BloodlustResultWrapper(rollData, functionStuff) {
+  const { mm4BloodlustResult } = await import("./mm4.js");
+  return mm4BloodlustResult(rollData, functionStuff);
 }
 
 /* Sammelfix v2.1 (Rudolfs Option A, 11.12.): preDialogFunction-
