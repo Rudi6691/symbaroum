@@ -266,15 +266,34 @@ async function mm4DeathStruggleResolve(message, button) {
         );
         return;
       }
-      for (const target of targets) {
-        try {
-          target.object?.setTarget(true, { releaseOthers: true });
-        } catch (targetError) {
-          game.symbaroum.log("MM-4: Meister-Ziel markieren", targetError);
+      /* 6a (Rudolfs Testrunde v1.1 Idee, Freigabe 12.12.): DsN-Skip
+         fuer die Sequenz - ALLE Wuerfe der Meister-Sequenz laufen
+         ohne 3D-Animation (bis zu 5 Angriffsdialoge mit je Angriffs-
+         und Schadenswuerfen waeren reine Wartezeit; Rudolfs Ent-
+         scheidung: alle Sequenzwuerfe, nicht erst ab dem zweiten).
+         Mechanik: solange die Sequenzmarke steht, setzt der
+         preCreateChatMessage-Hook in hooks.js das Message-Flag
+         "dice-so-nice.skip" auf jede Wurfkarte (DsN 6.4.x liest es
+         und unterdrueckt die Animation, Dev-Vault-Notiz "DSN - Dice
+         So Nice"); Setting diceSoNiceSkipSequences (client, Default
+         an) + Feature-Gate game.dice3d, ohne DsN stiller No-op.
+         finally stellt den vorherigen Zustand wieder her (auch bei
+         Abbruch). Novize/Adept (Einzelangriff) bleiben unberuehrt. */
+      const prevDsnSkip = game.symbaroum.mm4DsnSequenceSkip ?? false;
+      game.symbaroum.mm4DsnSequenceSkip = true;
+      try {
+        for (const target of targets) {
+          try {
+            target.object?.setTarget(true, { releaseOthers: true });
+          } catch (targetError) {
+            game.symbaroum.log("MM-4: Meister-Ziel markieren", targetError);
+          }
+          await actor.enhancedAttackRoll(weapon, {
+            isDeathStruggleAttack: true,
+          });
         }
-        await actor.enhancedAttackRoll(weapon, {
-          isDeathStruggleAttack: true,
-        });
+      } finally {
+        game.symbaroum.mm4DsnSequenceSkip = prevDsnSkip;
       }
     }
     /* Karte erledigt: loeschen und Raeumung freigeben (F4). */
@@ -419,6 +438,19 @@ async function mm4CreateTranceChip(
                 creatureName: creature?.name ?? "",
                 level: Number(level ?? 1),
               },
+              /* v1.2 (Rudolfs Testrunde v1.1, 8a(c)): Bruch-Hinweis
+                 am Chip, Vorlage ist der mm2Liberate-"Befreiung"-Chip
+                 am bind - der Effekte-Tab kuratiert ihn GENERISCH als
+                 KV-Zeile. Novize/Adept: Runden-Widerstandsprobe
+                 [Wil<-Wil]; Meister (RAW: "Das Opfer kann die Trance
+                 nicht brechen"): NUR Schaden an der Kreatur. */
+              liberate: {
+                labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL",
+                textKey:
+                  Number(level ?? 1) >= 3
+                    ? "TRAIT_BLOODLUST.CHIP_BREAK_DAMAGE"
+                    : "TRAIT_BLOODLUST.CHIP_BREAK_PROBE",
+              },
             },
           },
         },
@@ -503,19 +535,32 @@ export async function mm4ResolveBloodlustMaintain({
     );
     if (!creature) return false;
     const tranceLevel = Number(trance.level ?? level ?? 1);
-    const probe = await baseRoll(
-      creature,
-      "resolute",
-      victimActor,
-      "resolute",
-      0,
-      0,
-      false
-    );
-    const rolls = [...(probe.rolls ?? [])];
+    /* v1.2 RAW-Fix (Rudolfs Freigabe 12.12., Testrunde v1.1): Der
+       Meister-Text kennt KEINE Runden-Widerstandsprobe mehr ("Das
+       Opfer kann die Trance nicht brechen; dazu muesste es dem
+       blutsaugenden Wesen Schaden zufuegen [Willenskraft - Schaden]",
+       Vault Blutrausch.md) - die Trance haelt bei Meister WURFLOS,
+       der Drain laeuft automatisch (Karte OHNE Probenzeile), die
+       Widerstands-Anfragekarte entfaellt (mm4BloodlustTurnTick).
+       Novize/Adept bleiben unveraendert vergleichend [Wil<-Wil].
+       Der Schaden an der Kreatur bricht die Trance weiter je Stufe
+       (mm4ResolveBloodlustBreak, unberuehrt). */
+    const isMaster = tranceLevel >= 3;
+    const probe = isMaster
+      ? null
+      : await baseRoll(
+          creature,
+          "resolute",
+          victimActor,
+          "resolute",
+          0,
+          0,
+          false
+        );
+    const rolls = probe ? [...(probe.rolls ?? [])] : [];
     const lines = [];
     const actions = [];
-    if (probe.hasSucceed) {
+    if (isMaster || probe.hasSucceed) {
       const drain = Number(
         game.symbaroum?.config?.MM4_BLOODLUST_DRAIN?.[tranceLevel] ?? 2
       );
@@ -580,22 +625,26 @@ export async function mm4ResolveBloodlustMaintain({
         game.symbaroum.log("MM-4: Trance-Chip loeschen", chipDeleteError);
       }
     }
-    const probeText = game.i18n.format("TRAIT_BLOODLUST.PROBE_MAINTAIN", {
-      creature: creature.name,
-      creatureValue: probe.actingAttributeValue,
-      targetname: tokenDoc?.name ?? victimActor.name,
-      targetValue: probe.resistAttributeValue,
-    });
-    const rollText = `${probe.diceResult} / ${probe.diceTarget}`;
+    /* v1.2 RAW-Fix: die Probenzeile entfaellt bei Meister - die Karte
+       zeigt nur noch Drain/Heil (Wurflosigkeit ist RAW, kein Bug). */
+    const probeText = probe
+      ? game.i18n.format("TRAIT_BLOODLUST.PROBE_MAINTAIN", {
+          creature: creature.name,
+          creatureValue: probe.actingAttributeValue,
+          targetname: tokenDoc?.name ?? victimActor.name,
+          targetValue: probe.resistAttributeValue,
+        })
+      : "";
+    const rollText = probe ? `${probe.diceResult} / ${probe.diceTarget}` : "";
     const title = `<h4>${game.i18n.localize("TRAIT_LABEL.BLOODLUST")}</h4>`;
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({
         alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE"),
       }),
       rolls: rolls.length > 0 ? [createRollData(rolls)] : undefined,
-      content: `<div class="symbaroum chat ability"><div class="foreground">${title}<p>${probeText}: ${rollText}</p>${lines
-        .map((l) => `<p>${l}</p>`)
-        .join("")}</div></div>`,
+      content: `<div class="symbaroum chat ability"><div class="foreground">${title}${
+        probe ? `<p>${probeText}: ${rollText}</p>` : ""
+      }${lines.map((l) => `<p>${l}</p>`).join("")}</div></div>`,
     });
     if (actions.length > 0) {
       await createModifyTokenChatButton(actions);
@@ -758,7 +807,13 @@ async function mm4BloodlustTurnTick(combat) {
         !user.isGM &&
         actor.testUserPermission?.(user, "OWNER")
     );
-    if (owner) {
+    /* v1.2 RAW-Fix (Rudolfs Freigabe 12.12.): Meister-Opfer erhalten
+       KEINE Widerstands-Anfragekarte mehr ("Das Opfer kann die Trance
+       nicht brechen") - der Sweep wickelt den Drain direkt automa-
+       tisch ab (mm4ResolveBloodlustMaintain prueft isMaster erneute
+       als Defense in Depth, auch fuer Alt-Chips mit falscher Stufe).
+       Novize/Adept: SC-Opfer weiterhin Anfragekarte, NSC auto. */
+    if (Number(trance.level ?? 1) < 3 && owner) {
       await mm4PostBloodlustRequestCard(
         actor,
         tokenDoc,

@@ -146,6 +146,10 @@ const GENERIC_SKIP = new Set([
 	 * = Gift-Grad-Chip) - Objekte fallen im generischen Fallback
 	 * ohnehin durch, die explizite Nennung dokumentiert die Kuratierung. */
 	'probe', 'mm2Liberate', 'poisoncoat',
+	/* MM-4 v1.2 (8a(c)): generischer Bruch-/Befreiungs-Hinweis -
+	 * kuratiert in buildEffectKv (Label + Text via i18n), laeuft
+	 * nicht als roher generischer Chip (Objekt, faellt ohnehin durch). */
+	'liberate',
 	/* v1.7 (Paket 3 "Chips & Dauer", B4): die Marker-Schluessel werden
 	 * in buildEffectKv KURATIERT (eigene Labels, s. dort); addObject
 	 * ist reiner Engine-Schluessel der Item-Anlage (blessedshield/
@@ -303,6 +307,18 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 		const libAttr = String(flagData.mm2Liberate.attr ?? '').trim();
 		const libValue = libAttr ? `${libAttr} ${Number(flagData.mm2Liberate.target)}` : String(Number(flagData.mm2Liberate.target));
 		kv.push({ k: localize('MODERN.EFFECTS_KV_LIBERATE'), v: libValue });
+	}
+	/* MM-4 v1.2 (Rudolfs Testrunde v1.1, Punkt 8a(c), Freigabe
+	 * 12.12.): GENERISCHER Bruch-/Befreiungs-Hinweis flagData.liberate
+	 * = { labelKey, textKey } - JEDE Engine kann ihn ihrem Chip mitge-
+	 * ben, der Tab kuratiert Label UND Text per injiziertem localize
+	 * (i18n-Keys im Chip statt eingebrannter Texte: sprachwechsel-
+	 * stabil, Muster des mm2Liberate-KV-Chips). Erstnutzer ist die
+	 * Blutrausch-Trance: "Trance brechen: [Willenskraft<-Willens-
+	 * kraft]" (Novize/Adept) bzw. "... nur Schaden an der Kreatur
+	 * [Willenskraft - Schaden]" (Meister, RAW-ohne Widerstand). */
+	if (flagData.liberate?.labelKey && flagData.liberate?.textKey) {
+		kv.push({ k: localize(String(flagData.liberate.labelKey)), v: localize(String(flagData.liberate.textKey)) });
 	}
 	/* v1.6 (Paket 2, B5): poisoncoat-Objekt (Grad der aktiven Szenen-
 	 * Beschichtung, setPoisonCoat) - "Gift-Grad"-Chip statt unsichtbarer
@@ -501,6 +517,18 @@ export function buildEffectsContext(effects, options = {}) {
 		   ConditionChips) sind im Effekte-Tab NICHT per X entfernbar;
 		   Rueckweg nur ueber die Zaehler bzw. den Regel-Schalter. */
 		row.removable = !!(canRemove && row.statusId && !NON_REMOVABLE_STATUSES.has(row.statusId));
+		/* MM-4 v1.2 (Rudolfs Testrunde v1.1, Punkt 8a(b), Freigabe
+		 * 12.12.): GENERISCHES SL-X fuer statuslose Engine-Chips - statt
+		 * je Chip einer Einzelfreigabe gilt ab sofort: JEDER statuslose
+		 * Chip mit Engine-flagData traegt fuer die SL das X (Vorfall:
+		 * Blutrausch-Trance-Chip flagData.mm4Trance; der X-Klick-Handler
+		 * in sheet/player.js loescht statuslose Chips fuer die SL
+		 * bereits GENERISCH direkt, die preDelete-Guards decken beide
+		 * Loeschpfade). Spieler bleiben draussen; die expliziten
+		 * Ausnahmen darunter hebeln das nicht: Nagend bleibt SL-only
+		 * (identisches Ergebnis), der Grabeskaelte-Immun-Chip behaelt
+		 * zusaetzlich seinen Besitzer-Zweig. */
+		if (!row.statusId && readFlagData(effect)) row.removable = !!(isGM && canRemove);
 		/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.): der
 		   Nagend-Chip ist NUR durch die SL entfernbar (Spieler sehen
 		   reine Anzeige; dazu der preDeleteActiveEffect-Hard-Guard in

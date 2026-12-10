@@ -350,6 +350,26 @@ Hooks.once('init', () => {
 		config: true,
 	});
 
+	/* MM-4 v1.2 (6a, Rudolfs Testrunde v1.1 Idee + Freigabe 12.12.):
+	   DsN-Skip fuer Sequenz-Angriffe - unterdrueckt die 3D-Animation
+	   der Sequenzwuerfe mehrteiliger Merkmals-Angriffe (z. B. Meister-
+	   Todeskampf) ueber das Message-Flag 'dice-so-nice.skip' (DsN 6.x,
+	   am installierten 6.4.6 verifiziert: DsN liest das Flag beim
+	   Karten-Aufbau und bricht die Animation ab, Dev-Vault-Notiz
+	   'DSN - Dice So Nice'). Client-Scope: die Wuerfelseite entscheidet
+	   (Sequenz-Effektive ist die SL); das Flag liegt auf der KARTE,
+	   alle Clients sehen denselben Verzicht. Ohne DsN wirkungslos
+	   (Feature-Gate im Hook, Hinweis im Setting-Text), ausserhalb
+	   einer laufenden Sequenz bleibt ALLES beim alten Verhalten. */
+	game.settings.register('symbaroum', 'diceSoNiceSkipSequences', {
+		name: 'SYMBAROUM.OPTIONAL_DSN_SKIP_SEQUENCES',
+		hint: 'SYMBAROUM.OPTIONAL_DSN_SKIP_SEQUENCES_HINT',
+		scope: 'client',
+		type: Boolean,
+		default: true,
+		config: true,
+	});
+
 	game.settings.register('symbaroum', 'alwaysSucceedOnOne', {
 		name: 'SYMBAROUM.OPTIONAL_ALWAYSSUCCEDONONE',
 		hint: 'SYMBAROUM.OPTIONAL_ALWAYSSUCCEDONONE_HINT',
@@ -2478,6 +2498,29 @@ Hooks.on('preCreateChatMessage', (doc, message, options, userid) => {
 		if (foundry.utils.getProperty(message.flags, 'core.initiativeRoll') && game.settings.get('symbaroum', 'hideIniativeRolls')) {
 			return false;
 		}
+	}
+});
+
+/* MM-4 v1.2 (6a, Rudolfs Testrunde v1.1 Idee + Freigabe 12.12.):
+   DsN-Skip-Kanal fuer Sequenz-Angriffe. Solange die Meister-
+   Todeskampf-Sequenz laeuft, setzt mm4.js die Marke
+   game.symbaroum.mm4DsnSequenceSkip - HIER bekommt jede Wurfkarte
+   derselben Sequenz das Message-Flag 'dice-so-nice.skip' (DsN 6.4.x
+   liest es beim Animationsentscheid und ueberspringt die 3D-Wuerfel,
+   am installierten Modul verifiziert; Muster des DsN-eigenen
+   preCreate-Hooks, der 'interactiveThrow' auf demselben Weg setzt).
+   Gates: Setting aus (client) / DsN nicht installiert / Karte ohne
+   Wuerfe => stiller Ruecksprung auf Normalverhalten. */
+Hooks.on('preCreateChatMessage', (doc, message, options, userid) => {
+	if (game.symbaroum?.mm4DsnSequenceSkip !== true) return;
+	if (!game.settings.get('symbaroum', 'diceSoNiceSkipSequences')) return;
+	if (!game.dice3d) return;
+	const hasRolls = (doc?.rolls?.length ?? 0) > 0 || (message?.rolls?.length ?? 0) > 0;
+	if (!hasRolls) return;
+	try {
+		doc.updateSource({ 'flags.dice-so-nice.skip': true });
+	} catch (dsnSkipError) {
+		game.symbaroum.log('MM-4 v1.2: DsN-Skip-Flag setzen', dsnSkipError);
 	}
 });
 

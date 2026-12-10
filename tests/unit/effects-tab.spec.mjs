@@ -67,6 +67,17 @@
  *    gehaltene Kraefte (maintained-Marker, z. B. Maintain-Kraefte)
  *    zeigen "Dauer Konzentration"; Reihenfolge Restlaufzeit >
  *    Konzentration > permanent.
+ *
+ * MM-4 v1.2 (Rudolfs Testrunde v1.1, Punkte 8a(b)+8a(c), Freigabe
+ * 12.12.2026):
+ *  - GENERISCHES SL-X: JEDER statuslose Chip mit Engine-flagData bekommt
+ *    das X fuer die SL (Vorfall: Blutrausch-Trance-Chip flagData.mm4Trance;
+ *    Muster Nagend). Spieler und rein lesender Zugriff bleiben gesperrt.
+ *  - GENERISCHER Bruch-Hinweis flagData.liberate = { labelKey, textKey }:
+ *    der Tab kuratiert Label UND Text per injiziertem localize (Vorlage
+ *    mm2Liberate-"Befreiung"-Chip). Erstnutzer Trance: "Trance brechen:
+ *    [Willenskraft<-Willenskraft]" (Novize/Adept) bzw. Meister NUR
+ *    Schaden an der Kreatur (RAW ohne Runden-Widerstand).
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -1007,5 +1018,88 @@ describe("Effekte-Tab v1.2 Attribut-Anzeige: Reise-Zaehler-Snapshot (Tageszahl u
 		expect(enLang["MODERN.EFFECTS_KV_TRAVEL_DAYS"]).toBe("Days");
 		expect(deLang["MODERN.EFFECTS_KV_TRAVEL_STRENGTH"]).toBeTruthy();
 		expect(enLang["MODERN.EFFECTS_KV_TRAVEL_STRENGTH"]).toBeTruthy();
+	});
+});
+
+describe("Effekte-Tab MM-4 v1.2 (Testrunde v1.1, 8a(b)+8a(c)): generisches SL-X und Bruch-Hinweis", () => {
+	it("v1.2: statusloser Engine-Chip (mm4Trance) bekommt das X nur fuer die SL", () => {
+		const trance = () => [
+			makeEffect({
+				name: "Blutrausch-Trance",
+				flagData: {
+					mm4Trance: { level: 1 },
+					liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE" },
+				},
+			}),
+		];
+		/* SL mit Entfernen-Recht: X frei. */
+		expect(buildEffectsContext(trance(), { localize: localizeDe, canRemove: true, isGM: true }).rows[0].removable).toBe(true);
+		/* Spieler (kein SL) bleibt reine Anzeige. */
+		expect(buildEffectsContext(trance(), { localize: localizeDe, canRemove: true, isGM: false }).rows[0].removable).toBe(false);
+		/* Rein lesender Zugriff (auch fuer die SL) ohne canRemove: kein X. */
+		expect(buildEffectsContext(trance(), { localize: localizeDe, canRemove: false, isGM: true }).rows[0].removable).toBe(false);
+	});
+
+	it("v1.2: anderer statusloser Engine-Chip (maintained) erbt das generische SL-X", () => {
+		const rows = buildEffectsContext(
+			[makeEffect({ flagData: { maintained: true, ability: "Bardische Hymne" } })],
+			{ localize: localizeDe, canRemove: true, isGM: true },
+		).rows;
+		expect(rows[0].removable).toBe(true);
+		/* Bestands-Anker bleibt unberuehrt: ohne isGM weiterhin gesperrt. */
+		expect(
+			buildEffectsContext([makeEffect({ flagData: { maintained: true, ability: "Bardische Hymne" } })], { localize: localizeDe, canRemove: true }).rows[0].removable,
+		).toBe(false);
+	});
+
+	it("v1.2: liberate kuratiert Label UND Text per localize (Novize/Adept-Rundenprobe)", () => {
+		const kv = buildEffectKv(
+			{
+				mm4Trance: { level: 2 },
+				liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE" },
+			},
+			localizeDe,
+		);
+		expect(kv).toContainEqual({ k: "Trance brechen", v: "[Willenskraft←Willenskraft]" });
+	});
+
+	it("v1.2: liberate mit Meister-TextKey zeigt den Schaden-Hinweis (RAW: kein Runden-Widerstand)", () => {
+		const kv = buildEffectKv(
+			{
+				mm4Trance: { level: 3 },
+				liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_DAMAGE" },
+			},
+			localizeDe,
+		);
+		expect(kv).toContainEqual({ k: "Trance brechen", v: "nur Schaden an der Kreatur [Willenskraft − Schaden]" });
+	});
+
+	it("v1.2: unvollstaendiges liberate erzeugt KEINEN Chip; liberate faellt aus dem generischen Fallback", () => {
+		/* Ohne textKey kein kuratierter Chip (Guard auf beide Keys). */
+		expect(
+			buildEffectKv({ liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL" } }, localizeDe).some((e) => e.k === "Trance brechen"),
+		).toBe(false);
+		/* Komplettes liberate erscheint auch NICHT roh als Objekt-Chip. */
+		expect(
+			buildGenericKv({ liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE" } }),
+		).toHaveLength(0);
+	});
+
+	it("v1.2: Zeilen-Integration - Trance-Chip zeigt den Bruch-Chip, Spieler ohne X", () => {
+		const ctx = buildEffectsContext(
+			[
+				makeEffect({
+					name: "Blutrausch-Trance",
+					flagData: {
+						mm4Trance: { level: 2 },
+						liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE" },
+					},
+				}),
+			],
+			{ localize: localizeDe, canRemove: true, isGM: false },
+		);
+		expect(ctx.rows).toHaveLength(1);
+		expect(ctx.rows[0].kv).toContainEqual({ k: "Trance brechen", v: "[Willenskraft←Willenskraft]" });
+		expect(ctx.rows[0].removable).toBe(false);
 	});
 });

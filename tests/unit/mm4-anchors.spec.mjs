@@ -44,6 +44,20 @@
  *  - P10b Trance-Bruch auf der KREATUR-Seite: Schaden an der blut-
  *    saugenden Kreatur prueft ihre Chips, Probe gegen die Willens-
  *    kraft DER KREATUR minus Schaden.
+ *
+ * v1.2 (Rudolfs Testrunde v1.1, Freigabe 12.12.):
+ *  - 8a(a) CHAT_INTRO "und beißt zu" (en "bites").
+ *  - 8a(b) GENERISCHES SL-X im Effekte-Tab: JEDE statusloser Chip
+ *    mit Engine-flagData traegt das X fuer die SL (effectsTab.js).
+ *  - 8a(c) Generischer Bruch-Hinweis flagData.liberate am Chip
+ *    (Vorlage mm2Liberate-"Befreiung"): "Trance brechen" mit
+ *    [Wil<-Wil] (Novize/Adept) bzw. nur Schaden an der Kreatur
+ *    (Meister), je 32 MM-4-Keys in beiden Sprachen.
+ *  - RAW-Fix Meister: KEIN Runden-Widerstand ("Das Opfer kann die
+ *    Trance nicht brechen"), Drain automatisch ohne Probenzeile,
+ *    keine Widerstands-Anfragekarte.
+ *  - 6a DsN-Skip: Sequenzmarke + Setting diceSoNiceSkipSequences +
+ *    Message-Flag 'dice-so-nice.skip' am preCreateChatMessage-Hook.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -52,6 +66,7 @@ import { repoPath } from "../helpers/repo-paths.mjs";
 const mm4Source = readFileSync(repoPath("script", "common", "mm4.js"), "utf8");
 const mm3Source = readFileSync(repoPath("script", "common", "mm3.js"), "utf8");
 const hooksSource = readFileSync(repoPath("script", "common", "hooks.js"), "utf8");
+const effectsTabSource = readFileSync(repoPath("script", "common", "effectsTab.js"), "utf8");
 const dialogSource = readFileSync(repoPath("script", "common", "dialog.js"), "utf8");
 const itemSource = readFileSync(repoPath("script", "common", "item.js"), "utf8");
 const deSource = readFileSync(repoPath("lang", "de.json"), "utf8");
@@ -109,7 +124,7 @@ describe("MM-4 v1: Blutrausch vergleichende Probe und Trance-Chip (F6)", () => {
     expect(itemSource).toContain("TRAIT_BLOODLUST.CHAT_INTRO");
   });
 
-  it("haelt die i18n-Paritaet: Blutrausch (de) gegenueber Bloodlust (en) mit je 29 neuen Keys", () => {
+  it("haelt die i18n-Paritaet: Blutrausch (de) gegenueber Bloodlust (en) mit je 32 MM-4-Keys", () => {
     expect(deSource).toContain('"TRAIT_LABEL.BLOODLUST": "Blutrausch"');
     expect(enSource).toContain('"TRAIT_LABEL.BLOODLUST": "Bloodlust"');
     for (const key of [
@@ -119,6 +134,9 @@ describe("MM-4 v1: Blutrausch vergleichende Probe und Trance-Chip (F6)", () => {
       "TRAIT_BLOODLUST.CHAT_INTRO",
       "TRAIT_BLOODLUST.BUTTON_RESIST",
       "TRAIT_BLOODLUST.BUTTON_BREAK",
+      "TRAIT_BLOODLUST.CHIP_BREAK_LABEL",
+      "TRAIT_BLOODLUST.CHIP_BREAK_PROBE",
+      "TRAIT_BLOODLUST.CHIP_BREAK_DAMAGE",
     ]) {
       expect(deSource).toContain(`"${key}"`);
       expect(enSource).toContain(`"${key}"`);
@@ -174,5 +192,68 @@ describe("MM-4 v1.1: Trance-Bruch auf der Kreatur-Seite (P10b)", () => {
     expect(mm4Source).toContain('getAttributeValue(creature, "resolute")');
     expect(mm4Source).toContain("BREAK_TARGET");
     expect(mm4Source).toContain("BREAK_HELD");
+  });
+});
+
+describe("MM-4 v1.2: Intro-Text 8a(a)", () => {
+  it("nennt das Beissen statt des Stossens in beiden Sprachen", () => {
+    expect(deSource).toContain("und beißt zu.");
+    expect(enSource).toContain("with a gaze and bites.");
+    expect(deSource).not.toContain("und stößt zu.");
+    expect(enSource).not.toContain("with a gaze and strikes.");
+  });
+});
+
+describe("MM-4 v1.2: Generisches SL-X und liberate-Chip 8a(b)/8a(c)", () => {
+  it("gibt JEDEM statuslosen Chip mit flagData das SL-X (effectsTab.js, keine Whitelist)", () => {
+    expect(effectsTabSource).toContain(
+      "if (!row.statusId && readFlagData(effect)) row.removable = !!(isGM && canRemove);"
+    );
+  });
+
+  it("kuratiert flagData.liberate generisch als Bruch-Hinweis am Chip (Vorlage Befreiung)", () => {
+    expect(effectsTabSource).toContain("flagData.liberate?.labelKey && flagData.liberate?.textKey");
+    expect(effectsTabSource).toContain("localize(String(flagData.liberate.labelKey))");
+    expect(effectsTabSource).toContain("'liberate',");
+  });
+
+  it("traegt der Trance-Chip je Stufe mit: [Wil<-Wil] oder nur Schaden an der Kreatur", () => {
+    expect(mm4Source).toContain("liberate: {");
+    expect(mm4Source).toContain('"TRAIT_BLOODLUST.CHIP_BREAK_LABEL"');
+    expect(mm4Source).toContain('"TRAIT_BLOODLUST.CHIP_BREAK_PROBE"');
+    expect(mm4Source).toContain('"TRAIT_BLOODLUST.CHIP_BREAK_DAMAGE"');
+  });
+});
+
+describe("MM-4 v1.2: RAW-Fix Meister ohne Runden-Widerstand", () => {
+  it("haelt die Trance bei Meister wurflos: kein baseRoll, Drain automatisch, Karte ohne Probenzeile", () => {
+    expect(mm4Source).toContain("const isMaster = tranceLevel >= 3;");
+    expect(mm4Source).toContain("if (isMaster || probe.hasSucceed) {");
+    expect(mm4Source).toContain("const probe = isMaster");
+  });
+
+  it("sendet Meister-Opfern KEINE Widerstands-Anfragekarte mehr", () => {
+    expect(mm4Source).toContain("Number(trance.level ?? 1) < 3 && owner");
+  });
+});
+
+describe("MM-4 v1.2: DsN-Skip fuer die Meister-Sequenz (6a)", () => {
+  it("setzt die Sequenzmarke um den Meister-Loop und stellt sie im finally wieder her", () => {
+    expect(mm4Source).toContain("game.symbaroum.mm4DsnSequenceSkip = true;");
+    expect(mm4Source).toContain("game.symbaroum.mm4DsnSequenceSkip = prevDsnSkip;");
+  });
+
+  it("registriert das Setting und setzt das Message-Flag am preCreateChatMessage-Hook mit DsN-Gates", () => {
+    expect(hooksSource).toContain("'diceSoNiceSkipSequences'");
+    expect(hooksSource).toContain("game.symbaroum?.mm4DsnSequenceSkip !== true");
+    expect(hooksSource).toContain("'flags.dice-so-nice.skip'");
+    expect(hooksSource).toContain("if (!game.dice3d) return;");
+    for (const key of [
+      "SYMBAROUM.OPTIONAL_DSN_SKIP_SEQUENCES",
+      "SYMBAROUM.OPTIONAL_DSN_SKIP_SEQUENCES_HINT",
+    ]) {
+      expect(deSource).toContain(`"${key}"`);
+      expect(enSource).toContain(`"${key}"`);
+    }
   });
 });
