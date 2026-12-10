@@ -25,11 +25,19 @@
  *  7. HBS-Scope-Lint: unqualifizierte Pfad-Referenzen in
  *     {{#each ... as |var|}}-Blöcken (combat.hbs-Bug-Klasse); chat/
  *     kritisch (FAIL), sonst Hinweis
+ *  8. REGEL 1: Region-Restriction braucht levels
+ *  9. Wiederverwendung i18n: neuer Key mit demselben Text wie ein
+ *     vorhandener (de/en) - nur WARNUNG
+ * 10. Wiederverwendung Funktionen: neue Funktion aehnelt einer
+ *     vorhandenen stark (Rumpf oder Namensstamm) - nur WARNUNG
+ *  9/10 vergleichen gegen den Bestand in scripts/reuse-baseline.json
+ *  (scripts/reuse-check.mjs, AGENTS.md Abschnitt 4).
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runReuseChecks, formatI18nFinding, formatFunctionFinding } from "./reuse-check.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const rel = (file) => path.relative(ROOT, file);
@@ -57,6 +65,20 @@ const read = (file) => readFileSync(file, "utf8");
 const readJson = (file) => JSON.parse(read(file));
 
 const failures = [];
+const warnings = [];
+
+/* Warnung: Lauf bleibt gruen, die Funde werden aber gelistet. */
+function warn(name, findings, detail) {
+	if (findings.length === 0) {
+		console.log(`[OK]   ${name}${detail ? ` - ${detail}` : ""}`);
+		return;
+	}
+	warnings.push(name);
+	const limit = process.env.REUSE_VERBOSE === "1" ? findings.length : 20;
+	console.log(`[WARN] ${name} - ${findings.length} neue(r) Fund(e)${detail ? ` (${detail})` : ""}:`);
+	for (const finding of findings.slice(0, limit)) console.log(`       - ${finding}`);
+	if (findings.length > limit) console.log(`       ... und ${findings.length - limit} weitere (REUSE_VERBOSE=1 zeigt alle)`);
+}
 
 function record(name, problems, detail) {
 	if (problems.length === 0) {
@@ -497,6 +519,32 @@ function record(name, problems, detail) {
 }
 
 /* -------------------------------------------- */
+/*  9. + 10. Wiederverwendung (nur Warnungen)    */
+/* -------------------------------------------- */
+
+/*
+ * WIEDERVERWENDUNG VOR NEUBAU (AGENTS.md Abschnitt 4, Rudolf
+ * 10.12.2026): Neue i18n-Texte, die es schon gibt, und neue Funktionen,
+ * die einer vorhandenen stark aehneln, werden gemeldet, damit das
+ * Vorhandene genutzt wird. Nur Warnung, nie rot. Bestehende Doppelungen
+ * stehen als Bestand in scripts/reuse-baseline.json; ist ein neuer Fund
+ * bewusst gewollt, Baseline neu schreiben: npm run reuse:baseline.
+ */
+{
+	try {
+		const reuse = runReuseChecks(ROOT);
+		warn("Wiederverwendung i18n (de/en-Doppeltexte)", reuse.i18n.map(formatI18nFinding), "vorhandenen Key nutzen");
+		warn(
+			"Wiederverwendung Funktionen (script/)",
+			reuse.functions.map(formatFunctionFinding),
+			`${reuse.stats.functions} Funktionen geprüft; vorhandene Funktion mitnehmen statt kopieren`,
+		);
+	} catch (error) {
+		warn("Wiederverwendung (Prüfung nicht gelaufen)", [String(error?.message ?? error)]);
+	}
+}
+
+/* -------------------------------------------- */
 /*  Ergebnis                                     */
 /* -------------------------------------------- */
 
@@ -505,5 +553,5 @@ if (failures.length > 0) {
 	console.log(`ERGEBNIS: ROT - ${failures.length} Check(s) fehlgeschlagen: ${failures.join(", ")}`);
 	process.exitCode = 1;
 } else {
-	console.log("ERGEBNIS: GRÜN - alle Checks bestanden.");
+	console.log(`ERGEBNIS: GRÜN - alle Checks bestanden${warnings.length > 0 ? ` (${warnings.length} Warnung(en): ${warnings.join(", ")})` : ""}.`);
 }

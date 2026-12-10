@@ -8,6 +8,7 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"validate": "node scripts/validate.mjs",
+		"reuse:baseline": "node scripts/reuse-check.mjs --write-baseline",
 		"coverage": "vitest run --coverage"
 	},
 	"browserslist": [

@@ -127,6 +127,19 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Vor der Umsetzung einer neuen Maschine: grep auf Existing-Pattern
   (z. B. 'preDialogFunction', 'onRender:', 'testInsideRegion') und
   Befund ins Auslieferungsdoc.
+- WIEDERVERWENDUNGS-KATALOG UND PFLICHTABSCHNITT (Rudolf, 10.12.2026):
+  Vor jedem Konzept den Katalog im Dev-Vault lesen (50-Referenz/
+  Wiederverwendungs-Katalog). Jedes Konzept enthaelt einen Abschnitt
+  "Wiederverwendung": genutzte Funktionen, Dialoge, Kartenmuster und
+  i18n-Keys mit Fundstelle (Datei + Funktion bzw. Key) und fuer jedes
+  NEUE Teil die Begruendung, warum nichts Vorhandenes passt. Ohne
+  diesen Abschnitt kein "Baue es". Nach jedem Paket den Katalog
+  nachfuehren (neue Bausteine eintragen, Fundstellen pruefen).
+  `npm run validate` warnt (Checks 9/10, scripts/reuse-check.mjs) bei
+  neuen i18n-Doppeltexten und neuen Funktionen, die einer vorhandenen
+  stark aehneln; jede Warnung wird im Auslieferungsdoc aufgeloest
+  (wiederverwendet oder begruendet). Erst danach, und nur bewusst, die
+  Bestandsliste mit `npm run reuse:baseline` neu schreiben.
 - TAKT-GEBER WIEDERVERWENDEN (Rudolf, 05./10.12.2026): Jede Runden-
   oder Intervall-Logik nutzt die bestehenden Takt-Geber statt einer
   neuen Uhr. Weltzeit-Runden laufen über `worldTimeRoundIndex`
