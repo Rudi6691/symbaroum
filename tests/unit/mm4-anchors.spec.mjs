@@ -58,6 +58,13 @@
  *    keine Widerstands-Anfragekarte.
  *  - 6a DsN-Skip: Sequenzmarke + Setting diceSoNiceSkipSequences +
  *    Message-Flag 'dice-so-nice.skip' am preCreateChatMessage-Hook.
+ *
+ * v1.2.1 (Rudolfs Testrunde v1.2, Punkte 3+4, Freigabe 12.12.):
+ *  - Zielzahl liberate.value: Wirkers-Willenskraft als {value}-Token
+ *    in der Notation ("[Wil<-Wil 13]", Muster Befreiung), nur
+ *    Novize/Adept tragen liberate, MEISTER GAR KEINS (kein irrefueh-
+ *    render Bruch-Hinweis); CHIP_BREAK_DAMAGE entfaellt als toter Key,
+ *    je 31 MM-4-Keys in beiden Sprachen.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -124,7 +131,7 @@ describe("MM-4 v1: Blutrausch vergleichende Probe und Trance-Chip (F6)", () => {
     expect(itemSource).toContain("TRAIT_BLOODLUST.CHAT_INTRO");
   });
 
-  it("haelt die i18n-Paritaet: Blutrausch (de) gegenueber Bloodlust (en) mit je 32 MM-4-Keys", () => {
+  it("haelt die i18n-Paritaet: Blutrausch (de) gegenueber Bloodlust (en) mit je 31 MM-4-Keys", () => {
     expect(deSource).toContain('"TRAIT_LABEL.BLOODLUST": "Blutrausch"');
     expect(enSource).toContain('"TRAIT_LABEL.BLOODLUST": "Bloodlust"');
     for (const key of [
@@ -136,7 +143,6 @@ describe("MM-4 v1: Blutrausch vergleichende Probe und Trance-Chip (F6)", () => {
       "TRAIT_BLOODLUST.BUTTON_BREAK",
       "TRAIT_BLOODLUST.CHIP_BREAK_LABEL",
       "TRAIT_BLOODLUST.CHIP_BREAK_PROBE",
-      "TRAIT_BLOODLUST.CHIP_BREAK_DAMAGE",
     ]) {
       expect(deSource).toContain(`"${key}"`);
       expect(enSource).toContain(`"${key}"`);
@@ -214,14 +220,20 @@ describe("MM-4 v1.2: Generisches SL-X und liberate-Chip 8a(b)/8a(c)", () => {
   it("kuratiert flagData.liberate generisch als Bruch-Hinweis am Chip (Vorlage Befreiung)", () => {
     expect(effectsTabSource).toContain("flagData.liberate?.labelKey && flagData.liberate?.textKey");
     expect(effectsTabSource).toContain("localize(String(flagData.liberate.labelKey))");
+    expect(effectsTabSource).toContain("libText.replace('{value}', String(libValue))");
     expect(effectsTabSource).toContain("'liberate',");
   });
 
-  it("traegt der Trance-Chip je Stufe mit: [Wil<-Wil] oder nur Schaden an der Kreatur", () => {
+  it("traegt der Trance-Chip NUR Novize/Adept: liberate mit Wirkers-Zielzahl, Meister GAR KEIN liberate", () => {
+    expect(mm4Source).toContain("...(Number(level ?? 1) < 3");
     expect(mm4Source).toContain("liberate: {");
     expect(mm4Source).toContain('"TRAIT_BLOODLUST.CHIP_BREAK_LABEL"');
     expect(mm4Source).toContain('"TRAIT_BLOODLUST.CHIP_BREAK_PROBE"');
-    expect(mm4Source).toContain('"TRAIT_BLOODLUST.CHIP_BREAK_DAMAGE"');
+    expect(mm4Source).toContain('value: getAttributeValue(creature, "resolute")');
+    /* v1.2.1: Schadens-Variante ist entfallen - weder Code noch Key. */
+    expect(mm4Source).not.toContain("CHIP_BREAK_DAMAGE");
+    expect(deSource).not.toContain("CHIP_BREAK_DAMAGE");
+    expect(enSource).not.toContain("CHIP_BREAK_DAMAGE");
   });
 });
 

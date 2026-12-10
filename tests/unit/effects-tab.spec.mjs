@@ -78,6 +78,14 @@
  *    mm2Liberate-"Befreiung"-Chip). Erstnutzer Trance: "Trance brechen:
  *    [Willenskraft<-Willenskraft]" (Novize/Adept) bzw. Meister NUR
  *    Schaden an der Kreatur (RAW ohne Runden-Widerstand).
+ *
+ * MM-4 v1.2.1 (Rudolfs Testrunde v1.2, Punkte 3+4, Freigabe
+ * 12.12.2026): Zielzahl liberate.value als {value}-Token im Text
+ * ("Trance brechen: [Willenskraft<-Willenskraft 13]", Muster
+ * Befreiung "Staerke<-Scharfsinn 13"); ohne endlichen Wert faellt
+ * der Token weg (generischer Vertrag, Alt-Chips). MEISTER traegt
+ * GAR KEIN liberate mehr (mm4.js-Anker, s. mm4-anchors-Spec): die
+ * Schadens-Variante CHIP_BREAK_DAMAGE ist entfallen.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -1056,6 +1064,17 @@ describe("Effekte-Tab MM-4 v1.2 (Testrunde v1.1, 8a(b)+8a(c)): generisches SL-X 
 		const kv = buildEffectKv(
 			{
 				mm4Trance: { level: 2 },
+				liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE", value: 13 },
+			},
+			localizeDe,
+		);
+		expect(kv).toContainEqual({ k: "Trance brechen", v: "[Willenskraft←Willenskraft 13]" });
+	});
+
+	it("v1.2.1: liberate OHNE endlichen Wert faellt auf die Wert-freie Notation zurueck ({value}-Token weg)", () => {
+		const kv = buildEffectKv(
+			{
+				mm4Trance: { level: 2 },
 				liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE" },
 			},
 			localizeDe,
@@ -1063,15 +1082,15 @@ describe("Effekte-Tab MM-4 v1.2 (Testrunde v1.1, 8a(b)+8a(c)): generisches SL-X 
 		expect(kv).toContainEqual({ k: "Trance brechen", v: "[Willenskraft←Willenskraft]" });
 	});
 
-	it("v1.2: liberate mit Meister-TextKey zeigt den Schaden-Hinweis (RAW: kein Runden-Widerstand)", () => {
+	it("v1.2.1: nicht-numerischer liberate.value bleibt unsichtbar (Guard endliche Zahl, kein NaN im Chip)", () => {
 		const kv = buildEffectKv(
 			{
-				mm4Trance: { level: 3 },
-				liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_DAMAGE" },
+				mm4Trance: { level: 2 },
+				liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE", value: "keine Zahl" },
 			},
 			localizeDe,
 		);
-		expect(kv).toContainEqual({ k: "Trance brechen", v: "nur Schaden an der Kreatur [Willenskraft − Schaden]" });
+		expect(kv).toContainEqual({ k: "Trance brechen", v: "[Willenskraft←Willenskraft]" });
 	});
 
 	it("v1.2: unvollstaendiges liberate erzeugt KEINEN Chip; liberate faellt aus dem generischen Fallback", () => {
@@ -1092,14 +1111,14 @@ describe("Effekte-Tab MM-4 v1.2 (Testrunde v1.1, 8a(b)+8a(c)): generisches SL-X 
 					name: "Blutrausch-Trance",
 					flagData: {
 						mm4Trance: { level: 2 },
-						liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE" },
+						liberate: { labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL", textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE", value: 13 },
 					},
 				}),
 			],
 			{ localize: localizeDe, canRemove: true, isGM: false },
 		);
 		expect(ctx.rows).toHaveLength(1);
-		expect(ctx.rows[0].kv).toContainEqual({ k: "Trance brechen", v: "[Willenskraft←Willenskraft]" });
+		expect(ctx.rows[0].kv).toContainEqual({ k: "Trance brechen", v: "[Willenskraft←Willenskraft 13]" });
 		expect(ctx.rows[0].removable).toBe(false);
 	});
 });

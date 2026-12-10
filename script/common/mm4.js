@@ -439,18 +439,26 @@ async function mm4CreateTranceChip(
                 level: Number(level ?? 1),
               },
               /* v1.2 (Rudolfs Testrunde v1.1, 8a(c)): Bruch-Hinweis
-                 am Chip, Vorlage ist der mm2Liberate-"Befreiung"-Chip
-                 am bind - der Effekte-Tab kuratiert ihn GENERISCH als
-                 KV-Zeile. Novize/Adept: Runden-Widerstandsprobe
-                 [Wil<-Wil]; Meister (RAW: "Das Opfer kann die Trance
-                 nicht brechen"): NUR Schaden an der Kreatur. */
-              liberate: {
-                labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL",
-                textKey:
-                  Number(level ?? 1) >= 3
-                    ? "TRAIT_BLOODLUST.CHIP_BREAK_DAMAGE"
-                    : "TRAIT_BLOODLUST.CHIP_BREAK_PROBE",
-              },
+                 am Chip, Vorlage ist der mm2Liberate-"Befreiung"-
+                 Chip am bind - der Effekte-Tab kuratiert ihn GENERISCH
+                 als KV-Zeile. v1.2.1 (Rudolfs Testrunde v1.2, Punkte
+                 3+4): NUR Novize/Adept tragen liberate, mit der Wirkers-
+                 Willenskraft als ZIELZAHL in der Notation (Snapshot
+                 bei Chip-Anlage, Muster Befreiung "Staerke<-Scharfsinn
+                 13"; {value}-Token ersetzt der Tab); MEISTER traegt
+                 GAR KEIN liberate mehr (RAW: "Das Opfer kann die
+                 Trance nicht brechen" - ein Bruch-Hinweis waere ir-
+                 refuehrend; Schaden an der Kreatur bleibt ueber die
+                 Bruch-Maschine erreichbar, s. mm4ResolveBloodlustBreak). */
+              ...(Number(level ?? 1) < 3
+                ? {
+                    liberate: {
+                      labelKey: "TRAIT_BLOODLUST.CHIP_BREAK_LABEL",
+                      textKey: "TRAIT_BLOODLUST.CHIP_BREAK_PROBE",
+                      value: getAttributeValue(creature, "resolute"),
+                    },
+                  }
+                : {}),
             },
           },
         },

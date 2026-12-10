@@ -315,10 +315,22 @@ export function buildEffectKv(flagData, localize, resolvers = {}) {
 	 * (i18n-Keys im Chip statt eingebrannter Texte: sprachwechsel-
 	 * stabil, Muster des mm2Liberate-KV-Chips). Erstnutzer ist die
 	 * Blutrausch-Trance: "Trance brechen: [Willenskraft<-Willens-
-	 * kraft]" (Novize/Adept) bzw. "... nur Schaden an der Kreatur
-	 * [Willenskraft - Schaden]" (Meister, RAW-ohne Widerstand). */
+	 * kraft 13]".
+	 * v1.2.1 (Rudolfs Testrunde v1.2, Punkte 3+4): optionale Zielzahl
+	 * liberate.value - der Tab ersetzt den {value}-Token im Text durch
+	 * die Zahl (Zielzahl IN der Notation, Muster Befreiung); OHNE
+	 * endlichen Wert faellt der Token ersatzlos weg (generischer
+	 * Vertrag bleibt, Alt-Chips ohne value zeigen die Wert-freie
+	 * Notation). */
 	if (flagData.liberate?.labelKey && flagData.liberate?.textKey) {
-		kv.push({ k: localize(String(flagData.liberate.labelKey)), v: localize(String(flagData.liberate.textKey)) });
+		const libText = localize(String(flagData.liberate.textKey));
+		const libValue = Number(flagData.liberate.value);
+		kv.push({
+			k: localize(String(flagData.liberate.labelKey)),
+			v: Number.isFinite(libValue)
+				? libText.replace('{value}', String(libValue))
+				: libText.replace(' {value}', ''),
+		});
 	}
 	/* v1.6 (Paket 2, B5): poisoncoat-Objekt (Grad der aktiven Szenen-
 	 * Beschichtung, setPoisonCoat) - "Gift-Grad"-Chip statt unsichtbarer
