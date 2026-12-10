@@ -144,7 +144,7 @@ function mm3TokenCenter(tokenDoc, gridSize) {
    BUG-A-FIX): prim per UUID (fromUuidSync loest auch Token-einge-
    bettete Aktore unverbundener Token auf), Fallback game.actors.get
    mit der Legacy-Id (alte v1-Karten in laufenden Sessions). */
-function mm3ResolveCreatureActor(uuid, legacyId) {
+export function mm3ResolveCreatureActor(uuid, legacyId) {
   const uuidText = String(uuid ?? "");
   if (uuidText) {
     let doc = null;
@@ -761,7 +761,7 @@ export async function mm3AuraCombatTeardown(scene) {
 /* v1.1: verursachte Laehmungen (flagData.gravelycoldParalysis, Quelle
    Grabeskaelte) und Immun-Chips der Szene raeumen - Lauf beim
    Deaktivieren der Grabeskaelte-Zone. */
-async function mm3GraveColdZoneCleanup(scene) {
+export async function mm3GraveColdZoneCleanup(scene) {
   const sceneId = String(scene?.id ?? "");
   if (!sceneId) return;
   for (const tokenDoc of scene?.tokens ?? []) {
@@ -1560,6 +1560,13 @@ export function registerMm3Hooks() {
   Hooks.on("updateActor", async (actor) => {
     if (!game.user?.isActiveGM) return;
     if (!actor?.statuses?.has?.("dead")) return;
+    /* MM-4 v1 (Rudolfs Bau-Freigabe 10.12.2026, F4): Hat der Ver-
+       storbene Todeskampf und laeuft gerade dessen Ausloeserunde
+       (mm4DeathHold), haelten wir die MM-3-Raeumung an bis die
+       Todeskampf-Karte abgearbeitet ist - ERST Angriff, DANN Raum-
+       ung; Release macht mm4DeathHoldRelease in mm4.js (ausserdem
+       Sicherheits-Release am naechsten Takt). */
+    if (String(game.symbaroum?.mm4DeathHold ?? "") === String(actor.id)) return;
     for (const scene of game.scenes ?? []) {
       const stale = [...(scene.regions ?? [])].filter((r) => {
         const zf = r.flags?.symbaroum?.[MM3_AURA_ZONE_FLAG];

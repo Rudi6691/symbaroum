@@ -2313,6 +2313,19 @@ SYMBAROUM.MM3_DEADLY_BREATH = { success: 3, fail: 6 };
 SYMBAROUM.MM3_FIRE_BREATH = { success: 6, fail: 3 };
 SYMBAROUM.MM3_FIRE_CONE_FIELDS = 20;
 SYMBAROUM.MM3_DAMAGE_FORMS = ["none", "fire", "cold", "acid", "lightning"];
+
+/* MM-PAKET 4 „TOD & REAKTION“ (Rudolfs Bau-Freigabe 10.12.2026,
+   Auswahlrunde F1-F10 festgezogen): MM4_DEATH_RADIUS_FIELDS =
+   Nahkampfreichweite des Todeskampfs (1 Feld um die Kreatur mit dem
+   Merkmal, Chebyshev-Konvention der Token-Zentren gegen 1,5 Zellen,
+   Muster thornCloakInMeleeRange; steht dort niemand, verpufft das
+   Merkmal). MM4_BLOODLUST_DRAIN = Zaehigkeits-Abzug je Runde
+   ruestungslos (Novize/Adept 2, Meister 3; Heiltransfer ab Adept in
+   gleicher Hoehe, Meister heilt ebenso). MM4_AVENGER_COUNT =
+   Raecher-Wesen je Stufe (nur Anzeige, SL-Sache). */
+SYMBAROUM.MM4_DEATH_RADIUS_FIELDS = 1.5;
+SYMBAROUM.MM4_BLOODLUST_DRAIN = { 1: 2, 2: 2, 3: 3 };
+SYMBAROUM.MM4_AVENGER_COUNT = { 1: 1, 2: 2, 3: 3 };
 /* MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026,
    4-Entscheidungs-Runde + Quellen-Suffix-Entscheidung): zentrale
    Quellen-Registry des Fessel-Rahmens, analog zum Master-Zonen-Rahmen

@@ -1316,6 +1316,15 @@ export async function prepareRollAttribute(actor, attributeName, armor, weapon, 
               faBox.checked = true;
               faApply();
             }
+            /* MM-Paket 4 „Tod & Reaktion“ v1 (Todeskampf-Novize, F2):
+               Der Freie Angriff aus der Todeskampf-Karte oeffnet den
+               Waffendialog mit VORANGEHAKTER Freier-Angriff-Box
+               (ecData.mm4DeathFA aus den Presets) - gleiche Vorbe-
+               legung-Nicht-Zwang-Konvention, die Box bleibt abwaehlbar. */
+            if (ecData.mm4DeathFA && !faBox.checked) {
+              faBox.checked = true;
+              faApply();
+            }
           }
         },
         () => {}

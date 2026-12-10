@@ -60,6 +60,13 @@ import { registerRootwallHooks } from './rootwall.js';
 // Kreis-Regionen (Schaedliche Aura/Grabeskaelte), Zugbeginn-Sweeps,
 // Grabeskaelte-Anfragekarten, Atem-Ketten + Feuerwolke (Engine: mm3.js).
 import { registerMm3Hooks } from './mm3.js';
+// MM-Paket 4 „Tod & Reaktion“: Todeskampf-Ausloeserkarte mit Freiem
+// Angriff/voller Kampfaktion (Novize/Adept/Meister), Raecher-Erinne-
+// rungskarte, Blutrausch-Bezauberung + Trance-Chip + Runden-Drain +
+// Trance-Bruch (Engine: mm4.js; Muss VOR den MM-3-Hooks registriert
+// werden, damit das Todeskampf-Hold-Gate die MM-3-Todesraeumung
+// anhaelt, bis der letzte Angriff gelaufen ist).
+import { registerMm4Hooks } from './mm4.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
 import { registerBrewSettings } from './brewing.js';
@@ -2305,6 +2312,13 @@ registerRootwallHooks();
 /* MM-Paket 3 „Flaechen & Auren“: Karten-Tasten + Kampf-Takt
    (Region-Anlage je Kampfstart/Combatant, Sweeps je Zugbeginn,
    Raeumung bei Kampfende - alle Listener an einem Ort). */
+/* MM-Paket 4 „Tod & Reaktion“ VOR MM-3 registrieren (Rudolfs Bau-
+   Freigabe 10.12.2026, F4): Der mm4-updateActor-Handler setzt das
+   Hold (game.symbaroum.mm4DeathHold) synchron vor seinem ersten
+   Await und muss deshalb ERSTER in der Handler-Kette stehen, damit
+   das Hold-Gate im mm3-Dead-Hook die Raeumung bis zum Ende des
+   Todeskampfs anhaelt - ERST Angriff, DANN Raeumung. */
+registerMm4Hooks();
 registerMm3Hooks();
 
 Hooks.on('updateCombat', async (combat, changed) => {
@@ -2467,6 +2481,17 @@ Hooks.on('preCreateChatMessage', (doc, message, options, userid) => {
 	}
 });
 
+/* MM-Paket 4 „Tod & Reaktion“ (Rudolfs Bau-Freigabe 10.12.2026,
+   F2/F3): Modul-Kontext des Angriffs, auf den die naechste GM-
+   Anwenden-Runde laeuft. Der GM-Anwenden-Klick setzt ihn syn-
+   chron aus chatItem.speaker (Angreifer), applyDeadOverlay friert
+   ihn ein, sobald der Treffer toetlich ist - der mm4-updateActor-
+   Handler liest und verbraucht game.symbaroum.mm4KillerContext,
+   damit die Todeskampf-Karte den Angreifer als bevorzugtes Ziel
+   des Novizen-Freien-Angriffs kennt (kein passiver Mitleser, der
+   Kontext verfaellt beim naechsten Verbrauch). */
+let mm4ApplyKiller = null;
+
 /* A25 F11: consistent death marking - every path that kills a target now
    applies the big skull overlay (Foundry V14: an ActiveEffect with
    flags.core.overlay, created via Actor#toggleStatusEffect). A leftover
@@ -2474,6 +2499,15 @@ Hooks.on('preCreateChatMessage', (doc, message, options, userid) => {
    small skull, e.g. from a pre-F11 session) is removed first so the
    overlay is really what is shown on the token. */
 async function applyDeadOverlay(actor) {
+	/* MM-Paket 4: Killer-Kontext einfrieren, solange der Modul-
+	   Kontext noch steht (Todeskampf: Angreifer bevorzugt, sonst
+	   Zufall). */
+	if (mm4ApplyKiller && actor?.type !== 'player') {
+		game.symbaroum.mm4KillerContext = {
+			victimActorId: String(actor.id),
+			killer: mm4ApplyKiller,
+		};
+	}
 	const existingDead = actor.effects.find((e) => e.statuses.has('dead') && e.getFlag('core', 'overlay') !== true);
 	if (existingDead) await existingDead.delete();
 	await actor.toggleStatusEffect('dead', { active: true, overlay: true });
@@ -2556,6 +2590,11 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 				}
 				await chatItem.setFlag(game.system.id, 'gmApplyConsumed', true);
 				console.log('Applying effects');
+				/* MM-Paket 4 „Tod & Reaktion“: Angreifer-Kontext aus
+				   dem Sprecher der Angriffs-Karte einfrieren, BEVOR die
+				   Aktionen der Karte laufen - applyDeadOverlay ueber-
+                   nimmt ihn beim toedlichen Treffer an mm4KillerContext. */
+				mm4ApplyKiller = chatItem?.speaker?.actor ? { actorId: String(chatItem.speaker.actor), name: String(chatItem.speaker.alias ?? '') } : null;
 				for (let flagData of flagDataArray) {
 					if (!flagData.tokenId && !flagData.actorId) {
 						continue;

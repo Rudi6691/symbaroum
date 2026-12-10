@@ -4467,6 +4467,15 @@ export class SymbaroumItem extends Item {
     return base;
   }
 
+  /* MM-Paket 4 "Tod & Reaktion" (Rudolfs Bau-Freigabe 10.12.2026):
+     Blutrausch als aktives Kachel-Merkmal OHNE Standard-Wuerfel-
+     dialog (Muster Grabeskaelte-Direkt-Aktivierung). */
+  traitSetupBloodlust(base) {
+    base.casting = game.symbaroum.config.CASTING_NOT;
+    base.preDialogFunction = preDialogMm4Bloodlust;
+    return base;
+  }
+
   async getFunctionStuffDefault(actor, actingToken) {
     let functionStuff = {
       casting: game.symbaroum.config.CASTING,
@@ -6169,6 +6178,13 @@ function getPowerResultFunction(functionStuff) {
     case "deadlybreath":
     case "firebreath":
       return mm3BreathResultWrapper;
+    /* MM-Paket 4 "Tod & Reaktion" (CASTING_NOT, MM-3-Muster): Blut-
+       rausch-Kachel-Klick direkt in die mm4-Maschine (Bezaubern+
+       Beissen als EINE Kampfaktion, vergleichende [Wil<-Wil]-Probe,
+       Trance-Chip); Duenn-Wrapper mit dynamischem Import, kein
+       Kreis-Import. */
+    case "bloodlust":
+      return mm4BloodlustResultWrapper;
     /* MM-Paket 2 v1.2 Cross-Flag-Waffen (Konzept Runde 3, Teil A - Commit 1,
        Rudolfs Entscheidung A-3 "Kachel behalten"): Kachel-Klick oeffnet den
        STANDARD-Waffendialog der Cross-Waffe - dieselbe Zeile wie im Kampf-Tab,
@@ -10915,6 +10931,24 @@ async function preDialogMm3AuraToggle(functionStuff) {
 async function preDialogMm3Breath(functionStuff) {
   const { mm3BreathResult } = await import("./mm3.js");
   return mm3BreathResult(null, functionStuff);
+}
+
+/* MM-Paket 4 "Tod & Reaktion" v1 (Rudolfs Bau-Freigabe 10.12.2026,
+   Auswahlrunde F6-F8): Duenn-Wrapper fuer den Blutrausch-Kachel-
+   klick (Result-Dispatcher) und als preDialogFunction (Muster
+   preDialogMm3AuraToggle/preDialogMm3Breath) - der Klick laeuft
+   OHNE Standard-Wuerfeldialog direkt in die mm4-Bezauberungs-
+   maschine (Ziel-Anforderung + vergleichende [Wil<-Wil]-Probe,
+   bei Erfolg Trance-Chip). Gleicher dynamischer Import, kein
+   Kreis-Import. */
+async function mm4BloodlustResultWrapper(_null, functionStuff) {
+  const { mm4BloodlustActivate } = await import("./mm4.js");
+  return mm4BloodlustActivate(functionStuff?.actor);
+}
+
+async function preDialogMm4Bloodlust(functionStuff) {
+  const { mm4BloodlustActivate } = await import("./mm4.js");
+  return mm4BloodlustActivate(functionStuff?.actor);
 }
 
 /* Sammelfix v2.1 (Rudolfs Option A, 11.12.): preDialogFunction-
