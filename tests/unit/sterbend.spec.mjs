@@ -408,16 +408,15 @@ describe("v1.3-Fixes (Testrunde v1.2.1: 5a/5b ReferenceError, 5c Weltzeit-Auffor
 		expect(declIdx).toBeLessThan(rollDataIdx);
 		expect(declIdx).toBeLessThan(blockIdx);
 	});
-	it("5c: Weltzeit-Hook registriert, Kampf gewinnt Frueh-Return, Setting-Gate und Marke wie A28", () => {
+	it("5c: Weltzeit-Hook registriert, Kampf gewinnt Frueh-Return, Einheits-Takt-Marke via worldTimeRoundIndex", () => {
 		const hookIdx = hooksJs.indexOf("Hooks.on('updateWorldTime'", hooksJs.indexOf("const sterbendWorldTimeRequestSeen = new Set();"));
 		expect(hookIdx).toBeGreaterThan(-1);
 		const block = hooksJs.slice(hookIdx, hookIdx + 1200);
-		/*_Gate-Reihenfolge: aktiver GM -> aktiver Kampf -> Setting > 0 -> Marke -> Akteur-Sweep:*/
+		/*_Gate-Reihenfolge: aktiver GM -> aktiver Kampf -> Takt-Nummer (null = aus) -> Akteur-Sweep:*/
 		expect(block.indexOf("game.user.isActiveGM")).toBeGreaterThan(-1);
 		expect(block.indexOf("game.combat?.active")).toBeGreaterThan(block.indexOf("game.user.isActiveGM"));
-		expect(block.indexOf("dotWorldTimeRoundMinutes")).toBeGreaterThan(block.indexOf("game.combat?.active"));
-		expect(block).toContain("if (minutes <= 0) return;");
-		expect(block).toContain("Math.floor(Number(worldTime ?? 0) / (minutes * 60))");
+		expect(block.indexOf("worldTimeRoundIndex")).toBeGreaterThan(block.indexOf("game.combat?.active"));
+		expect(block).toContain("if (mark === null) return;");
 		expect(block).toContain("for (const actor of game.actors ?? [])");
 		expect(block).toContain("actor.type !== 'player'");
 		expect(block).toContain("actor.hasCondition?.('dying')");

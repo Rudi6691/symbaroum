@@ -162,8 +162,19 @@ export function registerTravelSettings() {
 		default: 0,
 		config: false,
 	});
-	// S4-Sammel-Fix: Letzte verarbeitete Weltzeit des Korruptions-Abbaus
+	// S4-Sammel-Fix: LEGACY-Zeitstempel des Korruptions-Abbaus (bis zum
+	// Einheits-Takt 12.12.); wird nur noch EINMALIG von der Migration in
+	// setupTravelRuntime gelesen, danach fueert corruptionDecayMark.
 	game.settings.register('symbaroum', 'travelLastCorruptionTime', {
+		scope: 'world',
+		type: Number,
+		default: 0,
+		config: false,
+	});
+	// EINHEITS-TAKT (Rudolfs Freigabe 12.12.): letzte verarbeitete Takt-
+	// Nummer (worldTimeRoundIndex) des Korruptions-Abbaus; 0 = noch nie
+	// initialisiert (Erstabgleich ohne Sofort-Abbau).
+	game.settings.register('symbaroum', 'corruptionDecayMark', {
 		scope: 'world',
 		type: Number,
 		default: 0,
@@ -351,6 +362,31 @@ export function dayStartOf(worldTime) {
 	const spd = secondsPerDay();
 	const t = Number(worldTime) || 0;
 	return t - (((t % spd) + spd) % spd);
+}
+
+/** EINHEITS-TAKT WELTZEIT (Rudolfs Freigabe 12.12.): verbindliche
+ *  Rundenlaenge fuer ALLE Weltzeit-Runden-Verbraucher (Korruptions-
+ *  Abbau, A28-DOTs, MM2-Weltzeit, Sterbend-Todesproben, Troll-/
+ *  Sturmpfeil-/Objekt-Rundenschluessel). Der Takt startet je
+ *  Kalendertag um MITTERNACHT (dayStartOf) und schreitet mit dem
+ *  Setting-Intervall dotWorldTimeRoundMinutes (Minuten); das ERSTE
+ *  Intervall nach Aktivierung/Setting-Wechsel kann dadurch kuerzer
+ *  ausfallen (Rudolf: verschmerzbar), bei Nicht-Teilern von 24 h ist
+ *  am Tagesrand entsprechend der letzte Slot kuerzer. Absolute,
+ *  monoton steigende Takt-Nummer: TagIndex x Slots je Tag + Tages-
+ *  Slot. Rueckwaertssprung (Zeit-Reset) verkleinert die Nummer, die
+ *  Verbraucher folgen ihr mit ihrer stillen Klemme (Muster v2.15).
+ *  null = Takt aus (Setting 0). */
+export function worldTimeRoundIndex(worldTime) {
+	const minutes = Math.max(0, Math.round(Number(game.settings.get('symbaroum', 'dotWorldTimeRoundMinutes')) || 0));
+	if (minutes <= 0) return null;
+	const interval = minutes * 60;
+	const t = Math.max(0, Math.floor(Number(worldTime) || 0));
+	const spd = secondsPerDay();
+	const dayStart = dayStartOf(t);
+	const slotsPerDay = Math.max(1, Math.ceil(spd / interval));
+	const slot = Math.min(slotsPerDay - 1, Math.floor((t - dayStart) / interval));
+	return Math.floor(dayStart / spd) * slotsPerDay + slot;
 }
 
 /**
@@ -913,28 +949,35 @@ export async function resetTravelStatus(actor) {
  */
 async function handleCorruptionDecay(worldTime) {
 	if (!isCorruptionDecayEnabled()) return;
-	const currentTime = Number(worldTime) || 0;
+	/* EINHEITS-TAKT WELTZEIT (Rudolfs Freigabe 12.12.): Der Abbau tickt
+	   auf dem GEMEINSAMEN Weltzeit-Raster (worldTimeRoundIndex: Takt
+	   startet je Kalendertag um Mitternacht, Schrittweite = Setting
+	   dotWorldTimeRoundMinutes in Minuten) statt der festen 900 s.
+	   Bewusste Folge der Einheitstack-Entscheidung: Setting 0 (Takt
+	   aus) = KEIN Korruptions-Abbau ueber Weltzeit; der An/Aus-
+	   Schalter corruptionDecayEnabled bleibt davon unberuehrt. */
+	const index = worldTimeRoundIndex(worldTime);
+	if (index === null) return;
+	const lastMark = Number(game.settings.get('symbaroum', 'corruptionDecayMark')) || 0;
 	if (game.combat?.active) {
-		// Kampf: Abbau pausieren, verstrichene Kampfzeit NICHT nachholen
-		game.settings.set('symbaroum', 'travelLastCorruptionTime', currentTime);
+		// Kampf: Abbau pausieren, verstrichene Takte NICHT nachholen
+		if (index !== lastMark) game.settings.set('symbaroum', 'corruptionDecayMark', index);
 		return;
 	}
-	const lastTime = Number(game.settings.get('symbaroum', 'travelLastCorruptionTime')) || 0;
-	if (lastTime === 0) {
-		// Erstabgleich: Referenzzeit setzen, noch nichts abbauen
-		game.settings.set('symbaroum', 'travelLastCorruptionTime', currentTime);
+	if (lastMark <= 0) {
+		// Erstabgleich: Referenztakt setzen, noch nichts abbauen
+		game.settings.set('symbaroum', 'corruptionDecayMark', index);
 		return;
 	}
-	if (currentTime < lastTime) {
+	if (index < lastMark) {
 		// Rückwärtssprung: Referenz still nachführen, nichts zurückbuchen
-		game.settings.set('symbaroum', 'travelLastCorruptionTime', currentTime);
+		game.settings.set('symbaroum', 'corruptionDecayMark', index);
 		return;
 	}
-	const elapsed = currentTime - lastTime;
-	if (elapsed < 900) return; // 15 Minuten = 900 Sekunden Weltzeit
-	const points = Math.floor(elapsed / 900);
-	// Restintervall erhalten: nur vollständige Intervalle fortschreiben
-	game.settings.set('symbaroum', 'travelLastCorruptionTime', lastTime + points * 900);
+	// Nur volle Takte zählen: das Raster selbst erhält das Restintervall
+	const points = index - lastMark;
+	if (points <= 0) return;
+	game.settings.set('symbaroum', 'corruptionDecayMark', index);
 	for (const actor of getTravelGroup()) {
 		const temporary = Number(actor.system?.health?.corruption?.temporary);
 		if (!Number.isFinite(temporary)) continue;
@@ -2738,6 +2781,17 @@ export async function setupTravelRuntime() {
 			await game.settings.set('symbaroum', 'travelSplitMigrated', true);
 		}
 	} catch (err) {}
+	/* EINHEITS-TAKT-Migration (Rudolfs Freigabe 12.12.): Bestehende
+	 * Welten mit LEGACY-Zeitstempel-Anker einmalig auf die neue Takt-
+	 * Nummer ueberfuehren; der angefangene LEGACY-Rest verfaellt
+	 * dabei (verschmerzbar, Rudolf). */
+	try {
+		const legacyAnchor = Number(game.settings.get('symbaroum', 'travelLastCorruptionTime')) || 0;
+		const currentMark = Number(game.settings.get('symbaroum', 'corruptionDecayMark')) || 0;
+		if (legacyAnchor > 0 && currentMark <= 0) {
+			await game.settings.set('symbaroum', 'corruptionDecayMark', worldTimeRoundIndex(legacyAnchor) ?? 0);
+		}
+	} catch (taktMigrateError) {}
 	// Tageswechsel-Engine: läuft auf JEDEM Client, verarbeitet nur der GM
 	Hooks.on('updateWorldTime', (worldTime) => handleWorldTimeUpdate(worldTime));
 

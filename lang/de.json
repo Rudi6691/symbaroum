@@ -1886,7 +1886,7 @@
   "SYMBAROUM.OPTIONAL_MORERITUALS": "Optional: Zusätzliche Rituale für Meisterritualisten",
   "SYMBAROUM.OPTIONAL_MORERITUALS_HINT": "siehe Seite 111 letzter Absatz des Spielerhandbuchs | Seite 103 erster Absatz des Advanced Player's Guide - more Rituals",
   "SYMBAROUM.OPTIONAL_WORLDTIME_ROUND": "Rundenwirkungen in Weltzeit (Minuten je Runde)",
-  "SYMBAROUM.OPTIONAL_WORLDTIME_ROUND_HINT": "Außerhalb von Kämpfen ticken die Rundenwirkungen der Kraft-Symbole (Schadens- und Heilungs-DOTs) im Weltzeit-Takt: Eine Runde entspricht diesem Wert in Minuten (15 = derselbe Rhythmus wie der Abbau temporärer Korruption). 0 = keine Weltzeit-Ticks, Maximum 60. Im Kampf gewinnt wie gehabt der Zugbeginn im Kampftracker.",
+  "SYMBAROUM.OPTIONAL_WORLDTIME_ROUND_HINT": "Außerhalb von Kämpfen ticken ALLE Rundenwirkungen (Kraft-Symbol-DOTs, Befreiung/Ausspucken, Rundenschlüssel) im gemeinsamen Weltzeit-Takt: Eine Runde entspricht diesem Wert in Minuten, das Raster startet um Mitternacht und umfasst auch den Abbau temporärer Korruption. 0 = keine Weltzeit-Ticks (auch kein Korruptions-Abbau über Weltzeit), Maximum 60. Im Kampf gewinnt wie gehabt der Zugbeginn im Kampftracker.",
   "SYMBAROUM.OPTIONAL_AUTOCOMBAT": "Kampferweiterung",
   "SYMBAROUM.OPTIONAL_AUTOCOMBAT_HINT": "Markieren, um QoL-Erweiterungen für einen flüssigen Kampf zu erlauben. Lese den Symbaroum system guide for FoundryVTT im Kompendium für weitere Infos",
   "SYMBAROUM.OPTIONAL_SAVECOMBATROLL": "Kampf-Einstellungen für Würfe",

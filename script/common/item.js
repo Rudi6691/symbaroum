@@ -46,7 +46,7 @@ import { getBoonLinesForActor, collectCheckedBoonLines, activateBoonLineExclusiv
 // als Modifikator-Vorbelegung im Fähigkeits-Würfeldialog (Helfer aus
 // travel.js). Zykel-Sicherheit wie dialog.js <-> item.js: nur
 // Funktionsdeklarationen, Aufruf erst zur Laufzeit.
-import { getTravelTestFavour, getHungerPenalty } from "./travel.js";
+import { getTravelTestFavour, getHungerPenalty, worldTimeRoundIndex } from "./travel.js";
 import { itemHasTraditionKnowledge } from "./tradition.js";
 import { hymnActiveForCaster, hymnRegionTokens, hymnRegionById, removeHymnZoneRegions, removeAuraZoneRegions, removeGlyphZoneRegions, removeSymbolZoneRegions, placeAuraZone, placeGlyphZone, placeSymbolZone, senseBlocked, placeThornCloakZone, thornCloakRegionFor, removeThornCloakZones } from "./aoe.js";
 
@@ -11565,10 +11565,10 @@ export async function mm2WebShotsFlow(attacker, weapon) {
     }
     /* Runden-Reset MIT Rundfeld-Pflege (B1-Fix zu v2.0-Befunden 10+11).
        B1.1 (Rudolfs Testrunde, Punkt 6): OHNE laufenden Kampf zaehlt
-       das Magazin je WELTZEIT-Runde nach dem A28-Modell des Korrup-
-       tionsabbaus (SL-Setting dotWorldTimeRoundMinutes, Default 15
-       Minuten, 0 = Weltzeit-Takt aus; Marke = floor(Weltzeit /
-       (Minuten*60)) im mm2WebThreads-Flag, kein eigener Hook noetig
+       das Magazin je WELTZEIT-Runde nach dem EINHEITS-TAKT (Rudolfs
+       Freigabe 12.12.; SL-Setting dotWorldTimeRoundMinutes, Default
+       15 Minuten, 0 = Weltzeit-Takt aus; Takt-Nummer aus worldTime-
+       RoundIndex im mm2WebThreads-Flag, kein eigener Hook noetig
        - die Pruefung hier beim Feuern genuegt). Im aktiven Kampf
        gewinnt der Kampftracker wie gehabt ("ein Takt, keine zweite
        Uhr"). Takt aus: dokumentierter Rueckfall - JE Feuern startet
@@ -11586,9 +11586,8 @@ export async function mm2WebShotsFlow(attacker, weapon) {
         }
       } else {
         /* Ohne Kampf: Weltzeit-Fenster, Takt-aus-Rueckfall darunter. */
-        const wtMinutes = Math.max(0, Math.round(Number(game.settings.get("symbaroum", "dotWorldTimeRoundMinutes")) || 0));
-        if (wtMinutes > 0) {
-          const wtMark = Math.floor(Number(game.time?.worldTime ?? 0) / (wtMinutes * 60));
+        const wtMark = worldTimeRoundIndex(game.time?.worldTime ?? 0);
+        if (wtMark !== null) {
           if (counter.wtMark !== wtMark) {
             counter.wtMark = wtMark;
             counter.used = 0;
@@ -12890,14 +12889,14 @@ async function postTrollSceneResetCard(functionStuff) {
 }
 
 /* Runden-Schlüssel der Runden-Frequenz (Adept): aktiver Kampf = Kampf-
-   Runde, sonst Weltzeit-Takt aus dem dotWorldTimeRoundMinutes-Setting.
-   Ohne jeden Takt (Setting 0, kein Kampf) gilt null = SL-Urteil
-   (dokumentierte Grenze, Rudolfs Entscheidung 9). */
+   Runde, sonst Weltzeit-Takt aus dem EINHEITS-TAKT worldTimeRoundIndex
+   (dotWorldTimeRoundMinutes, Mitternachts-Raster). Ohne jeden Takt
+   (Setting 0, kein Kampf) gilt null = SL-Urteil (dokumentierte Grenze,
+   Rudolfs Entscheidung 9). */
 function trollRerollRoundKey() {
   if (game.combat?.active && game.combat.round > 0) return "c" + game.combat.round;
-  const minutes = Number(game.settings.get("symbaroum", "dotWorldTimeRoundMinutes")) || 0;
-  if (minutes > 0) return "w" + Math.floor(game.time.worldTime / (minutes * 60));
-  return null;
+  const mark = worldTimeRoundIndex(game.time?.worldTime ?? 0);
+  return mark === null ? null : "w" + mark;
 }
 
 function trollRerollFrequencyFree(actor, level) {
@@ -17171,16 +17170,16 @@ export async function poisonCalc(functionStuff, poisonRoll) {
 
 /* Runden-Schlüssel der Sturmpfeil-Gates (Muster trollRerollRoundKey,
  * lokale Kopie - die Original-Funktion ist nicht exportiert): aktiver
- * Kampf = Kampfrunde, sonst Weltzeit-Takt aus dem Weltzeit-Setting,
- * ganz ohne Takt null = SL-Urteil (Gate gilt dann als offen, dokumen-
+ * Kampf = Kampfrunde, sonst Weltzeit-Takt aus dem EINHEITS-TAKT
+ * worldTimeRoundIndex (Mitternachts-Raster), ganz ohne Takt null =
+ * SL-Urteil (Gate gilt dann als offen, dokumen-
  * tierte Grenze). RAW: freier Schuss 1×/Runde (auch in der Aktivierungs-
  * runde - das Gate startet unbenutzt), die Salve ist eine Kampfaktion
  * und beendet den freien Schuss derselben Runde. */
 function stormArrowRoundKey() {
   if (game.combat?.active && game.combat.round > 0) return "c" + game.combat.round;
-  const minutes = Number(game.settings.get("symbaroum", "dotWorldTimeRoundMinutes")) || 0;
-  if (minutes > 0) return "w" + Math.floor(game.time.worldTime / (minutes * 60));
-  return null;
+  const mark = worldTimeRoundIndex(game.time?.worldTime ?? 0);
+  return mark === null ? null : "w" + mark;
 }
 
 /* Sturmpfeil-Bestand am Aktor lesen - nur für die AKTUELLE Szene gültig:

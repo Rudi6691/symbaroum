@@ -301,7 +301,7 @@ describe("AGENTS.md: Overlay-Zip-Regel (Rudolf, 02.12., mit v1.2 integriert)", (
 describe("hooks.js: Wiring der Reise-Condition-Chips", () => {
 	it("Import von syncTravelConditionChips + syncNagendConditionChip aus travel.js", () => {
 		expect(hooksJs).toContain(
-			"import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu, syncTravelConditionChips, syncNagendConditionChip } from './travel.js';"
+			"import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu, syncTravelConditionChips, syncNagendConditionChip, worldTimeRoundIndex } from './travel.js';"
 		);
 	});
 

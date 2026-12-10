@@ -1886,7 +1886,7 @@
   "SYMBAROUM.OPTIONAL_MORERITUALS": "Allow more rituals",
   "SYMBAROUM.OPTIONAL_MORERITUALS_HINT": "Check to enable more rituals as described on Advanced Players Guide p. 103",
   "SYMBAROUM.OPTIONAL_WORLDTIME_ROUND": "Round effects on world time (minutes per round)",
-  "SYMBAROUM.OPTIONAL_WORLDTIME_ROUND_HINT": "Outside combat, the per-round effects of power symbols (damage and healing DOTs) tick on world time: one round equals this many minutes (15 = the same rhythm as the temporary corruption decay). 0 = no world-time ticks, maximum 60. In combat the combat tracker turn start wins as before.",
+  "SYMBAROUM.OPTIONAL_WORLDTIME_ROUND_HINT": "Outside combat, ALL per-round effects (power-symbol DOTs, liberation/spit, round keys) tick on the shared world-time takt: one round equals this many minutes; the grid starts at midnight and also drives the temporary corruption decay. 0 = no world-time ticks (including no corruption decay on world time), maximum 60. In combat the combat tracker turn start wins as before.",
   "SYMBAROUM.OPTIONAL_AUTOCOMBAT": "Combat enhancement",
   "SYMBAROUM.OPTIONAL_AUTOCOMBAT_HINT": "Check to enable QoL enhancement for smooth combat. Read the Symbaroum system guide for FoundryVTT in the compendium section for more info",
   "SYMBAROUM.OPTIONAL_SAVECOMBATROLL": "Combat settings for rolls",

@@ -39,7 +39,7 @@ import { registerResourceSettings } from './resources.js';
 // Settings (Master „Reiseregeln" + „Rationsverfolgung", symbaroumConfig-
 // GM-Seite) + Runtime-Hooks (updateWorldTime-Tageswechsel, Akteur-
 // Kontextmenü, Chat-Karten-Buttons, Buschwissen-Ertrag). Engine: travel.js.
-import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu, syncTravelConditionChips, syncNagendConditionChip } from './travel.js';
+import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu, syncTravelConditionChips, syncNagendConditionChip, worldTimeRoundIndex } from './travel.js';
 // Munitionsverbrauch v1: Welt-Settings „Munitionsverbrauch“/„Bergungsoption“
 // (GM, world, Default AUS, Registration direkt nach den Ressourcen-Settings)
 // + Runtime-Hooks (Bergungs-Karte beim Kampfende, Bergungs-Button in der
@@ -282,11 +282,13 @@ Hooks.once('init', () => {
 	});
 
 	/* v2.14 (Rudolfs Festlegung, Testrunde 13: „eine Runde in Weltzeit
-	   dauert 15 Minuten" - derselbe Rhythmus wie der temporäre Korruptions-
-	   abbau; einstellbar in MINUTEN, 0 = keine Weltzeit-Ticks, max. 60):
-	   Rundenwirkungen der Kraft-Symbole (Schadens-/Heilungs-DOTs) ticken
-	   außerhalb des Kampfs im Weltzeit-Takt - siehe die Weltzeit-Engine
-	   am updateWorldTime-Hook unten. */
+	   dauert 15 Minuten" - einstellbar in MINUTEN, 0 = keine Weltzeit-
+	   Ticks, max. 60). EINHEITS-TAKT (Rudolfs Freigabe 12.12.): Dieses
+	   Intervall ist die verbindliche Rundenlaenge fuer ALLE Weltzeit-
+	   Runden-Verbraucher auf dem GEMEINSAMEN Mitternachts-Raster
+	   (worldTimeRoundIndex in travel.js) - inklusive des Korruptions-
+	   Abbaus (bis 12.12. feste 900 s) und der Kraft-Symbol-DOTs; siehe
+	   die Weltzeit-Engines an den updateWorldTime-Hooks unten. */
 	game.settings.register('symbaroum', 'dotWorldTimeRoundMinutes', {
 		name: 'SYMBAROUM.OPTIONAL_WORLDTIME_ROUND',
 		hint: 'SYMBAROUM.OPTIONAL_WORLDTIME_ROUND_HINT',
@@ -310,12 +312,9 @@ Hooks.once('init', () => {
 	   für unregistrierte Settings, und der erste updateWorldTime nach F5
 	   soll keinen Sofort-Tick auslösen; 0 = noch nie initialisiert). */
 	{
-		const _initMinutes = Math.max(0, Math.round(Number(game.settings.get('symbaroum', 'dotWorldTimeRoundMinutes')) || 0));
-		if (_initMinutes > 0) {
-			const _initMark = Math.floor(Number(game.time?.worldTime ?? 0) / (_initMinutes * 60));
-			if (!(Number(game.settings.get('symbaroum', 'a28DotLastWorldTimeMark')) || 0) && _initMark > 0) {
-				game.settings.set('symbaroum', 'a28DotLastWorldTimeMark', _initMark);
-			}
+		const _initMark = worldTimeRoundIndex(game.time?.worldTime ?? 0);
+		if (_initMark !== null && !(Number(game.settings.get('symbaroum', 'a28DotLastWorldTimeMark')) || 0) && _initMark > 0) {
+			game.settings.set('symbaroum', 'a28DotLastWorldTimeMark', _initMark);
 		}
 	}
 	/* MM2 v1.2 (Rudolfs Freigabe, Punkt 4): eigene Marke fuer den
@@ -332,12 +331,9 @@ Hooks.once('init', () => {
 		config: false,
 	});
 	{
-		const _mm2InitMinutes = Math.max(0, Math.round(Number(game.settings.get('symbaroum', 'dotWorldTimeRoundMinutes')) || 0));
-		if (_mm2InitMinutes > 0) {
-			const _mm2InitMark = Math.floor(Number(game.time?.worldTime ?? 0) / (_mm2InitMinutes * 60));
-			if (!(Number(game.settings.get('symbaroum', 'mm2TurnWorldTimeMark')) || 0) && _mm2InitMark > 0) {
-				game.settings.set('symbaroum', 'mm2TurnWorldTimeMark', _mm2InitMark);
-			}
+		const _mm2InitMark = worldTimeRoundIndex(game.time?.worldTime ?? 0);
+		if (_mm2InitMark !== null && !(Number(game.settings.get('symbaroum', 'mm2TurnWorldTimeMark')) || 0) && _mm2InitMark > 0) {
+			game.settings.set('symbaroum', 'mm2TurnWorldTimeMark', _mm2InitMark);
 		}
 	}
 
@@ -1464,8 +1460,9 @@ Hooks.on('updateCombat', async (combat, changed) => {
    Todesproben-Aufforderung im WELTZEIT-Rundenmodus. Rudolfs Entscheidungen:
    GLEICHER Kartentext (kein neuer i18n-Key) und Scope ALLE Spieler-
    Charaktere des Akteure-Ordners (nicht nur die aktive Szene). Modell
-   wie die A28-Weltzeit-Engine: Marke = floor(Weltzeit / (Minuten*60)),
-   Setting dotWorldTimeRoundMinutes in Minuten, 0 = aus. Je Marken-
+   wie die A28-Weltzeit-Engine: Takt-Nummer aus dem EINHEITS-TAKT
+   worldTimeRoundIndex (Mitternachts-Raster, Setting in Minuten, 0 = aus).
+   Je Marken-
    voranschritt postet der aktive GM EINE Karte je sterbendem SC
    (Dedup Marke+Actor, In-Memory wie der Kampf-Takt; nach F5 stoesst
    erst der naechste Markenvoranschritt erneut an). Im aktiven Kampf
@@ -1476,9 +1473,10 @@ const sterbendWorldTimeRequestSeen = new Set();
 Hooks.on('updateWorldTime', async (worldTime) => {
 	if (!game.user.isActiveGM) return;
 	if (game.combat?.active) return;
-	const minutes = Math.max(0, Math.round(Number(game.settings.get('symbaroum', 'dotWorldTimeRoundMinutes')) || 0));
-	if (minutes <= 0) return;
-	const mark = Math.floor(Number(worldTime ?? 0) / (minutes * 60));
+	/* EINHEITS-TAKT (Rudolfs Freigabe 12.12.): Takt-Nummer aus dem
+	   gemeinsamen Mitternachts-Raster; null = Takt aus (Setting 0). */
+	const mark = worldTimeRoundIndex(worldTime);
+	if (mark === null) return;
 	for (const actor of game.actors ?? []) {
 		if (!actor || actor.type !== 'player' || !actor.hasCondition?.('dying')) continue;
 		const seenKey = `weltzeit:${mark}:${actor.id}`;
@@ -1491,13 +1489,14 @@ Hooks.on('updateWorldTime', async (worldTime) => {
 
 /* v2.14 — WELTZEIT-ENGINE (Rudolfs Festlegung, Testrunde 13: „alle Kräfte
    außerhalb von Kämpfen lassen ihre Rundenwirkung über Weltzeit laufen";
-   eine Runde Weltzeit = 15 Minuten, derselbe Rhythmus wie der temporäre
-   Korruptionsabbau - einstellbar über das Setting dotWorldTimeRoundMinutes
-   in Minuten, 0 = aus, max. 60). Außerhalb eines aktiven Kampfs treibt
+   eine Runde Weltzeit = 15 Minuten - einstellbar über das Setting
+   dotWorldTimeRoundMinutes in Minuten, 0 = aus, max. 60; EINHEITS-TAKT
+   (Rudolfs Freigabe 12.12.): gemeinsames Mitternachts-Raster auch fuer
+   den Korruptionsabbau). Außerhalb eines aktiven Kampfs treibt
    dieser Haken den GEMEINSAMEN A28-Tick-Kern (a28TickActorDotEffects)
    über ALLE Token der aktiven Szene mit DOT-Effekten. Markmodell wie der
-   A29-Weltzeit-Reminder und der Zonen-Rundentakt (aoe.js): Marke =
-   floor(Weltzeit / (Minuten*60)), ein Sweep je Marken-Voranschritt - auch
+   A29-Weltzeit-Reminder und der Zonen-Rundentakt (aoe.js): Takt-Nummer
+   aus worldTimeRoundIndex (Mitternachts-Raster), ein Sweep je Marken-Voranschritt - auch
    ein großer Zeitsprung (+8 h Reise) tickt jeden DOT genau EINMAL
    (Rudolfs Deckel-Entscheidung: „max 1 Tick je Effekt je Zeit-Änderung").
    Im Kampf gewinnt der Zug-Tick des Kampftrackers (Früh-Return - „ein
@@ -1512,12 +1511,13 @@ Hooks.on('updateWorldTime', async (worldTime) => {
 const dotWorldTimePausedNotice = new Set();
 Hooks.on('updateWorldTime', async (worldTime) => {
 	if (!game.user.isActiveGM) return;
-	const minutes = Math.max(0, Math.round(Number(game.settings.get('symbaroum', 'dotWorldTimeRoundMinutes')) || 0));
-	if (minutes <= 0) return;
-	// Achtung: die Marke wird mit dem AKTUELLEN Minuten-Wert berechnet - ändert
-	// die SL das Setting, verschieben sich die Markengrenzen (einmalig ein
-	// Tick mehr oder weniger, danach wieder stabil; bewusste Grenze)
-	const mark = Math.floor(Number(worldTime ?? 0) / (minutes * 60));
+	/* EINHEITS-TAKT (Rudolfs Freigabe 12.12.): Marke aus dem gemeinsamen
+	   Mitternachts-Raster (worldTimeRoundIndex, travel.js). Achtung (v2.14-
+	   Lernweis bleibt): aendert die SL das Setting, verschieben sich die
+	   Markengrenzen (einmalig ein Tick mehr oder weniger, danach wieder
+	   stabil; bewusste Grenze); null = Takt aus (Setting 0). */
+	const mark = worldTimeRoundIndex(worldTime);
+	if (mark === null) return;
 	const last = Number(game.settings.get('symbaroum', 'a28DotLastWorldTimeMark')) || 0;
 	/* v2.15 (Rudolfs Testrunde 14, Rückwärts-Klemme): läuft die Weltzeit
 	   ZURÜCK (Zeit-Reset, Kalender-Resync eines Zeitmoduls), folgt die
@@ -4272,8 +4272,9 @@ Hooks.on('updateCombat', async (combat, changed) => {
 /* MM2 v1.2 (Rudolfs Freigabe, Punkt 4): WELTZEIT-Anbindung - Befreiungs-
  * karte und Ausspucken-Dialog auch AUSSERHALB des Kampfs, getaktet wie
  * die A28-Weltzeit-Engine (v2.14) ueber dotWorldTimeRoundMinutes (eine
- * Runde Weltzeit = X Minuten, 0 = aus). Markmodell im
- * a28DotLastWorldTimeMark-Muster: Marke = floor(Weltzeit / (Minuten*60)),
+ * Runde Weltzeit = X Minuten, 0 = aus). EINHEITS-TAKT (Rudolfs Freigabe
+ * 12.12.): Takt-Nummer aus dem gemeinsamen Mitternachts-Raster
+ * (worldTimeRoundIndex, travel.js) im a28DotLastWorldTimeMark-Muster:
  * ein Sweep je Marken-Voranschritt, Rueckwaerts-Klemme wie v2.15.
  * Im aktiven Kampf gewinnt der Zug-Tick des Kampftrackers ("ein Takt,
  * keine zweite Uhr") - stiller Ruecktritt OHNE Markensetzung (erster
@@ -4281,9 +4282,10 @@ Hooks.on('updateCombat', async (combat, changed) => {
  * bereits am Zugbeginn. */
 Hooks.on('updateWorldTime', async (worldTime) => {
 	if (!game.user.isActiveGM) return;
-	const minutes = Math.max(0, Math.round(Number(game.settings.get('symbaroum', 'dotWorldTimeRoundMinutes')) || 0));
-	if (minutes <= 0) return;
-	const mark = Math.floor(Number(worldTime ?? 0) / (minutes * 60));
+	/* EINHEITS-TAKT (Rudolfs Freigabe 12.12.): Takt-Nummer aus dem
+	   gemeinsamen Mitternachts-Raster; null = Takt aus (Setting 0). */
+	const mark = worldTimeRoundIndex(worldTime);
+	if (mark === null) return;
 	const last = Number(game.settings.get('symbaroum', 'mm2TurnWorldTimeMark')) || 0;
 	if (mark < last) {
 		game.settings.set('symbaroum', 'mm2TurnWorldTimeMark', mark);
