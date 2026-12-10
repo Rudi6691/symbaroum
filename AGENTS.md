@@ -39,6 +39,25 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
 - Läuft eine neue Validierung gegen den bestehenden Baum rot, ist das ein
   Befund fürs Auslieferungsdoc (mit Fundort, Wirkung und Vorschlag), kein
   Stillschweigen-Kandidat und kein eigenmächtiger Fix im selben Zug.
+- SAMMEL-FIX (Rudolf, 31.10.2026): Hat eine Testrunde mehrere offene
+  Punkte, werden erst ALLE analysiert und dann EIN Sammel-Fix
+  vorgeschlagen, den Rudolf ausdrücklich freigibt. Auch Defekt- und
+  Crash-Behebungen brauchen eine Freigabe (19.11.2026): zuerst Ursache
+  und Fix-Design vorlegen.
+- FRAGEN AN RUDOLF (28.11./02.12./05.12.2026): Offene Fragen klar und
+  einzeln stellen, nie im Fließtext verstecken. Die Freigabe-Frage
+  immer separat und als letzte stellen, nie mit anderen Fragen
+  bündeln. Bewertungs- und Designfragen, die das Testbild verändern,
+  VOR der Auslieferung klären; ins Auslieferungsdoc gehören nur
+  Kalibrierungspunkte, keine Bewertungsfragen.
+- ÜBERSCHNEIDUNGEN VOR DEM BAU (Rudolf, 05.12.2026): Überschneidungen
+  eines neuen Features mit bestehenden Anzeigen und Mechaniken werden
+  VOR dem Bau angesprochen (Bewertungsfrage), nie erst in der
+  Testrunde.
+- VERSTÄNDLICHE BENENNUNG (Rudolf, 02.12.2026): Kürzel wie "Punkt 12"
+  oder "A29" nie allein verwenden, immer mit klarer Bezeichnung
+  ("Punkt 12: Chips bei ausgeschalteten Reise-Regeln") - in Doc,
+  Chat und Notizen.
 
 ## 3. Testumgebung (ab v1, 26.11.2026)
 
@@ -108,6 +127,19 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Vor der Umsetzung einer neuen Maschine: grep auf Existing-Pattern
   (z. B. 'preDialogFunction', 'onRender:', 'testInsideRegion') und
   Befund ins Auslieferungsdoc.
+- TAKT-GEBER WIEDERVERWENDEN (Rudolf, 05./10.12.2026): Jede Runden-
+  oder Intervall-Logik nutzt die bestehenden Takt-Geber statt einer
+  neuen Uhr. Weltzeit-Runden laufen über `worldTimeRoundIndex`
+  (script/common/travel.js, Setting `dotWorldTimeRoundMinutes`), kein
+  neues Setting, kein eigenes floor-Modell, kein CONFIG.time.roundTime.
+  DOPPEL-TAKT ist Standard: im Kampf der Kampftakt (updateCombat),
+  außerhalb und nahtlos nach Kampfende der Weltzeit-Takt (Muster
+  a28WorldTimeExpiry, Marke im Kampf still mitführen). Nur Kampftakt
+  oder nur Weltzeit braucht Rudolfs ausdrückliche Entscheidung. Vor
+  jeder neuen Maschine: grep auf 'worldTimeRoundIndex',
+  'handleCorruptionDecay', 'handleNagendSweep', 'updateCombat',
+  'updateWorldTime'. Details: Dev-Vault 50-Referenz/Takt-Geber und
+  Zeitmaschinen.
 
 ## 5. Auslieferung
 
@@ -137,6 +169,14 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Overlay-Ordner der Version spiegelt denselben Stand wie das Zip -
   die geaenderten Dateien in Repo-Struktur; ein zusaetzliches Zip liegt
   NICHT im Overlay-Ordner. Vereinfacht auch den Download.
+- Ablage (Rudolf, 10.12.2026): Auslieferungsdoc und Testrunde liegen im
+  Dev-Vault (D:\NextCloud\Vaults\Symbaroum-Dev) im Ordner 35-Testrunden,
+  eine Datei je Paket nach `Symbaroum-V14-{Schlagwort}-v{x.y}-Auslieferung.md`,
+  angelegt aus der Vorlage `35-Testrunden/_Vorlage Auslieferung und
+  Testrunde.md`. Testergebnisse je Punkt: Checkbox (grün = abgehakt),
+  Status grün/rot, kurze Beobachtung; bei rot Screenshot (Vault-Anhang)
+  oder Konsolenauszug. Ältere Docs bleiben auf Google Drive
+  (Symbaroum-VTT).
 - Auslieferungsdoc: 1. Befund -> 2. Umsetzung -> 3. Downloads + Hashes -> 4. Commit-Vorschlag (EN, einzeilig, kurz, nicht mehr als 150 Zeichen) -> 5. Versionskontext -> 6. Testplan (Punkt 1 = F5-Neustart der Dev-Instanz) -> Trennlinie -> 7. Testergebnisse als markdown-Checkboxen am Ende.
 - Gegenprobe vor jedem Doc-Upload (Rudolfs Präzisierung 08.12.2026): Hat
   JEDE Versions-Sektion alle Bausteine (Befund, Umsetzung, Downloads +
@@ -162,6 +202,12 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   lösen bzw. zur Bewertungsfrage machen, nicht dem Paket beilegen.
 - Commit-Vorschlag nur VORSCHLAGEN: Rudolf committet selbst. Die
   package-lock.json aktualisiert Rudolf per `npm install` im selben Zug.
+- Release (nur auf Rudolfs ausdrückliche Anweisung): Tag `V<version>`,
+  Titel "Symbaroum <version> (Foundry V14)", Assets
+  `symbaroum-v14-<version>.zip` + `system.json`, Release-Body kurz
+  (Stichpunkt je Funktionsblock), ausführliche Bullets nur in
+  Release_Notes.txt. Rudolf committet, taggt und veröffentlicht selbst.
+  Ablauf und Prüfschritte: Dev-Vault 50-Referenz/Release-Ablauf.
 
 ## 6. UI-/Dialog-Konventionen
 (verbindlich; jede Berührung eines Pakets löst die Absicherungspflicht aus)
@@ -229,4 +275,11 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   eine UMSETZUNG und braucht Rudolfs explizite Freigabe wie das
   Bau-Gate (Abschnitt 1); eine Antwort in einer Auswahlrunde ist keine
   Freigabe, eine Freigabe gilt einmal fuer den vereinbarten Umfang.
+- MODULARISIERBARKEIT (Rudolf, 31.10.2026): Geben, Fork-Loot und
+  Währung sollen später als Modul herauslösbar bleiben. Keine neuen
+  unnötigen System-Hartkopplungen; die bekannten Kopplungspunkte
+  (GIVE_TYPES, Währungs-Basispfad, DEATH_HP_PATH, Monster-/Pile-Typ,
+  Namespaces, Theme-CSS, Sheet-Einbindung) als saubere Nähte halten.
+  Ziel ist nur Rudolfs eigener Systeme-Park, keine öffentliche
+  Kompatibilität.
   

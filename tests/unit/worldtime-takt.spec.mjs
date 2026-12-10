@@ -110,12 +110,19 @@ describe("WeltzeitTakt v1: worldTimeRoundIndex (Einheits-Takt, Rudolfs Freigabe 
     expect(block).toContain("legacyAnchor > 0 && currentMark <= 0");
   });
 
-  it("hooks.js: alle drei Weltzeit-Hooks und BEIDE Init-Bloecke am worldTimeRoundIndex, keine Rest-Marke floor(Weltzeit/(Minuten*60))", () => {
+  it("hooks.js: alle vier Weltzeit-Hooks und BEIDE Init-Bloecke am worldTimeRoundIndex, keine Rest-Marke floor(Weltzeit/(Minuten*60))", () => {
     expect(hooksJs).toContain("worldTimeRoundIndex } from './travel.js'");
-    /* genau DREI Weltzeit-Hooks am Einheits-Takt (Sterbend, A28-DOT, MM2): */
+    /* genau VIER Weltzeit-Hooks am Einheits-Takt (Sterbend, A28-DOT,
+       A29-Maintain-Reminder seit WeltzeitAblauf v1 Baustein 2, MM2);
+       Option B (10.12.2026): Zaehlung von 3 auf 4 nachgezogen. Das
+       Verhalten der Hooks prueft weltzeit-hooks.spec.mjs. */
     const hookMark = "const mark = worldTimeRoundIndex(worldTime);";
-    expect(hooksJs.split(hookMark).length - 1).toBe(3);
-    expect(hooksJs.split("if (mark === null) return;").length - 1).toBe(3);
+    expect(hooksJs.split(hookMark).length - 1).toBe(4);
+    expect(hooksJs.split("if (mark === null) return;").length - 1).toBe(4);
+    /* A29-Hook explizit (Guard-Key-Zeile steht nur dort): */
+    const a29Idx = hooksJs.indexOf("const last = Number(game.settings.get('symbaroum', 'a29LastWorldtimeReminder') ?? 0);");
+    expect(a29Idx).toBeGreaterThan(-1);
+    expect(hooksJs.slice(a29Idx - 700, a29Idx)).toContain(hookMark);
     /* Sterbend- Weltzeit-Hook explizit (Kampf-Gewinn-Frueh-Return davor): */
     const sterbendIdx = hooksJs.indexOf("Hooks.on('updateWorldTime'", hooksJs.indexOf("const sterbendWorldTimeRequestSeen = new Set();"));
     const sterbend = hooksJs.slice(sterbendIdx, sterbendIdx + 800);

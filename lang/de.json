@@ -1750,7 +1750,7 @@
   "TRAIT_DEATHSTRUGGLE.NO_WEAPON": "{name} verfügt über keine Waffe für den Todeskampf.",
   "TRAIT_DEATHSTRUGGLE.NEED_TARGETS": "Bitte mindestens ein Ziel markieren.",
   "TRAIT_AVENGINGSUCCESSOR.LINE_COUNT": "{name} ist gefallen: Bis zu {count} Rächer-Wesen werden frei (losgelassen oder manifestiert).",
-  "TRAIT_AVENGINGSUCCESSOR.LINE_RESIST": "Widerstand jedes Rächers: „Herausfordernd“, 2 Stufen unter {name} (Willenskraft {resolute}).",
+  "TRAIT_AVENGINGSUCCESSOR.LINE_RESIST": "Widerstand jedes Rächers: 2 Stufen unter dem Widerstand von {name}.",
   "TRAIT_AVENGINGSUCCESSOR.LINE_SL": "Art der Rächer entscheidet die SL (normalerweise gleiche Spezies); vollständig korrumpierte Rächer nur für vollständig korrumpierte Verstorbene.",
   "TRAIT_BLOODLUST.CHAT_INTRO": "{actorname} bezaubert {targetname} mit einem Blick und beißt zu.",
   "TRAIT_BLOODLUST.CHAT_TRANCE": "{targetname} verfällt in Trance: {creature} entzieht {count} Zähigkeit pro Runde und ignoriert dabei die Rüstung.",

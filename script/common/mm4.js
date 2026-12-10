@@ -75,8 +75,10 @@ function mm4FindActorToken(actor) {
    heits-Skip warf bei Neutral/Neutral JEDES Ziel raus. Spieler sind
    zulaessige Ziele (der Angreifer des Todeskampfs ist im Spiel fast
    immer ein SC), Objekt-Aktoren (isObjectActor) und Tote bleiben
-   draussen. */
-function mm4MeleeEnemies(scene, tokenDoc) {
+   draussen.
+   Export nur fuer die Verhaltens-Spec mm4-behavior.spec.mjs (Option B,
+   10.12.2026), Logik unveraendert. */
+export function mm4MeleeEnemies(scene, tokenDoc) {
   if (!scene || !tokenDoc) return [];
   const origin = mm4TokenCenter(tokenDoc);
   const radius =
@@ -103,8 +105,9 @@ function mm4MeleeEnemies(scene, tokenDoc) {
 /* Waffe des sterbenden Akteurs fuer den letzten Angriff: erste
    Waffe aus system.weapons, "unarmed" faellt auf die erste zurueck
    (Muster Swift-FA-Kette in hooks.js). Liefert null, wenn der Aktor
-   gar keine Waffen kennt. */
-function mm4DeathWeapon(actor) {
+   gar keine Waffen kennt. Export nur fuer die Verhaltens-Spec
+   (Option B, 10.12.2026), Logik unveraendert. */
+export function mm4DeathWeapon(actor) {
   const weapons = actor?.system?.weapons ?? [];
   const weapon =
     weapons.find((w) => w?.id && w.id !== "unarmed") ?? weapons[0] ?? null;

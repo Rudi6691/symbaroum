@@ -1750,7 +1750,7 @@
   "TRAIT_DEATHSTRUGGLE.NO_WEAPON": "{name} has no weapon available for the death struggle.",
   "TRAIT_DEATHSTRUGGLE.NEED_TARGETS": "Please mark at least one target.",
   "TRAIT_AVENGINGSUCCESSOR.LINE_COUNT": "{name} has fallen: up to {count} avenger creatures are released (let loose or manifested).",
-  "TRAIT_AVENGINGSUCCESSOR.LINE_RESIST": "Each avenger's Resolute is \"Challenging\", 2 steps below {name} (Resolute {resolute}).",
+  "TRAIT_AVENGINGSUCCESSOR.LINE_RESIST": "Each avenger's Resistance is 2 steps below {name}'s Resistance.",
   "TRAIT_AVENGINGSUCCESSOR.LINE_SL": "The GM decides the avengers' nature (usually the same species); fully corrupted avengers only for fully corrupted deceased.",
   "TRAIT_BLOODLUST.CHAT_INTRO": "{actorname} beguiles {targetname} with a gaze and bites.",
   "TRAIT_BLOODLUST.CHAT_TRANCE": "{targetname} falls into a trance: {creature} drains {count} Toughness per round, ignoring armor.",

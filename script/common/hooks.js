@@ -317,6 +317,28 @@ Hooks.once('init', () => {
 			game.settings.set('symbaroum', 'a28DotLastWorldTimeMark', _initMark);
 		}
 	}
+	/* WELTZEITABLAUF v1 (Rudolfs Freigabe 12.12.): eigene Marke fuer den
+	   Wirkungs-DAUERN-Ablauf ueber Weltzeit, unabhaengig von der DOT-Tick-
+	   Marke (die im Kampf bewusst NICHT gesetzt wird, damit der erste
+	   Sweep nach Kampfende tickt). Diese Marke wird im Kampf STILL
+	   mitgefuehrt: Kampfrunden haben die Dauern schon abgebaut, die
+	   Weltzeit darf die Kampfzeit nicht doppelt belasten. Muster
+	   a28DotLastWorldTimeMark: Init OHNE Ablauf nach F5, 0 = noch nie
+	   initialisiert. */
+	game.settings.register('symbaroum', 'a28ExpiryWorldTimeMark', {
+		name: 'A28 world-time expiry mark',
+		hint: 'Technical marker (unified takt) for the world-time effect-duration expiry.',
+		scope: 'world',
+		type: Number,
+		default: 0,
+		config: false,
+	});
+	{
+		const _expiryInitMark = worldTimeRoundIndex(game.time?.worldTime ?? 0);
+		if (_expiryInitMark !== null && !(Number(game.settings.get('symbaroum', 'a28ExpiryWorldTimeMark')) || 0) && _expiryInitMark > 0) {
+			game.settings.set('symbaroum', 'a28ExpiryWorldTimeMark', _expiryInitMark);
+		}
+	}
 	/* MM2 v1.2 (Rudolfs Freigabe, Punkt 4): eigene Marke fuer den
 	   MM2-Weltzeit-Takt (unabhaengig von der A28-DOT-Marke, damit beide
 	   Sweeps einzeln zurueckgesetzt werden koennen), Registrierung und
@@ -778,12 +800,15 @@ Hooks.once('init', () => {
 		restricted: true,
 	});
 	/* AoE v2.5 (Baustein h - Weltzeit-A29-Reminder): technischer Marker
-	   fuer den 15-Minuten-Weltzeit-Takt des Maintain-Reminders ausserhalb
-	   aktiver Kämpfe (letzte abgearbeitete 15-Min-Marke in Sekunden
-	   Weltzeit). Kein config: true - reine interne Buchhaltung. */
+	   fuer den Weltzeit-Takt des Maintain-Reminders ausserhalb aktiver
+	   Kämpfe. WeltzeitAblauf v1 (Rudolfs Freigabe 12.12.): laeuft jetzt
+	   auf dem EINHEITS-TAKT (worldTimeRoundIndex, Setting dotWorld-
+	   TimeRoundMinutes; bei Standard-Setting 15 identische Nummerierung
+	   zum alten 15-Min-Modell, KEINE Migration noetig). Kein config: true
+	   - reine interne Buchhaltung. */
 	game.settings.register('symbaroum', 'a29LastWorldtimeReminder', {
 		name: 'A29 last world-time maintain reminder',
-		hint: 'Technical marker for the 15-minute world-time maintain reminder.',
+		hint: 'Technical marker for the world-time maintain reminder (unified takt).',
 		scope: 'world',
 		type: Number,
 		default: 0,
@@ -1414,6 +1439,40 @@ Hooks.on('updateCombat', async (combat, changed) => {
 	if (expireIds.length > 0) await actor.deleteEmbeddedDocuments('ActiveEffect', expireIds);
 });
 
+/* WELTZEITABLAUF v1 (Rudolfs Freigabe 12.12., Baustein 1): Wirkungs-
+   DAUERN laufen auch AUSSERHALB des Kampfs weiter und ab - proportional
+   zu den verstrichenen Weltzeit-Takten (Rudolfs Entscheidung: ein
+   Zeitsprung von +8 h bei Dauer 3 Runden = sofort abgelaufen, Muster
+   Korruptions-Abbau-Points, KEIN DOT-Deckel hier). Deckt BEIDE Zaehler
+   (Rudolfs Entscheidung): durationRounds (Runden-Uhr) und turnEndRounds
+   (A34-Zugende-Uhr, z. B. Elixier-DOTs), je -points. Batched wie der
+   Kampfpfad oben (Muster tick-then-expiry), KEIN Rueckschreibweg auf
+   die Core-Dauer (Foundry 14.368-Lernweis: duration-Schreiberei zieht
+   die Core-Uhr neu auf), stiller Ablauf ohne eigene Karte (Muster
+   Kampfpfad). Bestandsschutz: der Kampfpfad bleibt unveraendert
+   Autoritaet im Kampf. */
+async function a28WorldTimeExpiry(actor, points) {
+	if (!actor || !Number.isFinite(points) || points <= 0) return;
+	const effectUpdates = [];
+	const expireIds = [];
+	for (const e of actor.effects ?? []) {
+		const fd = e.getFlag(game.system.id, 'flagData');
+		if (!fd) continue;
+		for (const counter of ['durationRounds', 'turnEndRounds']) {
+			if (fd[counter] == null) continue;
+			const remaining = Math.max(0, Number(fd[counter]) - points);
+			if (remaining <= 0) {
+				if (!expireIds.includes(e.id)) expireIds.push(e.id);
+			} else {
+				effectUpdates.push({ _id: e.id, [`flags.${game.system.id}.flagData.${counter}`]: remaining });
+			}
+			break; // je Effekt GENAU EIN Zaehler fortschreiben (kein Doppelabtrag)
+		}
+	}
+	if (effectUpdates.length > 0) await actor.updateEmbeddedDocuments('ActiveEffect', effectUpdates);
+	if (expireIds.length > 0) await actor.deleteEmbeddedDocuments('ActiveEffect', expireIds);
+}
+
 /* Geistform-Paket v1.2 (Rudolfs Sterbend-Freigabe 02.12., Vault-RAW
    "Sterbende Charaktere"): Takt am Zugbeginn - fuer jeden SPIELER-
    CHARAKTER mit Bedingung "Sterbend" (Condition "dying", beide
@@ -1501,9 +1560,12 @@ Hooks.on('updateWorldTime', async (worldTime) => {
    (Rudolfs Deckel-Entscheidung: „max 1 Tick je Effekt je Zeit-Änderung").
    Im Kampf gewinnt der Zug-Tick des Kampftrackers (Früh-Return - „ein
    Takt, keine zweite Uhr", Muster aoeRoundTick); nur die aktive Szene
-   tickt (Muster A29-Sweep). Wirkungs-DAUERN (durationRounds/turnEnd)
-   bleiben kampfgebunden: dieser Pfad ruft NUR den Tick-Kern, keine
-   Ablauf-Logik (dokumentierte Grenze im Auslieferungsdoc). */
+   tickt (Muster A29-Sweep). WELTZEITABLAUF v1 (Rudolfs Freigabe 12.12.,
+   loest die v2.14-Grenze ab): Wirkungs-DAUERN (durationRounds UND
+   turnEndRounds) laufen ausserhalb des Kampfs PROPORTIONAL zu den
+   verstrichenen Weltzeit-Takten ab (a28WorldTimeExpiry je Aktor nach
+   dem Tick-Kern; eigene Marke a28ExpiryWorldTimeMark, im Kampf still
+   mitgefuehrt, damit Kampfzeit nicht doppelt belastet wird). */
 /* v2.15 (Rudolfs Testrunde 14, Entscheidung): In-Memory-Guard für den
    Kampf-Pausen-Hinweis des Weltzeit-Hooks - je 15-Min-Marke höchstens
    EIN Hinweis je Session (verhindert Spam bei laufender Echtzeituhr);
@@ -1519,6 +1581,9 @@ Hooks.on('updateWorldTime', async (worldTime) => {
 	const mark = worldTimeRoundIndex(worldTime);
 	if (mark === null) return;
 	const last = Number(game.settings.get('symbaroum', 'a28DotLastWorldTimeMark')) || 0;
+	/* WELTZEITABLAUF v1 (Rudolfs Freigabe 12.12.): eigene Ablauf-Marke -
+	   unabhaengig von der DOT-Tick-Marke, im Kampf STILL mitgefuehrt. */
+	const expiryLast = Number(game.settings.get('symbaroum', 'a28ExpiryWorldTimeMark')) || 0;
 	/* v2.15 (Rudolfs Testrunde 14, Rückwärts-Klemme): läuft die Weltzeit
 	   ZURÜCK (Zeit-Reset, Kalender-Resync eines Zeitmoduls), folgt die
 	   Marke still dem neuen Stand - sonst bliebe sie als Hochwasserstand
@@ -1536,6 +1601,10 @@ Hooks.on('updateWorldTime', async (worldTime) => {
 	   je Marken-Voranschritt höchstens einmal je Session. Die Marke wird
 	   bewusst NICHT gespeichert - nach Kampfende tickt der erste Schub. */
 	if (game.combat?.active) {
+		/* WELTZEITABLAUF v1: Ablauf-Marke STILL mitfuehren (ohne Ablauf) -
+		   Kampfrunden haben die Dauern bereits abgebaut, die Weltzeit darf
+		   die Kampfzeit nicht doppelt belasten (Muster Korruptions-Abbau). */
+		if (expiryLast !== mark) game.settings.set('symbaroum', 'a28ExpiryWorldTimeMark', mark);
 		const noticeKey = `paused:${mark}`;
 		if (dotWorldTimePausedNotice.has(noticeKey)) return;
 		if (dotWorldTimePausedNotice.size > 64) dotWorldTimePausedNotice.clear();
@@ -1544,6 +1613,21 @@ Hooks.on('updateWorldTime', async (worldTime) => {
 		return;
 	}
 	game.settings.set('symbaroum', 'a28DotLastWorldTimeMark', mark);
+	/* WELTZEITABLAUF v1 (Rudolfs Entscheidung: PROPORTIONAL): verstrichene
+	   Weltzeit-Takte = Ablauf-Punkte (+8 h bei Dauer 3 Runden = sofort
+	   abgelaufen, KEIN DOT-Deckel). Erstabgleich ohne Sofort-Ablauf,
+	   Rueckwaerts-Klemme still (Muster v2.15). */
+	let expiryPoints = 0;
+	if (expiryLast <= 0) {
+		// Erstabgleich: Ablauf-Referenz setzen, noch nichts ablaufen lassen
+		game.settings.set('symbaroum', 'a28ExpiryWorldTimeMark', mark);
+	} else if (mark < expiryLast) {
+		// Rueckwaerts-Klemme: still folgen, nichts ablaufen lassen
+		game.settings.set('symbaroum', 'a28ExpiryWorldTimeMark', mark);
+	} else if (mark > expiryLast) {
+		expiryPoints = mark - expiryLast;
+		game.settings.set('symbaroum', 'a28ExpiryWorldTimeMark', mark);
+	}
 	const seen = new Set();
 	for (const token of canvas.tokens?.placeables ?? []) {
 		const actor = token?.actor;
@@ -1551,6 +1635,9 @@ Hooks.on('updateWorldTime', async (worldTime) => {
 		seen.add(actor.id);
 		try {
 			await a28TickActorDotEffects(actor, token.name ?? actor.token?.name ?? actor.name ?? '');
+			/* WELTZEITABLAUF v1: Dauern je Aktor nach dem Tick-Kern
+			   proportional ablaufen lassen (beide Zaehler). */
+			if (expiryPoints > 0) await a28WorldTimeExpiry(actor, expiryPoints);
 		} catch (err) {
 			console.warn('Symbaroum: world-time DOT tick failed', err);
 		}
@@ -2375,17 +2462,26 @@ Hooks.on('updateCombat', async (combat, changed) => {
    Combat). Ohne aktiven Kampf aber altert die Welt weiter (Szene-/
    Weltzeit-Takt, Amboss-Modul & Co. feuern updateWorldTime), gehaltene
    Kräfte altern aber mit - der Spieler erfuhr es erst beim nächsten
-   Kampf. Dieser Sweep läuft daher alle 15 Minuten WELTZEIT, sobald KEIN
-   Kampf aktiv ist (im Kampf gewinnt der Kampftracker-Takt, hier steht
-   ein Frueh-Return). Reminder-basiert wie der Kampftracker: der eigen-
-   tuemliche Spieler entscheidet (Socket a29MaintainReminder), der GM ist
-   Fallback. Guard-Key pro 15-Min-Marke + Akteur + Kraft verhindert
-   Doppelausloesungen. */
+   Kampf. Dieser Sweep läuft daher im WELTZEIT-TAKT (WeltzeitAblauf v1:
+   EINHEITS-TAKT worldTimeRoundIndex, Setting dotWorldTimeRoundMinutes),
+   sobald KEIN Kampf aktiv ist (im Kampf gewinnt der Kampftracker-Takt,
+   hier steht ein Frueh-Return). Reminder-basiert wie der Kampftracker:
+   der eigen tuemliche Spieler entscheidet (Socket a29MaintainReminder),
+   der GM ist Fallback. Guard-Key je Takt-Nummer + Akteur + Kraft
+   verhindert Doppelausloesungen. */
 Hooks.on('updateWorldTime', async (worldTime) => {
 	if (!game.user.isActiveGM) return;
 	if (game.combat?.active) return;
-	const SLICE = 15 * 60;
-	const mark = Math.floor(Number(worldTime ?? 0) / SLICE);
+	/* WELTZEITABLAUF v1 (Rudolfs Freigabe 12.12., Baustein 2): Maintain-
+	   Reminder am EINHEITS-TAKT (worldTimeRoundIndex, Setting dotWorld-
+	   TimeRoundMinutes). Bei Standard-Setting 15 identische Nummerierung
+	   zum alten festen 15-Min-Modell (floor(Weltzeit/900)), KEINE
+	   Migration noetig; bei abweichendem Setting heilt die Rueckwaerts-
+	   Klemme still oder es gibt EINMAL einen Nachhol-Reminder (ver-
+	   schmerzbar). Bewusste Folge: Setting 0 = kein Maintain-Reminder
+	   ausserhalb des Kampfs. */
+	const mark = worldTimeRoundIndex(worldTime);
+	if (mark === null) return;
 	const last = Number(game.settings.get('symbaroum', 'a29LastWorldtimeReminder') ?? 0);
 	/* v2.15 (Rudolfs Testrunde 14, Rückwärts-Klemme): läuft die Weltzeit
 	   ZURÜCK, folgt die Marke still dem neuen Stand, sonst läge sie als

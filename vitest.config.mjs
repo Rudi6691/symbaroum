@@ -27,7 +27,8 @@ export default defineConfig({
 		include: ["tests/unit/**/*.spec.mjs"],
 		coverage: {
 			provider: "v8",
-			include: ["script/common/"],
+			/* Option B (10.12.2026): ganze Funktionsschicht inkl. script/sheet/ */
+			include: ["script/"],
 			reporter: ["text", "html"],
 		},
 	},

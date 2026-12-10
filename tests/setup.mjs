@@ -79,11 +79,16 @@ const game = {
 
 const hookCalls = [];
 
+/* Option B (10.12.2026): on/once merken den Handler mit (fn), damit
+   Verhaltens-Specs registrierte Hook-Handler gezielt aufrufen koennen
+   (Hooks.__handlers(name) liefert die Handler in Registrier-Reihenfolge). */
 const Hooks = {
-	on: (name, fn) => hookCalls.push({ type: "on", name }),
-	once: (name, fn) => hookCalls.push({ type: "once", name }),
+	on: (name, fn) => hookCalls.push({ type: "on", name, fn }),
+	once: (name, fn) => hookCalls.push({ type: "once", name, fn }),
 	off: () => {},
 	call: (name, ...args) => hookCalls.push({ type: "call", name }),
+	callAll: (name, ...args) => hookCalls.push({ type: "callAll", name }),
+	__handlers: (name) => hookCalls.filter((entry) => entry.name === name && entry.fn).map((entry) => entry.fn),
 };
 
 const notifications = [];
@@ -140,7 +145,29 @@ globalThis.foundry = {
 		api: {
 			Application: class MockApplication {},
 			HandlebarsApplicationMixin: (Base) => Base,
+			DialogV2: class MockDialogV2 {},
 		},
+		/* Option B (10.12.2026): Sheet-Basisklassen, damit hooks.js (transitiv
+		   ueber player.js -> sheet/actor.js) im Harness ladbar ist. sheet/
+		   actor.js und sheet/item.js destrukturieren foundry.applications.
+		   sheets beim IMPORT. */
+		sheets: {
+			ActorSheetV2: class MockActorSheetV2 {},
+			ItemSheetV2: class MockItemSheetV2 {},
+			DocumentSheetV2: class MockDocumentSheetV2 {},
+			journal: {
+				JournalEntrySheet: class MockJournalEntrySheet {},
+			},
+		},
+		/* player.js erweitert ContextMenu im Modul-Scope (CMPowerMenu). */
+		ux: {
+			ContextMenu: class MockContextMenu {},
+		},
+	},
+	/* tours/SymbaroumTour.js erweitert foundry.nue.Tour im Modul-Scope
+	   (transitiv aus hooks.js). */
+	nue: {
+		Tour: class MockTour {},
 	},
 	utils: {},
 };
