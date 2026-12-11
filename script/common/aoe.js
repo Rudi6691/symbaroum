@@ -127,7 +127,7 @@
  * =================================================================== */
 
 import { symbDialog } from './symbDialog.js';
-import { escapeHtml, collectRegionTokens } from './helpers.js';
+import { escapeHtml, collectRegionTokens, ownerWhisperIds } from './helpers.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
 import { baseRoll } from './roll.js';
 import { hymnTokenDeleted, hymnAutoRescanRound, thorncloakTokenDeleted, glypheTokenDeleted, postSealCategoryGmCard, symbolZoneImmediateJoiner, symbolZoneTokenDeleted, isObjectActor } from './item.js';
@@ -1070,8 +1070,11 @@ function _lastTriggeredText(trig) {
 async function _postZoneCard(region) {
 	const context = await _zoneCardContext(region);
 	const content = await foundry.applications.handlebars.renderTemplate('systems/symbaroum/template/chat/aoe-zone-card.hbs', context);
+	/* MM-5 v1.2 (Rudolfs Testrunde MM-5 v1, 8.2): Zonenkarte nur fuer
+	   SL und Besitzer des Ausloesers (freie Zonen: SL + Ersteller). */
 	await ChatMessage.create({
 		speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize('DIALOG.SYSTEM_MESSAGE') }),
+		whisper: ownerWhisperIds(_casterTokenOfZone(region.flags?.symbaroum?.aoe)?.actor ?? null),
 		content,
 		flags: { symbaroum: { aoeZoneCard: { regionId: region.id, sceneId: region.parent?.id } } },
 	});
@@ -1117,8 +1120,12 @@ async function _updateZoneCardsNow(region) {
 			   Rechte- oder Transportfehler brechen den Ausloesungslauf
 			   nicht mehr ab (die alte Karte ist dann bereits weg). */
 			try {
+				/* MM-5 v1.2: Empfaenger der alten Karte uebernehmen
+				   (leer = oeffentliche Altkarte bleibt oeffentlich). */
+				const whisper = [...(message.whisper ?? [])].map(String);
 				await ChatMessage.create({
 					speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize('DIALOG.SYSTEM_MESSAGE') }),
+					...(whisper.length > 0 ? { whisper } : {}),
 					content,
 					flags: { symbaroum: { aoeZoneCard: { regionId: region.id, sceneId } } },
 				});

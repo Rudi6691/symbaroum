@@ -168,6 +168,10 @@ const GENERIC_SKIP = new Set([
 	'travelDays', 'travelStrengthLoss',
 	/* reine Engine-Marker ohne Anzeige-Info: */
 	'maintained', 'turnEnd', 'skipFirstTurnEnd',
+	/* MM-5 v1.2 (Rudolfs Testrunde MM-5 v1.1, 8.2): Wirker-Kennungen
+	 * der Mental-Symbole sind reine Engine-Daten (Raeumung bei Tod/
+	 * Verschwinden); der Urheber steht schon als casterName-Subline. */
+	'casterUuid', 'casterTokenId',
 	/* NAGENDE KORRUPTION v1 (Rudolfs Konzept-Freigabe 12.12.): der
 	 * Snapshot des Nagend-Chips { attribute, points } laeuft als
 	 * KURATIERTE Unterzeile in buildEffectRow (gepruefte Eigenschaft +

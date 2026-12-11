@@ -32,7 +32,7 @@
    Wuerfel aus roll.js, Kreatur-Aufloesung aus mm3.js. Kommentare
    umlautfrei bis auf Merkmalsnamen.
    ========================================================================= */
-import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards, deleteRequestCard } from "./helpers.js";
+import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards, deleteRequestCard, ownerWhisperIds } from "./helpers.js";
 import {
   baseRoll,
   beginGmCardCollection,
@@ -336,6 +336,8 @@ export async function placeMentalZone(creature, ref, level) {
     )}</button></div>`;
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
+      /* v1.2: Zonenkarte nur fuer SL und Besitzer der Kreatur. */
+      whisper: ownerWhisperIds(creature),
       content: `<div class="symbaroum chat aoe-card aoe-zone-card">${cardLine}${buttons}</div>`,
       flags: { symbaroum: { [MENTAL_ZONE_CARD_FLAG]: { regionId: String(region.id), sceneId: String(scene.id), name: String(cardName) } } },
     });

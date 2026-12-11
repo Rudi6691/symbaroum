@@ -2122,6 +2122,7 @@
   "MODERN.EFFECTS_REMOVE_DENY": "Ablehnen",
   "MODERN.EFFECTS_REMOVE_DENIED": "Deine Anfrage, den Effekt „{effectname}“ zu entfernen, wurde abgelehnt.",
   "MODERN.EFFECTS_REMOVE_NO_GM": "Kein Spielleiter online – bitte später erneut versuchen.",
+  "MODERN.EFFECTS_REMOVE_WAITING": "Wartet auf die Entscheidung der Spielleitung.",
   "MODERN.VITALS": "Vitalwerte",
   "MODERN.VITAL_DECREASE": "Wert um 1 senken",
   "MODERN.VITAL_INCREASE": "Wert um 1 erhöhen",

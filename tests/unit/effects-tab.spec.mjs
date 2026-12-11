@@ -243,6 +243,12 @@ describe("Effekte-Tab: generischer flagData-Fallback", () => {
 		expect(kv[0].k).toBe("customNote");
 	});
 
+	it("MM-5 v1.2: Wirker-Kennungen der Mental-Symbole erscheinen NICHT als Chip", () => {
+		const kv = buildGenericKv({ casterUuid: "Actor.abc", casterTokenId: "tok1", customNote: "Segen" });
+		expect(kv).toHaveLength(1);
+		expect(kv[0].k).toBe("customNote");
+	});
+
 	it("v1.3: buildEffectRow reicht Resolver durch (Kraft-Chip lokalisiert, casterName nur Subline)", () => {
 		const resolveAbility = (ref) => (ref === "combathymn" ? "Kampfhymne" : ref);
 		const ctx = buildEffectsContext(

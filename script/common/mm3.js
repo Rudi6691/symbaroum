@@ -107,7 +107,7 @@
 import { baseRoll, createModifyTokenChatButton, beginGmCardCollection, flushGmCardCollection, createRollData } from "./roll.js";
 import { isObjectActor, getActorAbilityLevel, checkSpecialResistanceMod, mathDamageProt, poisonCalc } from "./item.js";
 import { modernDialogClasses, isModernDialogActive } from "./modernSheetConfig.js";
-import { escapeHtml, tokenCenter, collectRegionTokens, settleFlaggedZoneCards } from "./helpers.js";
+import { escapeHtml, tokenCenter, collectRegionTokens, settleFlaggedZoneCards, ownerWhisperIds } from "./helpers.js";
 
 /* Region-Flag der MM-3-Zonen (eigener Namensraum, unsichtbar fuer die
    generische Zonen-Maschine, Muster rootwall.js mm2RootwallZone). Der
@@ -1335,6 +1335,8 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
     )}"><i class="fas fa-times-circle"></i> ${game.i18n.localize("AOE.BUTTON_ABORT")}</button></div>`;
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
+      /* MM-5 v1.2: Zonenkarte nur fuer SL und Besitzer der Kreatur. */
+      whisper: ownerWhisperIds(creatureActor),
       content: `<div class="symbaroum chat aoe-card aoe-zone-card">${cardLine}${triggerBtn}</div>`,
       flags: { symbaroum: { mm3ConeCard: { regionId: String(region.id), sceneId: String(scene.id), name: String(cardName) } } },
     });

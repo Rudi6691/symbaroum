@@ -3691,6 +3691,12 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 			}
 			await chatItem.delete();
 		};
+		/* MM-5 v1.2: Der Antragsteller sieht die Karte jetzt mit; ohne
+		 * SL-Recht ersetzt ein Warte-Hinweis die Entscheidungstasten. */
+		if (!game.user.isGM) {
+			const buttonRow = html.querySelector('.eff-remove-approve')?.closest('p');
+			if (buttonRow) buttonRow.innerHTML = `<i>${game.i18n.localize('MODERN.EFFECTS_REMOVE_WAITING')}</i>`;
+		}
 		for (const s of html.querySelectorAll('.eff-remove-approve')) {
 			s.addEventListener('click', async () => {
 				await decide(true);

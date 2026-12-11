@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-paths.mjs";
-import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards, deleteRequestCard, deleteRequestCardQueryHandler } from "../../script/common/helpers.js";
+import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards, deleteRequestCard, deleteRequestCardQueryHandler, ownerWhisperIds } from "../../script/common/helpers.js";
 
 const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
 
@@ -120,12 +120,12 @@ describe("Weiterleitungen der alten Fundstellen", () => {
 	const mm3Js = readSrc("script", "common", "mm3.js");
 	const mm4Js = readSrc("script", "common", "mm4.js");
 	it("aoe.js leitet _escapeHtml und _collectRegionTokens weiter", () => {
-		expect(aoeJs).toContain("import { escapeHtml, collectRegionTokens } from './helpers.js';");
+		expect(aoeJs).toContain("import { escapeHtml, collectRegionTokens, ownerWhisperIds } from './helpers.js';");
 		expect(aoeJs).toMatch(/function _escapeHtml\(text\) \{\r?\n\treturn escapeHtml\(text\);/);
 		expect(aoeJs).toMatch(/function _collectRegionTokens\(region\) \{\r?\n\treturn collectRegionTokens\(region\);/);
 	});
 	it("mm3.js leitet Escape, Token-Zentrum, Opfer-Sammlung und Karten-Stilllegen weiter", () => {
-		expect(mm3Js).toContain('import { escapeHtml, tokenCenter, collectRegionTokens, settleFlaggedZoneCards } from "./helpers.js";');
+		expect(mm3Js).toContain('import { escapeHtml, tokenCenter, collectRegionTokens, settleFlaggedZoneCards, ownerWhisperIds } from "./helpers.js";');
 		expect(mm3Js).toContain('return settleFlaggedZoneCards("mm3ConeCard", regionId, sceneId, endText);');
 		expect(mm3Js).toContain("return escapeHtml(text);");
 		expect(mm3Js).toContain("return tokenCenter(tokenDoc, gridSize);");
@@ -209,5 +209,42 @@ describe("helpers.js deleteRequestCard", () => {
 		expect(await deleteRequestCardQueryHandler({ messageId: "other" })).toBe(false);
 		expect(other.delete).not.toHaveBeenCalled();
 		expect(await deleteRequestCardQueryHandler({ messageId: "weg" })).toBe(false);
+	});
+});
+
+describe("helpers.js ownerWhisperIds (MM-5 v1.2, Zonenkarten SL + Besitzer)", () => {
+	const user = (id, isGM = false) => ({ id, isGM });
+	beforeEach(() => {
+		game.users = [user("gm1", true), user("gm2", true), user("p1"), user("p2")];
+		game.user = { id: "gm1", isGM: true };
+	});
+	it("alle SL plus Besitzer des Akteurs, keine Fremden", () => {
+		const actor = { testUserPermission: (u, level) => level === "OWNER" && u.id === "p1" };
+		expect(ownerWhisperIds(actor).sort()).toEqual(["gm1", "gm2", "p1"]);
+	});
+	it("ohne Akteur: SL und Ersteller", () => {
+		game.user = { id: "p2", isGM: false };
+		expect(ownerWhisperIds(null).sort()).toEqual(["gm1", "gm2", "p2"]);
+	});
+	it("keine doppelten Ids", () => {
+		const actor = { testUserPermission: () => true };
+		const ids = ownerWhisperIds(actor);
+		expect(new Set(ids).size).toBe(ids.length);
+	});
+});
+
+describe("MM-5 v1.2 Anker: Empfaenger von Freigabe- und Zonenkarten", () => {
+	it("Freigabekarte Chip-Loeschen geht an SL und Antragsteller, Spieler sieht Warte-Hinweis", () => {
+		const player = readSrc("script", "sheet", "player.js");
+		expect(player).toMatch(/whisper: \[\.\.\.new Set\(\[\.\.\.ChatMessage\.getWhisperRecipients\('GM'\)\.map\(\(u\) => u\.id\), game\.user\.id\]\)\]/);
+		const hooks = readSrc("script", "common", "hooks.js");
+		expect(hooks).toContain("MODERN.EFFECTS_REMOVE_WAITING");
+	});
+	it("alle Zonenkarten fluestern per ownerWhisperIds", () => {
+		expect(readSrc("script", "common", "aoe.js")).toMatch(/whisper: ownerWhisperIds\(_casterTokenOfZone/);
+		expect(readSrc("script", "common", "aoe.js")).toMatch(/const whisper = \[\.\.\.\(message\.whisper \?\? \[\]\)\]/);
+		expect(readSrc("script", "common", "mm3.js")).toContain("whisper: ownerWhisperIds(creatureActor)");
+		expect(readSrc("script", "common", "traitMental.js")).toContain("whisper: ownerWhisperIds(creature)");
+		expect(readSrc("script", "common", "rootwall.js")).toContain("whisper: ownerWhisperIds(caster)");
 	});
 });

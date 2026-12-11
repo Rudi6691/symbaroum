@@ -172,3 +172,19 @@ export function registerRequestCardQuery() {
     globalThis.CONFIG.queries["symbaroum.deleteRequestCard"] = deleteRequestCardQueryHandler;
   });
 }
+
+/* Empfaenger fuer SL-plus-Besitzer-Karten (MM-5 v1.2, Rudolfs
+   Testrunde MM-5 v1 Punkt 8.2, Freigabe 11.12.2026): alle SL, alle
+   Nutzer mit OWNER-Recht am Akteur und der erstellende Nutzer selbst
+   (er muss seine eigene Karte bedienen koennen). Ohne Akteur bleiben
+   SL und Ersteller. Core kennt keinen fertigen "Besitzer-Whisper";
+   Muster: Besitzer-Suche per testUserPermission (mm3.js Grabeskaelte-
+   Karte, aoe.js Widerstandskarte). Rueckgabe: eindeutige Nutzer-Ids. */
+export function ownerWhisperIds(actor) {
+  const ids = new Set();
+  for (const user of game.users ?? []) {
+    if (user.isGM || actor?.testUserPermission?.(user, "OWNER")) ids.add(String(user.id));
+  }
+  if (game.user?.id) ids.add(String(game.user.id));
+  return [...ids];
+}

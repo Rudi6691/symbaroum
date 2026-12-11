@@ -2122,6 +2122,7 @@
   "MODERN.EFFECTS_REMOVE_DENY": "Deny",
   "MODERN.EFFECTS_REMOVE_DENIED": "Your request to remove the effect “{effectname}” was denied.",
   "MODERN.EFFECTS_REMOVE_NO_GM": "No Game Master is online – please try again later.",
+  "MODERN.EFFECTS_REMOVE_WAITING": "Waiting for the Game Master's decision.",
   "MODERN.VITALS": "Vitals",
   "MODERN.VITAL_DECREASE": "Decrease value by 1",
   "MODERN.VITAL_INCREASE": "Increase value by 1",

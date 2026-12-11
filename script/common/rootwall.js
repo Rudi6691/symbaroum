@@ -63,6 +63,7 @@ import { baseRoll, createModifyTokenChatButton, getAttributeValue } from "./roll
    und Objekt-Gate fuer das Kopplungsziel. Kein Import-Zyklus: item.js
    laedt rootwall.js nur dynamisch. */
 import { isObjectActor } from "./item.js";
+import { ownerWhisperIds } from "./helpers.js";
 
 /* Region-Flag der Wurzelwand (eigener Namensraum, unsichtbar fuer die
    generische Zonen-Maschine, Muster flags.symbaroum.mm2WebZone). */
@@ -349,7 +350,7 @@ export async function rootwallWallCouple(functionStuff) {
       }
     }
     const zf = region.flags?.symbaroum?.[ROOTWALL_ZONE_FLAG] ?? { ...snapshot, kind: "wall" };
-    await postRootwallCard(region, approachRegion, zf);
+    await postRootwallCard(region, approachRegion, zf, caster);
     return null;
   } catch (rootwallError) {
     game.symbaroum.log("MM-2a v2: Wurzelwand-Kopplung", rootwallError);
@@ -361,7 +362,7 @@ export async function rootwallWallCouple(functionStuff) {
    als Inline-HTML: keine neue hbs-Vorlage): Wertezeile, Kopplungs- und
    Blockade-Hinweis, Aeste-Taste (ab Adept, wirkt auf die Annaeherungs-
    zone) und Entfernen-Taste (raeumt Regionen und Wand-Token). */
-async function postRootwallCard(region, approachRegion, zf) {
+async function postRootwallCard(region, approachRegion, zf, caster = null) {
   const infoLines = [
     `<p>${game.i18n.format("TRAIT_ROOTWALL.CARD_VALUES", { name: game.symbaroum.htmlEscape(zf.casterName ?? "") })}</p>`,
     `<p>${game.i18n.localize("TRAIT_ROOTWALL.CARD_COUPLED")}</p>`,
@@ -383,6 +384,9 @@ async function postRootwallCard(region, approachRegion, zf) {
   </div></div>`;
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
+    /* MM-5 v1.2 (Rudolfs Testrunde MM-5 v1, 8.2): Bedienkarte der Zone
+       nur fuer SL und Besitzer der Kreatur. */
+    whisper: ownerWhisperIds(caster),
     content,
     flags: {
       symbaroum: {

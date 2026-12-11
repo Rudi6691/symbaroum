@@ -1416,11 +1416,14 @@ export class PlayerSheet extends SymbaroumActorSheet {
 				/* Freigabe-Karte an alle GMs (Muster: Konzentrations-/MM1-
 				   Anfragekarten). Der GM entscheidet am GM-Client (hooks.js):
 				   Ja = removeCondition dort, Nein = Whisper-Absage an den
-				   Antragsteller, dann Karte löschen. */
+				   Antragsteller, dann Karte löschen.
+				   MM-5 v1.2 (Rudolfs Testrunde MM-5 v1, 8.2): die Karte geht
+				   zusätzlich an den Antragsteller; an seinem Client ersetzt
+				   der Render-Handler die Tasten durch einen Warte-Hinweis. */
 				const format = (key, data) => game.i18n.format(key, data);
 				const chatData = {
 					speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize('DIALOG.SYSTEM_MESSAGE') }),
-					whisper: ChatMessage.getWhisperRecipients('GM'),
+					whisper: [...new Set([...ChatMessage.getWhisperRecipients('GM').map((u) => u.id), game.user.id])],
 					content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.localize('MODERN.EFFECTS_REMOVE_REQ_TITLE')}</h4><h4>${format('MODERN.EFFECTS_REMOVE_REQ_LINE', { playername: game.user.name, effectname: effect?.name ?? statusId, actorname: this.actor.name ?? '' })}</h4><p><button class="eff-remove-approve"><i class="fas fa-check"></i> ${game.i18n.localize('MODERN.EFFECTS_REMOVE_APPROVE')}</button> <button class="eff-remove-deny"><i class="fas fa-xmark"></i> ${game.i18n.localize('MODERN.EFFECTS_REMOVE_DENY')}</button></p></div></div>`,
 				};
 				chatData[`flags.${game.system.id}.effectsRemoveRequest`] = {
