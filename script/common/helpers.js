@@ -188,3 +188,20 @@ export function ownerWhisperIds(actor) {
   if (game.user?.id) ids.add(String(game.user.id));
   return [...ids];
 }
+
+/* Genau EIN Client fuehrt Folge-Schreibvorgaenge eines Dokument-Hakens
+   aus (Rudolfs Testrunde Karten-Sichtbarkeit Schritt 2, Befund
+   Hymnenende, Freigabe 11.12.2026). on*-Haken wie deleteActiveEffect
+   feuern auf JEDEM verbundenen Client; ohne Wache schreiben alle, die
+   duerfen (Doppel-Buchung), und alle anderen werfen Rechte-Fehler.
+   Regel: ist eine SL aktiv, nur die aktive SL (Core game.users.activeGM,
+   Muster mm4.js isActiveGM). Ohne SL (Rueckfall, Rudolf: "sollte nicht
+   vorkommen") der erste aktive Besitzer nach Nutzer-Id. */
+export function isPrimaryClient(actor) {
+  const activeGM = game.users?.activeGM ?? null;
+  if (activeGM) return String(activeGM.id) === String(game.user?.id ?? "");
+  const owners = [...(game.users ?? [])]
+    .filter((user) => user.active && !user.isGM && actor?.testUserPermission?.(user, "OWNER"))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  return owners.length > 0 && String(owners[0].id) === String(game.user?.id ?? "");
+}

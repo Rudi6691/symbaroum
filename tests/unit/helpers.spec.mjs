@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-paths.mjs";
-import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards, deleteRequestCard, deleteRequestCardQueryHandler, ownerWhisperIds } from "../../script/common/helpers.js";
+import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards, deleteRequestCard, deleteRequestCardQueryHandler, ownerWhisperIds, isPrimaryClient } from "../../script/common/helpers.js";
 
 const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
 
@@ -246,5 +246,33 @@ describe("MM-5 v1.2 Anker: Empfaenger von Freigabe- und Zonenkarten", () => {
 		expect(readSrc("script", "common", "mm3.js")).toContain("whisper: ownerWhisperIds(creatureActor)");
 		expect(readSrc("script", "common", "traitMental.js")).toContain("whisper: ownerWhisperIds(creature)");
 		expect(readSrc("script", "common", "rootwall.js")).toContain("whisper: ownerWhisperIds(caster)");
+	});
+});
+
+describe("helpers.js isPrimaryClient (Befund Hymnenende, nur EIN Client schreibt)", () => {
+	const user = (id, isGM = false, active = true) => ({ id, isGM, active });
+	const actor = { testUserPermission: (u, level) => level === "OWNER" && ["pA", "pB"].includes(u.id) };
+	it("mit aktiver SL: nur die aktive SL", () => {
+		const gm = user("gm", true);
+		game.users = Object.assign([gm, user("pA"), user("pB")], { activeGM: gm });
+		game.user = gm;
+		expect(isPrimaryClient(actor)).toBe(true);
+		game.user = user("pA");
+		expect(isPrimaryClient(actor)).toBe(false);
+		game.user = user("pX");
+		expect(isPrimaryClient(actor)).toBe(false);
+	});
+	it("ohne SL: erster aktiver Besitzer nach Id, sonst niemand", () => {
+		game.users = Object.assign([user("pB"), user("pA"), user("pX")], { activeGM: null });
+		game.user = user("pA");
+		expect(isPrimaryClient(actor)).toBe(true);
+		game.user = user("pB");
+		expect(isPrimaryClient(actor)).toBe(false);
+		game.user = user("pX");
+		expect(isPrimaryClient(actor)).toBe(false);
+	});
+	it("Anker: die vier Folge-Haken in hooks.js sind bewacht", () => {
+		const hooks = readSrc("script", "common", "hooks.js");
+		expect(hooks.match(/if \(!isPrimaryClient\(actor\)\) return;/g)).toHaveLength(4);
 	});
 });

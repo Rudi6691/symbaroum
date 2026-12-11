@@ -69,7 +69,7 @@ import { registerMm3Hooks } from './mm3.js';
 // anhaelt, bis der letzte Angriff gelaufen ist).
 import { registerMm4Hooks } from './mm4.js';
 import { registerTraitMentalHooks } from './traitMental.js';
-import { registerRequestCardQuery } from './helpers.js';
+import { registerRequestCardQuery, isPrimaryClient } from './helpers.js';
 import { registerCardVisibilitySetting, registerCardVisibilityHooks, applyCardAudience, CARD_KIND } from './cardVisibility.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
@@ -1843,6 +1843,8 @@ Hooks.on('deleteActiveEffect', async (effect) => {
 	if (!fd?.attrSymbol || !Array.isArray(fd.attributeChanges)) return;
 	const actor = effect.parent;
 	if (!actor?.system?.attributes) return;
+	/* Ausfuehrer-Wache (Befund Hymnenende 11.12.2026): nur EIN Client schreibt. */
+	if (!isPrimaryClient(actor)) return;
 	const updateData = {};
 	/* Effekte-Tab v1.5.1 (Rudolfs Hymnen-Befund, Fix 2): Bei MEHREREN
 	   Eintraegen auf demselben Attribut (Doppel-Anwendung einer Karte
@@ -1881,6 +1883,8 @@ Hooks.on('deleteActiveEffect', async (effect) => {
 	if (!fd?.stormArrow) return;
 	const actor = effect.parent;
 	if (!actor) return;
+	/* Ausfuehrer-Wache (Befund Hymnenende 11.12.2026): nur EIN Client schreibt. */
+	if (!isPrimaryClient(actor)) return;
 	if (!actor.getFlag?.(game.system.id, 'stormArrow')) return;
 	await actor.unsetFlag(game.system.id, 'stormArrow');
 	/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
@@ -1912,6 +1916,8 @@ Hooks.on('createActiveEffect', async (effect) => {
 	const fd = effect?.getFlag?.(game.system.id, 'flagData');
 	if (fd?.ability !== 'shapeshift' || !effect.parent) return;
 	const actor = effect.parent;
+	/* Ausfuehrer-Wache (Befund Hymnenende 11.12.2026): nur EIN Client schreibt. */
+	if (!isPrimaryClient(actor)) return;
 	const powerItem = actor.items?.find((it) => it.system?.reference === 'shapeshift') ?? null;
 	if (!powerItem) return;
 	try {
@@ -1934,6 +1940,8 @@ Hooks.on('deleteActiveEffect', async (effect) => {
 	const fd = effect?.getFlag?.(game.system.id, 'flagData');
 	if (fd?.ability !== 'shapeshift' || !effect.parent) return;
 	const actor = effect.parent;
+	/* Ausfuehrer-Wache (Befund Hymnenende 11.12.2026): nur EIN Client schreibt. */
+	if (!isPrimaryClient(actor)) return;
 	try {
 		const removed = await shapeshiftRemoveFormItems(actor);
 		if (removed > 0) {
