@@ -63,8 +63,8 @@ beforeEach(() => {
 	ui.notifications.info = vi.fn();
 });
 
-it("der hooks.js-Import registriert fuenf Weltzeit-Handler (Sterbend, A28, A29, MM2 + AoE-Zonen-Takt aus registerAoeHooks)", () => {
-	expect(handlers).toHaveLength(5);
+it("der hooks.js-Import registriert sechs Weltzeit-Handler (Sterbend, A28, A29, MM2 + AoE-Zonen-Takt aus registerAoeHooks + MM-5-Mental aus registerTraitMentalHooks)", () => {
+	expect(handlers).toHaveLength(6);
 	expect(handlers.filter((fn) => fn.toString().includes("aoeEnabled()"))).toHaveLength(1);
 });
 
@@ -194,6 +194,24 @@ describe("MM2-Weltzeit-Zugbeginn", () => {
 		game.combat = null;
 		await run(HOUR);
 		expect(get("mm2TurnWorldTimeMark")).toBe(4);
+	});
+});
+
+/* MM-5 "Mental" v1 (11.12.2026): DOPPEL-TAKT der Abschuettel-Proben
+   (Verängstigen, Fesseln Meister) mit eigener Marke. */
+describe("MM-5-Mental-Weltzeit-Takt", () => {
+	const run = (worldTime) => handlerFor("mentalTurnWorldTimeMark")(worldTime);
+
+	it("Marke rueckt ausserhalb des Kampfs vor, im Kampf nicht, rueckwaerts wird geklemmt", async () => {
+		globalThis.canvas = { scene: { tokens: [] }, tokens: { placeables: [] } };
+		game.combat = { active: true };
+		await run(HOUR);
+		expect(get("mentalTurnWorldTimeMark")).toBeUndefined();
+		game.combat = null;
+		await run(HOUR);
+		expect(get("mentalTurnWorldTimeMark")).toBe(4);
+		await run(HOUR / 2);
+		expect(get("mentalTurnWorldTimeMark")).toBe(2);
 	});
 });
 

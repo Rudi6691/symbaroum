@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-paths.mjs";
-import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender } from "../../script/common/helpers.js";
+import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards } from "../../script/common/helpers.js";
 
 const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
 
@@ -124,8 +124,9 @@ describe("Weiterleitungen der alten Fundstellen", () => {
 		expect(aoeJs).toMatch(/function _escapeHtml\(text\) \{\r?\n\treturn escapeHtml\(text\);/);
 		expect(aoeJs).toMatch(/function _collectRegionTokens\(region\) \{\r?\n\treturn collectRegionTokens\(region\);/);
 	});
-	it("mm3.js leitet Escape, Token-Zentrum und Opfer-Sammlung weiter", () => {
-		expect(mm3Js).toContain('import { escapeHtml, tokenCenter, collectRegionTokens } from "./helpers.js";');
+	it("mm3.js leitet Escape, Token-Zentrum, Opfer-Sammlung und Karten-Stilllegen weiter", () => {
+		expect(mm3Js).toContain('import { escapeHtml, tokenCenter, collectRegionTokens, settleFlaggedZoneCards } from "./helpers.js";');
+		expect(mm3Js).toContain('return settleFlaggedZoneCards("mm3ConeCard", regionId, sceneId, endText);');
 		expect(mm3Js).toContain("return escapeHtml(text);");
 		expect(mm3Js).toContain("return tokenCenter(tokenDoc, gridSize);");
 		expect(mm3Js).toContain("return collectRegionTokens(region);");
@@ -133,5 +134,40 @@ describe("Weiterleitungen der alten Fundstellen", () => {
 	it("mm4.js leitet das Token-Zentrum weiter (jetzt mit Rastergroesse)", () => {
 		expect(mm4Js).toContain('import { tokenCenter } from "./helpers.js";');
 		expect(mm4Js).toContain("return tokenCenter(tokenDoc);");
+	});
+});
+
+/* MM-5 v1 (11.12.2026): gemeinsames Stilllegen der Zonen-Bereitkarten
+   (MM-3-Kegel mm3ConeCard, Mental-Zone mentalZoneCard). */
+describe("helpers.js settleFlaggedZoneCards", () => {
+	const makeMessage = (flagKey, card) => ({
+		flags: { symbaroum: { [flagKey]: card } },
+		update: vi.fn(async () => {}),
+	});
+	it("legt nur die Karten mit passendem Flag, Region und Szene still", async () => {
+		const hit = makeMessage("mentalZoneCard", { regionId: "r1", sceneId: "s1", name: "Fesseln [Sirene]" });
+		const otherRegion = makeMessage("mentalZoneCard", { regionId: "r2", sceneId: "s1", name: "x" });
+		const otherFlag = makeMessage("mm3ConeCard", { regionId: "r1", sceneId: "s1", name: "y" });
+		game.messages = [hit, otherRegion, otherFlag];
+		await settleFlaggedZoneCards("mentalZoneCard", "r1", "s1", "Zone beendet");
+		expect(hit.update).toHaveBeenCalledTimes(1);
+		const content = hit.update.mock.calls[0][0].content;
+		expect(content).toContain("Fesseln [Sirene]");
+		expect(content).toContain("Zone beendet");
+		expect(content).not.toContain("button");
+		expect(otherRegion.update).not.toHaveBeenCalled();
+		expect(otherFlag.update).not.toHaveBeenCalled();
+	});
+	it("ein Fehler beim Update bricht die Schleife nicht ab", async () => {
+		const failing = makeMessage("mentalZoneCard", { regionId: "r1", sceneId: "s1", name: "a" });
+		failing.update = vi.fn(async () => {
+			throw new Error("kein Recht");
+		});
+		const second = makeMessage("mentalZoneCard", { regionId: "r1", sceneId: "s1", name: "b" });
+		game.messages = [failing, second];
+		game.symbaroum.log = vi.fn();
+		await settleFlaggedZoneCards("mentalZoneCard", "r1", "s1", "Ende");
+		expect(second.update).toHaveBeenCalledTimes(1);
+		expect(game.symbaroum.log).toHaveBeenCalled();
 	});
 });

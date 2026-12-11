@@ -4485,6 +4485,24 @@ export class SymbaroumItem extends Item {
     return base;
   }
 
+  /* MM-Paket 5 "Mental" v1 (Rudolfs Bau-Freigabe 11.12.2026,
+     Konzeptrunde F1-F5): Verängstigen und Fesseln. Novize laeuft ueber
+     den STANDARD-Merkmals-Wurffluss (Ziel-Pflicht, CASTING_RES
+     [Wil<-Wil], Muster traitSetupBloodlust); das Symbol (Core fear
+     bzw. System-Status enthrall) kommt ueber die GM-Anwenden-Karte.
+     Fesseln Novize endet am Ende des naechsten Zugs (A34, turnEnd).
+     Ab Adept ersetzt die preDialogFunction den Wuerfeldialog durch
+     den Ausfuehrungsdialog Manuell/Zone (traitMental.js). */
+  traitSetupTerrify(base) {
+    return traitSetupMental(base, "fear", "TRAIT_TERRIFY");
+  }
+
+  traitSetupEnthrall(base) {
+    base = traitSetupMental(base, "enthrall", "TRAIT_ENTHRALL");
+    if (base.powerLvl.level < 3) base.targetEffectTurnEnd = true;
+    return base;
+  }
+
   async getFunctionStuffDefault(actor, actingToken) {
     let functionStuff = {
       casting: game.symbaroum.config.CASTING,
@@ -10956,6 +10974,30 @@ async function preDialogMm3Breath(functionStuff) {
 async function mm4BloodlustResultWrapper(rollData, functionStuff) {
   const { mm4BloodlustResult } = await import("./mm4.js");
   return mm4BloodlustResult(rollData, functionStuff);
+}
+
+/* MM-Paket 5 "Mental" v1: gemeinsamer Aufbau beider Mental-Merkmale
+   (traitSetupTerrify/traitSetupEnthrall) und duenner preDialog-
+   Wrapper in die traitMental.js-Maschine (dynamischer Import, kein
+   Kreis-Import, Muster preDialogMm3Breath). */
+function traitSetupMental(base, statusId, i18nPrefix) {
+  base.getTarget = true;
+  base.targetMandatory = true;
+  base.casting = game.symbaroum.config.CASTING_RES;
+  base.castingAttributeName = "resolute";
+  base.targetResistAttribute = "resolute";
+  const status = CONFIG.statusEffects.find((e) => e.id === statusId);
+  base.addTargetEffect = status ? [foundry.utils.duplicate(status)] : [];
+  base.introText = game.i18n.localize(`${i18nPrefix}.CHAT_INTRO`);
+  base.resultTextSuccess = game.i18n.localize(`${i18nPrefix}.CHAT_SUCCESS`);
+  base.resultTextFail = game.i18n.localize(`${i18nPrefix}.CHAT_RESIST`);
+  if (base.powerLvl.level >= 2) base.preDialogFunction = preDialogTraitMental;
+  return base;
+}
+
+async function preDialogTraitMental(functionStuff) {
+  const { mentalTraitExec } = await import("./traitMental.js");
+  return mentalTraitExec(functionStuff);
 }
 
 /* Sammelfix v2.1 (Rudolfs Option A, 11.12.): preDialogFunction-

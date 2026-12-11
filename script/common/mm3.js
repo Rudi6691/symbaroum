@@ -11,7 +11,7 @@
    „Feueratem“; alle mit Integriert-Badge, config.js script-
    edAbilities):
    - SCHAEDLICHE AURA (harmfulaura, passiv): GM-sichtbare KREIS-
-     Region (v1.1/F4: Radius 2 Felder, deckt den Nahbereich ab -
+     Region (v1.1/F4: Radius 1,5 Felder seit v1.2, deckt den Nahbereich ab -
      alle Felder, die unmittelbar an das Wirker-Token grenzen),
      Farbe fix #650698 (v1.1), Core-Anhang (folgt dem Token beim
      Ziehen/Drehen, verschwindet mit ihm), Core-Clip an bewegungs-
@@ -36,7 +36,7 @@
      Objekte raus (R4). Zone endet mit dem Tod der Kreatur
      (updateActor-Hook).
    - GRABESKAELTE (gravelycold, frei): gleiche Kreis-Technik
-     (v1.1/F4: Radius 2 Felder, Farbe fix #34353c), v1.1: keine
+     (Radius 1,5 Felder seit v1.2, Farbe fix #34353c), v1.1: keine
      Auto-Aktivierung, direkte Aktivierung per Kachel-Klick (KEIN
      Energie-Dialog), Ausschalten mit Bestaetigung + Raeumung der
      verursachten Laehmungen (flagData.gravelycoldParalysis) und
@@ -107,7 +107,7 @@
 import { baseRoll, createModifyTokenChatButton, beginGmCardCollection, flushGmCardCollection, createRollData } from "./roll.js";
 import { isObjectActor, getActorAbilityLevel, checkSpecialResistanceMod, mathDamageProt, poisonCalc } from "./item.js";
 import { modernDialogClasses, isModernDialogActive } from "./modernSheetConfig.js";
-import { escapeHtml, tokenCenter, collectRegionTokens } from "./helpers.js";
+import { escapeHtml, tokenCenter, collectRegionTokens, settleFlaggedZoneCards } from "./helpers.js";
 
 /* Region-Flag der MM-3-Zonen (eigener Namensraum, unsichtbar fuer die
    generische Zonen-Maschine, Muster rootwall.js mm2RootwallZone). Der
@@ -1356,19 +1356,9 @@ function mm3EscapeHtml(text) {
    Zonen-Namen plus Ende-Text ersetzt, die Tasten verschwinden damit;
    die Karte bleibt als Beleg im Chat (AoE-Endekarten-Optik). */
 async function mm3SettleConeCards(regionId, sceneId, endText) {
-  for (const message of game.messages ?? []) {
-    const card = message.flags?.symbaroum?.mm3ConeCard;
-    if (!card || String(card.regionId ?? "") !== String(regionId) || String(card.sceneId ?? "") !== String(sceneId)) continue;
-    try {
-      await message.update({
-        content: `<div class="symbaroum aoe-card"><div class="aoe-card-line"><i class="fas fa-draw-polygon"></i><b>${mm3EscapeHtml(
-          card.name ?? ""
-        )}</b></div><div class="aoe-card-detail">${mm3EscapeHtml(endText)}</div></div>`,
-      });
-    } catch (settleError) {
-      game.symbaroum.log("MM-3: Kegel-Karte stilllegen", settleError);
-    }
-  }
+  /* MM-5 v1 (11.12.2026): Weiterleitung auf helpers.js settleFlaggedZoneCards
+     (gemeinsam mit den Mental-Zonen, Wiederverwendungs-Waechter). */
+  return settleFlaggedZoneCards("mm3ConeCard", regionId, sceneId, endText);
 }
 
 /* ABBRECHEN-Taste der Kegel-Karte (v1.2/13, Muster AoE-Zonenkarte

@@ -108,3 +108,25 @@ export function stackedButtonsOnRender(element) {
     b.style.setProperty("align-self", "stretch", "important");
   }
 }
+
+/* Zonen-Bereitkarte stilllegen (Muster aoe.js _settleZoneCards): alle
+   Chat-Karten mit dem Karten-Flag flagKey fuer diese Region/Szene
+   zeigen danach nur noch Zonen-Name plus Ende-Text, die Tasten
+   verschwinden; die Karte bleibt als Beleg im Chat. Bisher
+   mm3SettleConeCards (MM-3-Kegel), seit MM-5 v1 (11.12.2026) auch
+   fuer die Mental-Zonen (traitMental.js). */
+export async function settleFlaggedZoneCards(flagKey, regionId, sceneId, endText) {
+  for (const message of game.messages ?? []) {
+    const card = message.flags?.symbaroum?.[flagKey];
+    if (!card || String(card.regionId ?? "") !== String(regionId) || String(card.sceneId ?? "") !== String(sceneId)) continue;
+    try {
+      await message.update({
+        content: `<div class="symbaroum aoe-card"><div class="aoe-card-line"><i class="fas fa-draw-polygon"></i><b>${escapeHtml(
+          card.name ?? ""
+        )}</b></div><div class="aoe-card-detail">${escapeHtml(endText)}</div></div>`,
+      });
+    } catch (settleError) {
+      game.symbaroum.log("Zonenkarte stilllegen", settleError);
+    }
+  }
+}

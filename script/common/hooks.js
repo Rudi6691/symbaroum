@@ -68,6 +68,7 @@ import { registerMm3Hooks } from './mm3.js';
 // werden, damit das Todeskampf-Hold-Gate die MM-3-Todesraeumung
 // anhaelt, bis der letzte Angriff gelaufen ist).
 import { registerMm4Hooks } from './mm4.js';
+import { registerTraitMentalHooks } from './traitMental.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
 import { registerBrewSettings } from './brewing.js';
@@ -2471,6 +2472,10 @@ registerRootwallHooks();
    Todeskampfs anhaelt - ERST Angriff, DANN Raeumung. */
 registerMm4Hooks();
 registerMm3Hooks();
+/* MM-Paket 5 "Mental" v1 (Rudolfs Bau-Freigabe 11.12.2026): Zonen-
+   karte, Zugbeginn-/Weltzeit-Takt, Bann-Bruch durch Verletzung und
+   Abschuettel-Taste - alle Listener in traitMental.js. */
+registerTraitMentalHooks();
 
 Hooks.on('updateCombat', async (combat, changed) => {
 	if (!game.user.isActiveGM) return;

@@ -532,6 +532,10 @@ SYMBAROUM.scriptedAbilities = [
   "gravelycold",
   "deadlybreath",
   "firebreath",
+  /* MM-Paket 5 "Mental" v1 (Rudolfs Bau-Freigabe 11.12.2026): Integriert-
+     Badge fuer Verängstigen und Fesseln (traitMental.js). */
+  "terrify",
+  "enthrall",
   "rampage",
   "swift",
   "regeneration",
@@ -779,6 +783,17 @@ SYMBAROUM.systemConditionEffects = [
     label: "ABILITY_LABEL.BERSERKER",
     name: "ABILITY_LABEL.BERSERKER",
     icon: "systems/symbaroum/asset/image/berserker.svg",
+  },
+  {
+    /* MM-Paket 5 "Mental" v1 (Rudolfs Bau-Freigabe 11.12.2026): Status
+       des Monstermerkmals Fesseln (enthrall) - Novize/Adept bis zum
+       Ende des naechsten Zugs (A34 turnEnd), Meister bis zur gelungenen
+       Probe oder Verletzung (traitMental.js). Eigenes Label "Gebannt",
+       damit es nicht mit "Gebunden" (bind) verwechselt wird; Core-Icon. */
+    id: "enthrall",
+    label: "CONDITION.ENTHRALLED",
+    name: "CONDITION.ENTHRALLED",
+    icon: "icons/svg/sound.svg",
   },
   {
     id: "confusion",
@@ -2326,6 +2341,14 @@ SYMBAROUM.MM3_DAMAGE_FORMS = ["none", "fire", "cold", "acid", "lightning"];
 SYMBAROUM.MM4_DEATH_RADIUS_FIELDS = 1.5;
 SYMBAROUM.MM4_BLOODLUST_DRAIN = { 1: 2, 2: 2, 3: 3 };
 SYMBAROUM.MM4_AVENGER_COUNT = { 1: 1, 2: 2, 3: 3 };
+/* MM-PAKET 5 "MENTAL" v1 (Rudolfs Bau-Freigabe 11.12.2026, F1/F2):
+   ENTHRALL_ZONE_FIELDS = Kreiszone des Fesseln-Adept/Meister um die
+   Kreatur (20 Felder, deckt die meisten Battlemaps ab);
+   TERRIFY_RADIUS_FIELDS = "alle in der Naehe" beim Verängstigen-
+   Adept/Meister (angrenzende Felder, 1,5 Felder ab Token-Zentrum wie
+   Aura/Grabeskaelte/Todeskampf; spaeter auf Szenen-Masse umstellbar). */
+SYMBAROUM.ENTHRALL_ZONE_FIELDS = 20;
+SYMBAROUM.TERRIFY_RADIUS_FIELDS = 1.5;
 /* MASTER-BIND-MODELL Runde 1 (Rudolfs Baufreigabe 29.11.2026,
    4-Entscheidungs-Runde + Quellen-Suffix-Entscheidung): zentrale
    Quellen-Registry des Fessel-Rahmens, analog zum Master-Zonen-Rahmen
