@@ -14,7 +14,7 @@
    thornCloak-Kette, Konzentrationsmuster fuer den Trance-Bruch).
    Kommentare umlautfrei (Abschnitt 5).
    ========================================================================= */
-import { tokenCenter } from "./helpers.js";
+import { tokenCenter, deleteRequestCard } from "./helpers.js";
 import {
   baseRoll,
   createModifyTokenChatButton,
@@ -1124,7 +1124,7 @@ export function registerMm4Hooks() {
             viaPlayer: true,
           });
           try {
-            await message.delete();
+            await deleteRequestCard(message);
           } catch (deleteError) {
             game.symbaroum.log("MM-4: Widerstands-Karte loeschen", deleteError);
           }
@@ -1144,7 +1144,7 @@ export function registerMm4Hooks() {
             viaPlayer: true,
           });
           try {
-            await message.delete();
+            await deleteRequestCard(message);
           } catch (deleteError) {
             game.symbaroum.log("MM-4: Bruch-Karte loeschen", deleteError);
           }

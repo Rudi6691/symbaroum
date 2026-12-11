@@ -1263,7 +1263,8 @@ export class SymbaroumItem extends Item {
       let base = this._getBaseFormat();
       base.type = game.symbaroum.config.TYPE_ATTRIBUTE;
       base.attribute = "persuasive";
-      this.system.isIntegrated = true;
+      /* MM-5 v1.1 Badge-Regel: Dominieren ist eine Kachel-Faehigkeit
+         (scriptedAbilities) - kein zweites Integriert-Badge. */
       combatMods.weapons[weapons[i].id].package[0].member.push(base);
     }
   }
@@ -1637,33 +1638,23 @@ export class SymbaroumItem extends Item {
   }
 
   /* ================================================================
-   * MM-PAKET 3 „FLAECHEN & AUREN“ (Rudolfs Freigabe 09.12.2026): die
-   * vier neu automatisierten Merkmale tragen das Integriert-Badge
-   * (Saeureblut-Muster - die Maschinen laufen in mm3.js: Aura/Grabes-
-   * kaelte als Zugbeginn-Sweeps ueber angehaengte Kreis-Regionen,
-   * Toedlicher Atem/Feueratem als Kachel-Maschinen mit RAW-Kette).
+   * Badge-Regel (MM-5 v1.1, Rudolfs Testrunde MM-5 v1, 8.2 "Badges"):
+   * JEDE Kachel traegt genau EIN Automatik-Badge. Kachel-Klick loest
+   * eine Maschine oder Probe aus = Klick-Badge (config.js
+   * scriptedAbilities, markScripted); rein passive oder reaktive
+   * Vollautomatik = Integriert-Badge (isIntegrated). Die vier MM-3-
+   * Merkmale sind Kachel-Maschinen (scriptedAbilities) - ihr frueheres
+   * zusaetzliches isIntegrated (Saeureblut-Muster) ist entfernt.
+   * Raechender Nachfolger und Todeskampf (MM-4) sind reine Reaktionen
+   * ohne Kachel-Klick und tragen das Integriert-Badge.
    * ================================================================ */
-  getItemModifierHarmfulaura(combatMods, armors, weapons, abilities) {
-    const lvl = this.getLevel();
-    if (lvl.level === 0) return;
+  getItemModifierDeathstruggle(combatMods, armors, weapons, abilities) {
+    if (this.getLevel().level === 0) return;
     this.system.isIntegrated = true;
   }
 
-  getItemModifierGravelycold(combatMods, armors, weapons, abilities) {
-    const lvl = this.getLevel();
-    if (lvl.level === 0) return;
-    this.system.isIntegrated = true;
-  }
-
-  getItemModifierDeadlybreath(combatMods, armors, weapons, abilities) {
-    const lvl = this.getLevel();
-    if (lvl.level === 0) return;
-    this.system.isIntegrated = true;
-  }
-
-  getItemModifierFirebreath(combatMods, armors, weapons, abilities) {
-    const lvl = this.getLevel();
-    if (lvl.level === 0) return;
+  getItemModifierAvengingsuccessor(combatMods, armors, weapons, abilities) {
+    if (this.getLevel().level === 0) return;
     this.system.isIntegrated = true;
   }
 
@@ -4494,11 +4485,11 @@ export class SymbaroumItem extends Item {
      Ab Adept ersetzt die preDialogFunction den Wuerfeldialog durch
      den Ausfuehrungsdialog Manuell/Zone (traitMental.js). */
   traitSetupTerrify(base) {
-    return traitSetupMental(base, "fear", "TRAIT_TERRIFY");
+    return traitSetupMental(base, "fear", "TRAIT_TERRIFY", this.actor);
   }
 
   traitSetupEnthrall(base) {
-    base = traitSetupMental(base, "enthrall", "TRAIT_ENTHRALL");
+    base = traitSetupMental(base, "enthrall", "TRAIT_ENTHRALL", this.actor);
     if (base.powerLvl.level < 3) base.targetEffectTurnEnd = true;
     return base;
   }
@@ -10980,9 +10971,23 @@ async function mm4BloodlustResultWrapper(rollData, functionStuff) {
    (traitSetupTerrify/traitSetupEnthrall) und duenner preDialog-
    Wrapper in die traitMental.js-Maschine (dynamischer Import, kein
    Kreis-Import, Muster preDialogMm3Breath). */
-function traitSetupMental(base, statusId, i18nPrefix) {
+function traitSetupMental(base, statusId, i18nPrefix, creature) {
+  const level = Number(base.powerLvl?.level ?? 0);
   base.getTarget = true;
-  base.targetMandatory = true;
+  /* v1.1 (Rudolfs Testrunde v1, Punkte 7/13): Ziel-Pflicht nur beim
+     Novizen - ab Adept oeffnet der Ausfuehrungsdialog auch ohne
+     vorgewaehltes Ziel (die Ziel-Pruefung in actor.js laeuft VOR der
+     preDialogFunction). */
+  base.targetMandatory = level < 2;
+  /* v1.1: Herkunftsdaten am Symbol auch im Novizen-Standardpfad
+     (Stufen-Chip, Raeumung bei Tod/Verschwinden der Kreatur), gleiche
+     Felder wie traitMental.js mentalConditionData. */
+  base.targetConditionData = {
+    level,
+    casterUuid: String(creature?.uuid ?? ""),
+    casterTokenId: String(creature?.token?.id ?? ""),
+    sourceLabel: game.i18n.localize(statusId === "fear" ? "TRAIT_LABEL.TERRIFY" : "TRAIT_LABEL.ENTHRALL"),
+  };
   base.casting = game.symbaroum.config.CASTING_RES;
   base.castingAttributeName = "resolute";
   base.targetResistAttribute = "resolute";
@@ -10991,7 +10996,7 @@ function traitSetupMental(base, statusId, i18nPrefix) {
   base.introText = game.i18n.localize(`${i18nPrefix}.CHAT_INTRO`);
   base.resultTextSuccess = game.i18n.localize(`${i18nPrefix}.CHAT_SUCCESS`);
   base.resultTextFail = game.i18n.localize(`${i18nPrefix}.CHAT_RESIST`);
-  if (base.powerLvl.level >= 2) base.preDialogFunction = preDialogTraitMental;
+  if (level >= 2) base.preDialogFunction = preDialogTraitMental;
   return base;
 }
 
@@ -18400,6 +18405,10 @@ export async function standardPowerResult(rollData, functionStuff) {
             ? { maintained: true }
             : {}),
           ...(functionStuff.ability?.reference === "markoftorment" && functionStuff.powerLvl.level > 1 ? { attackerFavour: true } : {}),
+          /* MM-5 v1.1: optionale Herkunftsdaten des Setups (traitSetupMental)
+             reiten als conditionData mit; alle anderen Kraefte setzen das
+             Feld nicht und bleiben byte-gleich. */
+          ...(functionStuff.targetConditionData ? { conditionData: functionStuff.targetConditionData } : {}),
           casterId: functionStuff.actor.id,
           abilityRef: functionStuff.ability?.reference,
           casterResolute: getAttributeValue(functionStuff.actor, "resolute"),

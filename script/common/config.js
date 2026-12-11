@@ -536,6 +536,9 @@ SYMBAROUM.scriptedAbilities = [
      Badge fuer Verängstigen und Fesseln (traitMental.js). */
   "terrify",
   "enthrall",
+  /* MM-5 v1.1 Badge-Regel: Blutrausch ist eine Kachel-Probe (Klick-
+     Badge); Todeskampf/Raechender Nachfolger tragen isIntegrated. */
+  "bloodlust",
   "rampage",
   "swift",
   "regeneration",

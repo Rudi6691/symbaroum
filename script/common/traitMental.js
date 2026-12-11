@@ -32,7 +32,7 @@
    Wuerfel aus roll.js, Kreatur-Aufloesung aus mm3.js. Kommentare
    umlautfrei bis auf Merkmalsnamen.
    ========================================================================= */
-import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards } from "./helpers.js";
+import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards, deleteRequestCard } from "./helpers.js";
 import {
   baseRoll,
   beginGmCardCollection,
@@ -86,8 +86,10 @@ export function mentalVictimFilter(creatureToken, candidates) {
 
 /* Mentale Symbole eines Akteurs finden: Status fear bzw. enthrall MIT
    flagData.ability terrify/enthrall (handgesetzte Symbole und die
-   Dominieren-Angst bleiben unberuehrt). Stufe: flagData.mentalLevel,
-   sonst die Merkmalsstufe der Kreatur (Novize-Standardpfad), sonst 1. */
+   Dominieren-Angst bleiben unberuehrt). Stufe: flagData.level (v1.1;
+   der Effekte-Tab zeigt sie generisch als "Stufe: Novize/Adept/
+   Meister"), Alt-Symbole aus v1 mit mentalLevel, sonst die Merkmals-
+   stufe der Kreatur, sonst 1. */
 export function mentalConditions(actor) {
   const found = [];
   for (const effect of actor?.effects ?? []) {
@@ -97,10 +99,23 @@ export function mentalConditions(actor) {
     if (!cfg) continue;
     if (!effect?.statuses?.has?.(cfg.statusId)) continue;
     const creature = mm3ResolveCreatureActor(fd.casterUuid, fd.caster);
-    const level = Number(fd.mentalLevel ?? 0) || getActorAbilityLevel(creature, ref) || 1;
+    const level = Number(fd.level ?? fd.mentalLevel ?? 0) || getActorAbilityLevel(creature, ref) || 1;
     found.push({ effect, fd, ref, level, creature, creatureName: String(fd.casterName ?? creature?.name ?? "") });
   }
   return found;
+}
+
+/* Herkunftsdaten am Symbol (v1.1): Stufe (generischer Stufen-Chip),
+   Kreatur-UUID und Kreatur-Token fuer die Raeumung bei Tod oder
+   Verschwinden der Kreatur. Auch der Novize-Standardpfad bekommt sie
+   (item.js traitSetupMental -> targetConditionData). */
+export function mentalConditionData(creature, ref, level, creatureTokenId = "") {
+  return {
+    level: Number(level),
+    casterUuid: String(creature?.uuid ?? ""),
+    casterTokenId: String(creatureTokenId ?? ""),
+    sourceLabel: traitLabel(ref),
+  };
 }
 
 /* Braucht dieses Symbol eine Abschuettel-Probe am Zugbeginn?
@@ -179,7 +194,7 @@ export async function mentalTraitExec(functionStuff) {
       ui.notifications.warn(game.i18n.localize("TRAIT_MENTAL.NEED_TARGETS"));
       return null;
     }
-    await rollMentalVictims({ creature, ref, level, victims });
+    await rollMentalVictims({ creature, ref, level, victims, creatureTokenId: String(creatureToken?.id ?? "") });
     return null;
   } catch (execError) {
     game.symbaroum.log("MM-5: Ausfuehrung", execError);
@@ -192,7 +207,7 @@ export async function mentalTraitExec(functionStuff) {
    Kreatur = Symbol ueber die GM-Anwenden-Karte (gesammelt, eine Karte).
    Fesseln Novize/Adept tragen turnEnd (Ende des naechsten Zugs),
    Fesseln Meister und Verängstigen bleiben bis zur Abschuettel-Probe. */
-export async function rollMentalVictims({ creature, ref, level, victims }) {
+export async function rollMentalVictims({ creature, ref, level, victims, creatureTokenId = "" }) {
   const cfg = MENTAL_TRAITS[ref];
   const status = CONFIG.statusEffects.find((e) => e.id === cfg.statusId);
   const rolls = [];
@@ -224,7 +239,7 @@ export async function rollMentalVictims({ creature, ref, level, victims }) {
               abilityRef: ref,
               casterResolute: getAttributeValue(creature, "resolute"),
               casterName: creature.name,
-              conditionData: { mentalLevel: Number(level), casterUuid: String(creature.uuid ?? ""), sourceLabel: traitLabel(ref) },
+              conditionData: mentalConditionData(creature, ref, level, creatureTokenId),
             },
           ]);
         }
@@ -275,7 +290,9 @@ export async function placeMentalZone(creature, ref, level) {
         elevation: { bottom: Number(tokenDoc.elevation ?? 0) || 0, top: null },
         levels: [tokenDoc.level],
         hidden: tokenDoc.hidden,
-        restriction: { enabled: true, type: "move", priority: 0 },
+        /* v1.1 (Rudolfs Testrunde v1): Gesang/Blick bzw. Schrei - nur
+           geraeuschblockierende Waende beschneiden die Zone. */
+        restriction: { enabled: true, type: "sound", priority: 0 },
         shapes: [{ type: "circle", x: center.x, y: center.y, rotation: 0, radius: fields * gridSize }],
         flags: { symbaroum: { mentalZone: { ref, actorId: String(creature.id), tokenId: String(tokenDoc.id) } } },
       },
@@ -380,6 +397,7 @@ export async function mentalZoneTrigger(encodedState) {
       ref: String(state.ref),
       level: Number(state.level) || 2,
       victims: mentalVictimFilter(creatureToken, victims),
+      creatureTokenId: String(state.creatureTokenId ?? ""),
     });
     await clearMentalZone(scene, state);
     for (const target of marked) {
@@ -543,6 +561,49 @@ export function toughnessDrop(actor, change) {
   return Math.max(0, oldValue - Number(newValue));
 }
 
+/* Gehoert dieses Symbol zur Kreatur? UUID gewinnt (unverknuepfte Token
+   teilen die Akteur-Id); Kreatur-Token-Id fuer geloeschte Token; die
+   nackte Akteur-Id nur bei Alt-Symbolen ohne UUID. */
+export function mentalEntryFromCaster(entry, casterActor, casterTokenId = "") {
+  const fd = entry?.fd ?? {};
+  const uuid = String(casterActor?.uuid ?? "");
+  if (fd.casterUuid) {
+    if (uuid && String(fd.casterUuid) === uuid) return true;
+  } else if (casterActor?.id && String(fd.caster ?? "") === String(casterActor.id)) {
+    return true;
+  }
+  return !!casterTokenId && !!fd.casterTokenId && String(fd.casterTokenId) === String(casterTokenId);
+}
+
+/* v1.1 (Rudolfs Testrunde v1, 8.2): Stirbt die Kreatur oder verschwindet
+   ihr Token aus der Szene, fallen Verängstigen und Fesseln bei allen
+   ihren Opfern ab (Weltakteure plus Token der Szenen, Muster
+   mm4TranceDeathCleanup). Rueckgabe: Anzahl geloeschter Symbole. */
+export async function releaseMentalVictims(casterActor, casterTokenId = "") {
+  const holders = new Set(game.actors ?? []);
+  for (const scene of game.scenes ?? []) {
+    for (const tokenDoc of scene.tokens ?? []) {
+      if (tokenDoc?.actor) holders.add(tokenDoc.actor);
+    }
+  }
+  for (const tokenDoc of canvas?.scene?.tokens ?? []) {
+    if (tokenDoc?.actor) holders.add(tokenDoc.actor);
+  }
+  let released = 0;
+  for (const holder of holders) {
+    for (const entry of mentalConditions(holder)) {
+      if (!mentalEntryFromCaster(entry, casterActor, casterTokenId)) continue;
+      try {
+        await entry.effect.delete();
+        released++;
+      } catch (releaseError) {
+        game.symbaroum.log("MM-5: Symbol nach Ende der Kreatur loeschen", releaseError);
+      }
+    }
+  }
+  return released;
+}
+
 /* -------------------------------------------------------------------------
    Hooks (Registrierung aus hooks.js, Muster registerMm4Hooks)
    ------------------------------------------------------------------------- */
@@ -636,6 +697,48 @@ export function registerTraitMentalHooks() {
     }
   });
 
+  /* v1.1: Tod der Kreatur (Tot-Status ueber Akteur-Update oder neuen
+     Tot-Effekt) und Verschwinden ihres Tokens aus der Szene raeumen
+     die Opfer-Symbole (nur aktive SL). */
+  const releaseIfDead = async (actor) => {
+    if (!game.user?.isActiveGM || !actor?.statuses?.has?.("dead")) return;
+    if (getActorAbilityLevel(actor, "terrify") < 1 && getActorAbilityLevel(actor, "enthrall") < 1) return;
+    await releaseMentalVictims(actor, String(actor.token?.id ?? ""));
+  };
+  Hooks.on("updateActor", async (actor) => {
+    try {
+      await releaseIfDead(actor);
+    } catch (deathError) {
+      game.symbaroum.log("MM-5: Tod der Kreatur", deathError);
+    }
+  });
+  Hooks.on("createActiveEffect", async (effect) => {
+    try {
+      if (!effect?.statuses?.has?.("dead")) return;
+      const actor = effect.parent;
+      if (actor?.documentName !== "Actor") return;
+      await releaseIfDead(actor);
+    } catch (deathEffectError) {
+      game.symbaroum.log("MM-5: Tot-Effekt der Kreatur", deathEffectError);
+    }
+  });
+  Hooks.on("deleteToken", async (tokenDoc) => {
+    try {
+      if (!game.user?.isActiveGM) return;
+      const actor = tokenDoc?.actor ?? null;
+      if (!actor) return;
+      if (getActorAbilityLevel(actor, "terrify") < 1 && getActorAbilityLevel(actor, "enthrall") < 1) return;
+      /* Verknuepfter Akteur mit weiterem Token in der Szene: bleibt da. */
+      const stillThere = [...(tokenDoc.parent?.tokens ?? [])].some(
+        (other) => other?.id !== tokenDoc.id && other?.actorLink && String(other.actor?.id ?? "") === String(actor.id) && tokenDoc.actorLink
+      );
+      if (stillThere) return;
+      await releaseMentalVictims(actor, String(tokenDoc.id));
+    } catch (tokenError) {
+      game.symbaroum.log("MM-5: Token der Kreatur entfernt", tokenError);
+    }
+  });
+
   /* Karten-Tasten: Zone Ausloesen/Abbrechen (SL), Abschuetteln
      (Besitzer des Opfers oder SL; Karte verschwindet danach). */
   Hooks.on("renderChatMessageHTML", (message, html) => {
@@ -667,7 +770,7 @@ export function registerTraitMentalHooks() {
             ref: shakeButton.dataset.mentalRef,
           });
           try {
-            await message.delete();
+            await deleteRequestCard(message);
           } catch (deleteError) {
             game.symbaroum.log("MM-5: Anfragekarte loeschen", deleteError);
           }

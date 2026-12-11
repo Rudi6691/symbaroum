@@ -41,6 +41,8 @@ import {
 	resolveMentalShake,
 	mentalDamageBreak,
 	toughnessDrop,
+	releaseMentalVictims,
+	mentalEntryFromCaster,
 } from "../../script/common/traitMental.js";
 import { installChat, makeEngineActor, makeAbility, makeToken, makeScene } from "../helpers/foundry-runtime.mjs";
 
@@ -132,7 +134,8 @@ describe("Proben-Durchgang (Manuell und Zone)", () => {
 		expect(entry.turnEnd).toBe(true);
 		expect(entry.abilityRef).toBe("enthrall");
 		expect(entry.casterId).toBe("kreatur");
-		expect(entry.conditionData.mentalLevel).toBe(2);
+		expect(entry.conditionData.level).toBe(2);
+		expect(entry.conditionData.casterUuid).toBe("Actor.kreatur");
 		expect(chat).toHaveLength(1);
 		expect(chat[0].content).toContain("Alva ist gebannt und verliert beide Aktionen in der nächsten Runde.");
 		expect(chat[0].content).toContain("Bror widersteht dem Bann.");
@@ -243,11 +246,14 @@ describe("Verdrahtung (Anker)", () => {
 	const mentalJs = readSrc("script", "common", "traitMental.js");
 
 	it("item.js: duenne traitSetups, Novize Standard-Wurffluss, ab Adept preDialog in traitMental.js", () => {
-		expect(itemJs).toContain('return traitSetupMental(base, "fear", "TRAIT_TERRIFY");');
-		expect(itemJs).toContain('base = traitSetupMental(base, "enthrall", "TRAIT_ENTHRALL");');
+		expect(itemJs).toContain('return traitSetupMental(base, "fear", "TRAIT_TERRIFY", this.actor);');
+		expect(itemJs).toContain('base = traitSetupMental(base, "enthrall", "TRAIT_ENTHRALL", this.actor);');
+		/* v1.1 (rot 7/13): Ziel-Pflicht nur Novize, Herkunftsdaten auch im Standardpfad */
+		expect(itemJs).toContain("base.targetMandatory = level < 2;");
+		expect(itemJs).toContain("...(functionStuff.targetConditionData ? { conditionData: functionStuff.targetConditionData } : {}),");
 		expect(itemJs).toContain("if (base.powerLvl.level < 3) base.targetEffectTurnEnd = true;");
 		expect(itemJs).toContain("base.casting = game.symbaroum.config.CASTING_RES;");
-		expect(itemJs).toContain("if (base.powerLvl.level >= 2) base.preDialogFunction = preDialogTraitMental;");
+		expect(itemJs).toContain("if (level >= 2) base.preDialogFunction = preDialogTraitMental;");
 		expect(itemJs).toContain('const { mentalTraitExec } = await import("./traitMental.js");');
 	});
 
@@ -264,7 +270,9 @@ describe("Verdrahtung (Anker)", () => {
 		expect(hooksJs).toContain("import { registerTraitMentalHooks } from './traitMental.js';");
 		expect(hooksJs).toContain("registerTraitMentalHooks();");
 		expect(mentalJs).toContain("levels: [tokenDoc.level],");
-		expect(mentalJs).toContain('restriction: { enabled: true, type: "move", priority: 0 },');
+		/* v1.1: nur geraeuschblockierende Waende beschneiden die Zone */
+		expect(mentalJs).toContain('restriction: { enabled: true, type: "sound", priority: 0 },');
+		expect(mentalJs).not.toContain('type: "move"');
 		expect(mentalJs).toContain("mental-zone-trigger");
 		expect(mentalJs).toContain("mental-zone-cancel");
 		expect(mentalJs).toContain('"mentalTurnWorldTimeMark"');
@@ -280,5 +288,54 @@ describe("Verdrahtung (Anker)", () => {
 			expect(de[key], `de ${key}`).toBeTruthy();
 			expect(en[key], `en ${key}`).toBeTruthy();
 		}
+	});
+});
+
+/* MM-5 v1.1 (Rudolfs Testrunde v1, 8.2): Tod oder Verschwinden der
+   Kreatur raeumt die Opfer-Symbole; Badge-Regel ein Badge je Kachel. */
+describe("v1.1 Raeumung bei Ende der Kreatur", () => {
+	it("Symbole der Kreatur fallen ab, fremde bleiben", async () => {
+		const creature = creatureWith("terrify", 2);
+		const other = creatureWith("enthrall", 2, "andere");
+		const own = makeStatusEffect("fear", { caster: "kreatur", ability: "terrify", level: 2, casterUuid: "Actor.kreatur" });
+		const foreign = makeStatusEffect("enthrall", { caster: "andere", ability: "enthrall", level: 2, casterUuid: "Actor.andere" });
+		const victim = makeEngineActor({ id: "opfer", type: "player", effects: [own, foreign] });
+		game.actors = [victim];
+		game.actors.get = (id) => actorsById[id] ?? null;
+		game.scenes = [];
+		expect(await releaseMentalVictims(creature)).toBe(1);
+		expect(own.deleted).toBe(true);
+		expect(foreign.deleted).toBe(false);
+		expect(other).toBeTruthy();
+	});
+	it("Zuordnung: UUID gewinnt, Token-Id fuer geloeschte Token, nackte Id nur ohne UUID", () => {
+		const creature = { id: "kreatur", uuid: "Scene.s.Token.t1.Actor.kreatur" };
+		expect(mentalEntryFromCaster({ fd: { casterUuid: "Scene.s.Token.t1.Actor.kreatur" } }, creature)).toBe(true);
+		expect(mentalEntryFromCaster({ fd: { casterUuid: "Scene.s.Token.t2.Actor.kreatur", caster: "kreatur" } }, creature)).toBe(false);
+		expect(mentalEntryFromCaster({ fd: { casterUuid: "x", casterTokenId: "t1" } }, creature, "t1")).toBe(true);
+		expect(mentalEntryFromCaster({ fd: { caster: "kreatur" } }, creature)).toBe(true);
+	});
+	it("Stufe aus flagData.level (generischer Stufen-Chip)", () => {
+		creatureWith("enthrall", 1);
+		const effect = makeStatusEffect("enthrall", { caster: "kreatur", ability: "enthrall", level: 3 });
+		const actor = makeEngineActor({ id: "o", effects: [effect] });
+		expect(mentalConditions(actor)[0].level).toBe(3);
+	});
+});
+
+describe("v1.1 Badge-Regel: genau ein Badge je Kachel", () => {
+	const itemJs = readSrc("script", "common", "item.js");
+	it("MM-3-Kachelmerkmale und Dominieren ohne zusaetzliches isIntegrated", () => {
+		for (const ref of ["Harmfulaura", "Gravelycold", "Deadlybreath", "Firebreath"]) {
+			expect(itemJs).not.toContain(`getItemModifier${ref}(`);
+		}
+		const dominate = itemJs.slice(itemJs.indexOf("getItemModifierDominate("), itemJs.indexOf("getItemModifierDominate(") + 700);
+		expect(dominate).not.toContain("isIntegrated = true");
+	});
+	it("Blutrausch Klick-Badge, Todeskampf und Raechender Nachfolger Integriert-Badge", () => {
+		expect(SYMBAROUM.scriptedAbilities).toContain("bloodlust");
+		expect(SYMBAROUM.scriptedAbilities).not.toContain("deathstruggle");
+		expect(itemJs).toContain("getItemModifierDeathstruggle(");
+		expect(itemJs).toContain("getItemModifierAvengingsuccessor(");
 	});
 });

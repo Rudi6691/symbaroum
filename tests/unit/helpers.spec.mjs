@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-paths.mjs";
-import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards } from "../../script/common/helpers.js";
+import { escapeHtml, tokenCenter, collectRegionTokens, stackedButtonsOnRender, settleFlaggedZoneCards, deleteRequestCard, deleteRequestCardQueryHandler } from "../../script/common/helpers.js";
 
 const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
 
@@ -132,7 +132,7 @@ describe("Weiterleitungen der alten Fundstellen", () => {
 		expect(mm3Js).toContain("return collectRegionTokens(region);");
 	});
 	it("mm4.js leitet das Token-Zentrum weiter (jetzt mit Rastergroesse)", () => {
-		expect(mm4Js).toContain('import { tokenCenter } from "./helpers.js";');
+		expect(mm4Js).toContain('import { tokenCenter, deleteRequestCard } from "./helpers.js";');
 		expect(mm4Js).toContain("return tokenCenter(tokenDoc);");
 	});
 });
@@ -169,5 +169,45 @@ describe("helpers.js settleFlaggedZoneCards", () => {
 		await settleFlaggedZoneCards("mentalZoneCard", "r1", "s1", "Ende");
 		expect(second.update).toHaveBeenCalledTimes(1);
 		expect(game.symbaroum.log).toHaveBeenCalled();
+	});
+});
+
+/* MM-5 v1.1 (Rudolfs Testrunde MM-5 v1, 8.2 "zu 6"): Spieler duerfen die
+   SL-Anfragekarte nicht loeschen - die aktive SL loescht per Query. */
+describe("helpers.js deleteRequestCard", () => {
+	const card = (content, canDelete = false) => ({
+		id: "m1",
+		content,
+		canUserModify: vi.fn(() => canDelete),
+		delete: vi.fn(async () => {}),
+	});
+	beforeEach(() => {
+		game.user.isGM = false;
+	});
+	it("mit Loeschrecht direkt loeschen, ohne Query", async () => {
+		const message = card('<div class="mental-shake-request"></div>', true);
+		const query = vi.fn();
+		game.users = { activeGM: { query } };
+		expect(await deleteRequestCard(message)).toBe(true);
+		expect(message.delete).toHaveBeenCalled();
+		expect(query).not.toHaveBeenCalled();
+	});
+	it("ohne Recht fragt der Spieler die aktive SL", async () => {
+		const message = card('<div class="mental-shake-request"></div>');
+		const query = vi.fn(async () => true);
+		game.users = { activeGM: { query } };
+		expect(await deleteRequestCard(message)).toBe(true);
+		expect(message.delete).not.toHaveBeenCalled();
+		expect(query).toHaveBeenCalledWith("symbaroum.deleteRequestCard", { messageId: "m1" }, { timeout: 10000 });
+	});
+	it("die SL loescht per Query nur Anfragekarten", async () => {
+		const request = card('<div class="mm4-resist-request"></div>');
+		const other = card('<div class="symbaroum chat ability"></div>');
+		game.messages = { get: (id) => (id === "req" ? request : id === "other" ? other : undefined) };
+		expect(await deleteRequestCardQueryHandler({ messageId: "req" })).toBe(true);
+		expect(request.delete).toHaveBeenCalled();
+		expect(await deleteRequestCardQueryHandler({ messageId: "other" })).toBe(false);
+		expect(other.delete).not.toHaveBeenCalled();
+		expect(await deleteRequestCardQueryHandler({ messageId: "weg" })).toBe(false);
 	});
 });

@@ -69,6 +69,7 @@ import { registerMm3Hooks } from './mm3.js';
 // anhaelt, bis der letzte Angriff gelaufen ist).
 import { registerMm4Hooks } from './mm4.js';
 import { registerTraitMentalHooks } from './traitMental.js';
+import { registerRequestCardQuery } from './helpers.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
 import { registerBrewSettings } from './brewing.js';
@@ -2476,6 +2477,8 @@ registerMm3Hooks();
    karte, Zugbeginn-/Weltzeit-Takt, Bann-Bruch durch Verletzung und
    Abschuettel-Taste - alle Listener in traitMental.js. */
 registerTraitMentalHooks();
+/* MM-5 v1.1: SL loescht Anfragekarten nach Spieler-Klick (Query). */
+registerRequestCardQuery();
 
 Hooks.on('updateCombat', async (combat, changed) => {
 	if (!game.user.isActiveGM) return;

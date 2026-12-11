@@ -130,3 +130,45 @@ export async function settleFlaggedZoneCards(flagKey, regionId, sceneId, endText
     }
   }
 }
+
+/* Anfragekarte nach dem Klick entfernen (MM-5 v1.1, Rudolfs Testrunde
+   MM-5 v1 Punkt 8.2 "zu 6"): Spieler duerfen eine von der SL erstellte
+   Chat-Karte nicht loeschen. Wer das Recht hat, loescht direkt; sonst
+   bittet der Client die aktive SL ueber die Core-Query
+   'symbaroum.deleteRequestCard' (Muster aoe.js requestAoeZoneInstall).
+   Die SL loescht nur Karten mit einer der Anfrage-Klassen in
+   REQUEST_CARD_CLASSES, damit die Query kein allgemeiner Loesch-Weg ist. */
+export const REQUEST_CARD_CLASSES = ["mental-shake-request", "mm4-resist-request"];
+
+function isRequestCard(message) {
+  const content = String(message?.content ?? "");
+  return REQUEST_CARD_CLASSES.some((cls) => content.includes(cls));
+}
+
+export async function deleteRequestCard(message) {
+  if (!message) return false;
+  if (game.user?.isGM || message.canUserModify?.(game.user, "delete")) {
+    await message.delete();
+    return true;
+  }
+  const gm = game.users?.activeGM ?? null;
+  if (!gm) return false;
+  const result = await gm.query("symbaroum.deleteRequestCard", { messageId: String(message.id) }, { timeout: 10000 });
+  return result === true;
+}
+
+export async function deleteRequestCardQueryHandler({ messageId } = {}) {
+  const message = game.messages?.get(String(messageId ?? "")) ?? null;
+  if (!message || !isRequestCard(message)) return false;
+  await message.delete();
+  return true;
+}
+
+/* Registrierung der Query (Aufruf aus hooks.js; CONFIG.queries erst
+   im ready, Muster registerAoeHooks). */
+export function registerRequestCardQuery() {
+  Hooks.once("ready", () => {
+    globalThis.CONFIG.queries ??= {};
+    globalThis.CONFIG.queries["symbaroum.deleteRequestCard"] = deleteRequestCardQueryHandler;
+  });
+}
