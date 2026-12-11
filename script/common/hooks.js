@@ -40,6 +40,7 @@ import { registerResourceSettings } from './resources.js';
 // GM-Seite) + Runtime-Hooks (updateWorldTime-Tageswechsel, Akteur-
 // Kontextmenü, Chat-Karten-Buttons, Buschwissen-Ertrag). Engine: travel.js.
 import { registerTravelSettings, setupTravelRuntime, registerTravelContextMenu, syncTravelConditionChips, syncNagendConditionChip, worldTimeRoundIndex } from './travel.js';
+import { worldTimeTickPasses } from './travel.js';
 // Munitionsverbrauch v1: Welt-Settings „Munitionsverbrauch“/„Bergungsoption“
 // (GM, world, Default AUS, Registration direkt nach den Ressourcen-Settings)
 // + Runtime-Hooks (Bergungs-Karte beim Kampfende, Bergungs-Button in der
@@ -1194,12 +1195,25 @@ Hooks.on('combatStart', async (combat, ...args) => {
    und läuft weiter NUR im updateCombat-Hook (dokumentierte Grenze der
    Weltzeit-Engine: sie tickt Rundenwirkungen, keine Abläufe). Rückgabe:
    die erfassten DOT-Effekte für den kampfgebundenen Ablaufteil. */
-async function a28TickActorDotEffects(actor, victimName) {
+async function a28TickActorDotEffects(actor, victimName, passesFor = null) {
+	/* WELTZEITABLAUF v1.1 (Rudolfs Freigabe 11.12.2026, Testpunkt 4a): Der
+	   Weltzeit-Pfad uebergibt passesFor(effect) = Anzahl Durchlaeufe je
+	   Effekt (worldTimeTickPasses, travel.js: min(vergangene Runden,
+	   Restlaufzeit), ohne Laufzeit 1 = Rudolfs F1a). Jeder Durchlauf ist
+	   eine volle Runde des Tick-Kerns (eigener Resist-Wurf, Festwert,
+	   Feuerseele, Heil-Sperre gegen die LAUFENDE Zaehigkeit). Rudolfs F2a:
+	   alles landet auf EINER Sammelkarte je Aktor (Zeile "Weltzeit-Runde n"
+	   je Durchlauf). Rudolfs F3a: faellt die Zaehigkeit auf 0, enden die
+	   weiteren Durchlaeufe (auch Korruptions-Ticks), die Todesproben
+	   uebernehmen. Ohne passesFor (Kampfpfad) genau EIN Durchlauf wie
+	   bisher - Kampfpfad unveraendert. */
+	const passCount = (e) => (typeof passesFor === 'function' ? passesFor(e) : 1);
 	const dotEffects = actor.effects.filter((e) => {
 		const fd = e.getFlag(game.system.id, 'flagData');
 		return fd && (fd.durationRounds != null || fd.dot);
 	});
 	if (dotEffects.length === 0) return dotEffects;
+	const maxPasses = Math.max(1, ...dotEffects.map(passCount));
 
 	// A33Fix2 (Rudolf's test round, Befund 7): heal ticks (Regeneration) are
 	// suppressed when the victim's toughness is already at max and no
@@ -1212,13 +1226,8 @@ async function a28TickActorDotEffects(actor, victimName) {
 	// Regeneration would keep a downed character alive forever and death
 	// rolls would never apply; Regeneration only ticks again once toughness
 	// is at least 1
-	const toughValue = actor.system.health.toughness.value;
 	const toughMax = actor.system.health.toughness.max;
-	const hasToughnessDamageSource = dotEffects.some((e) => {
-		const dot = e.getFlag(game.system.id, 'flagData')?.dot;
-		return dot && dot.resource !== 'heal' && dot.resource !== 'corruption';
-	});
-	const suppressHeal = toughValue <= 0 || (toughValue >= toughMax && !hasToughnessDamageSource);
+	let runningToughness = actor.system.health.toughness.value;
 
 	const rolls = [];
 	const lines = [];
@@ -1226,104 +1235,124 @@ async function a28TickActorDotEffects(actor, victimName) {
 	let corruptionDamage = 0;
 	// A35: per-turn healing total of the heal-resource dots
 	let healAmount = 0;
-	for (const e of dotEffects) {
-		const fd = e.getFlag(game.system.id, 'flagData');
-		if (!fd.dot) continue; // duration-only conditions just expire below
-		const dot = fd.dot;
-		// A33Fix2 (Befund 7) + A33Fix3: regeneration at full toughness or
-		// while dying (toughness 0) ticks nothing
-		if (dot.resource === 'heal' && suppressHeal) continue;
-		// Objekt-Schutz Teil 2 (Rudolfs Entscheidung 08.12.): Heil-DoTs
-		// (Regeneration, Lebenselixier-Träger) ticken NICHT auf Objekt-
-		// Combatanten - sonst driften Zähigkeits-Buchung und Ruinen-Overlay
-		// auseinander (Overlay-Drift); Karte und Rundenablauf laufen
-		// unangetastet weiter, das Symbol verwaist nur sichtbar (SL-Handhabung
-		// wie bei allen Objekt-Manuals).
-		if (dot.resource === 'heal' && objectEffectBlocked(actor, { heal: true })) continue;
-		// A36V test round (Rudolf, 25.10. - Heilige Aura): a dot with a
-		// resist block is opposed EVERY round - the victim rolls 1d20
-		// against its attribute value + 10 - the caster's snapshotted value
-		// (the system's one-roll opposed model, exactly like the immediate
-		// damage resistance on the aura summary card). A successful
-		// resistance cancels THIS round's tick: resistance line on the
-		// card, no amount, no actor update - the symbol stays, the next
-		// round gets its own attempt. Damage-dots only (heal and corruption
-		// resources never resist).
-		if (dot.resist && dot.resource !== 'heal' && dot.resource !== 'corruption') {
-			const resistTarget = getAttributeValue(actor, dot.resist.attribute) + 10 - Number(dot.resist.value ?? 10);
-			const resistRoll = await new Roll('1d20').evaluate();
-			rolls.push(resistRoll);
-			const resistLabel = dot.label ? game.i18n.localize(dot.label) : e.name;
-			if (resistRoll.total <= resistTarget) {
-				lines.push(game.i18n.format('COMBAT.DOT_RESIST_SUCCESS', { label: resistLabel, roll: resistRoll.total, target: resistTarget }));
-				continue;
+	for (let pass = 1; pass <= maxPasses; pass++) {
+		// WELTZEITABLAUF v1.1 (Rudolfs F3a): Zaehigkeit 0 beendet die Folge
+		if (pass > 1 && runningToughness <= 0) break;
+		const passEffects = dotEffects.filter((e) => pass <= passCount(e));
+		const hasToughnessDamageSource = passEffects.some((e) => {
+			const dot = e.getFlag(game.system.id, 'flagData')?.dot;
+			return dot && dot.resource !== 'heal' && dot.resource !== 'corruption';
+		});
+		const suppressHeal = runningToughness <= 0 || (runningToughness >= toughMax && !hasToughnessDamageSource);
+		const passDamageBefore = toughnessDamage;
+		const passHealBefore = healAmount;
+		const passLineIdx = lines.length;
+		if (maxPasses > 1) lines.push(game.i18n.format('COMBAT.DOT_WORLDTIME_PASS', { count: pass }));
+		for (const e of passEffects) {
+			const fd = e.getFlag(game.system.id, 'flagData');
+			if (!fd.dot) continue; // duration-only conditions just expire below
+			const dot = fd.dot;
+			// A33Fix2 (Befund 7) + A33Fix3: regeneration at full toughness or
+			// while dying (toughness 0) ticks nothing
+			if (dot.resource === 'heal' && suppressHeal) continue;
+			// Objekt-Schutz Teil 2 (Rudolfs Entscheidung 08.12.): Heil-DoTs
+			// (Regeneration, Lebenselixier-Träger) ticken NICHT auf Objekt-
+			// Combatanten - sonst driften Zähigkeits-Buchung und Ruinen-Overlay
+			// auseinander (Overlay-Drift); Karte und Rundenablauf laufen
+			// unangetastet weiter, das Symbol verwaist nur sichtbar (SL-Handhabung
+			// wie bei allen Objekt-Manuals).
+			if (dot.resource === 'heal' && objectEffectBlocked(actor, { heal: true })) continue;
+			// A36V test round (Rudolf, 25.10. - Heilige Aura): a dot with a
+			// resist block is opposed EVERY round - the victim rolls 1d20
+			// against its attribute value + 10 - the caster's snapshotted value
+			// (the system's one-roll opposed model, exactly like the immediate
+			// damage resistance on the aura summary card). A successful
+			// resistance cancels THIS round's tick: resistance line on the
+			// card, no amount, no actor update - the symbol stays, the next
+			// round gets its own attempt. Damage-dots only (heal and corruption
+			// resources never resist).
+			if (dot.resist && dot.resource !== 'heal' && dot.resource !== 'corruption') {
+				const resistTarget = getAttributeValue(actor, dot.resist.attribute) + 10 - Number(dot.resist.value ?? 10);
+				const resistRoll = await new Roll('1d20').evaluate();
+				rolls.push(resistRoll);
+				const resistLabel = dot.label ? game.i18n.localize(dot.label) : e.name;
+				if (resistRoll.total <= resistTarget) {
+					lines.push(game.i18n.format('COMBAT.DOT_RESIST_SUCCESS', { label: resistLabel, roll: resistRoll.total, target: resistTarget }));
+					continue;
+				}
+				lines.push(game.i18n.format('COMBAT.DOT_RESIST_FAILED', { label: resistLabel, roll: resistRoll.total, target: resistTarget }));
 			}
-			lines.push(game.i18n.format('COMBAT.DOT_RESIST_FAILED', { label: resistLabel, roll: resistRoll.total, target: resistTarget }));
-		}
-		// Elixiere v1.6 (Rudolfs Antidot-Modell): Gifte tragen ihren Rundenschaden
-		// als FESTWERT (dot.fixedDamage) - die Formel wird bei der Anwendung
-		// EINMAL gewuerfelt und bleibt ueber die Rundenlaufzeit konstant; das
-		// Antidot senkt genau diesen Wert um 2 Punkte je Stufe. Nur Legacy-DoTs
-		// ohne Festwert wuerfeln wie bisher je Runde.
-		let amount;
-		if (dot.fixedDamage != null) {
-			amount = Math.max(0, Math.round(Number(dot.fixedDamage) || 0)) * (dot.stacks ?? 1);
-		} else {
-			const roll = await new Roll(dot.formula).evaluate();
-			rolls.push(roll);
-			amount = roll.total * (dot.stacks ?? 1);
-		}
-		// Kraefte-Paket 1 (Rudolfs Baufreigabe 21.11., Baustein A Feuerseele):
-		// Feuerschaden-DoTs (Brand) laufen durch DIESE Runden-Engine - die
-		// Feuerseele greift je Tick: Novize +1W6 / Adept +1W10 Feuerruestung
-		// (Charaktere wuerfeln, NSC-Fixwert 3/5 wie die NSC-Boni der
-		// Schutzrunen), MEISTER nimmt gar keinen Feuerschaden und heilt
-		// stattdessen die Haelfte des Zugriffs als Zaehigkeit zurueck.
-		let firesoulConvertHeal = 0;
-		if (dot.resource === 'toughness' && dot.damageType === 'fire' && amount > 0) {
-			// Kraefte-Paket 1 v1.3 (Rudolfs Baufreigabe 22.11.): Feuerschutz je Tick
-			// nur im AKTIVEN Zustand (firesoulActiveLevel liest den Marker -
-			// Legacy-Zahlen-flagData und Objekt-flagData mit .level)
-			const fireSoulLevel = firesoulActiveLevel(actor);
-			if (fireSoulLevel > 0) {
-				if (fireSoulLevel >= 3) {
-					firesoulConvertHeal = Math.floor(amount / 2);
-					amount = 0;
-				} else if (actor.type === 'player') {
-					const fireProtRoll = await new Roll(fireSoulLevel >= 2 ? '1d10' : '1d6').evaluate();
-					rolls.push(fireProtRoll);
-					amount = Math.max(0, amount - fireProtRoll.total);
-				} else {
-					amount = Math.max(0, amount - (fireSoulLevel >= 2 ? 5 : 3));
+			// Elixiere v1.6 (Rudolfs Antidot-Modell): Gifte tragen ihren Rundenschaden
+			// als FESTWERT (dot.fixedDamage) - die Formel wird bei der Anwendung
+			// EINMAL gewuerfelt und bleibt ueber die Rundenlaufzeit konstant; das
+			// Antidot senkt genau diesen Wert um 2 Punkte je Stufe. Nur Legacy-DoTs
+			// ohne Festwert wuerfeln wie bisher je Runde.
+			let amount;
+			if (dot.fixedDamage != null) {
+				amount = Math.max(0, Math.round(Number(dot.fixedDamage) || 0)) * (dot.stacks ?? 1);
+			} else {
+				const roll = await new Roll(dot.formula).evaluate();
+				rolls.push(roll);
+				amount = roll.total * (dot.stacks ?? 1);
+			}
+			// Kraefte-Paket 1 (Rudolfs Baufreigabe 21.11., Baustein A Feuerseele):
+			// Feuerschaden-DoTs (Brand) laufen durch DIESE Runden-Engine - die
+			// Feuerseele greift je Tick: Novize +1W6 / Adept +1W10 Feuerruestung
+			// (Charaktere wuerfeln, NSC-Fixwert 3/5 wie die NSC-Boni der
+			// Schutzrunen), MEISTER nimmt gar keinen Feuerschaden und heilt
+			// stattdessen die Haelfte des Zugriffs als Zaehigkeit zurueck.
+			let firesoulConvertHeal = 0;
+			if (dot.resource === 'toughness' && dot.damageType === 'fire' && amount > 0) {
+				// Kraefte-Paket 1 v1.3 (Rudolfs Baufreigabe 22.11.): Feuerschutz je Tick
+				// nur im AKTIVEN Zustand (firesoulActiveLevel liest den Marker -
+				// Legacy-Zahlen-flagData und Objekt-flagData mit .level)
+				const fireSoulLevel = firesoulActiveLevel(actor);
+				if (fireSoulLevel > 0) {
+					if (fireSoulLevel >= 3) {
+						firesoulConvertHeal = Math.floor(amount / 2);
+						amount = 0;
+					} else if (actor.type === 'player') {
+						const fireProtRoll = await new Roll(fireSoulLevel >= 2 ? '1d10' : '1d6').evaluate();
+						rolls.push(fireProtRoll);
+						amount = Math.max(0, amount - fireProtRoll.total);
+					} else {
+						amount = Math.max(0, amount - (fireSoulLevel >= 2 ? 5 : 3));
+					}
 				}
 			}
+			if (dot.resource === 'corruption') corruptionDamage += amount;
+			// A35: the heal resource turns a dot into a healing tick (Regeneration
+			// trait) - the amount is ADDED to toughness in the batched update below
+			else if (dot.resource === 'heal') healAmount += amount;
+			else toughnessDamage += amount;
+			const label = dot.label ? game.i18n.localize(dot.label) : e.name;
+			// A35: heal ticks get their own line wording (healing, not damage)
+			let line = dot.resource === 'heal'
+				? game.i18n.format('COMBAT.HEAL_SOURCE_LINE', { label, damage: amount })
+				: game.i18n.format('COMBAT.DOT_SOURCE_LINE', { label, damage: amount });
+			if (dot.separateRoll) line += game.i18n.localize('COMBAT.DOT_SEPARATE');
+			// v1.2 (elixirs): dot effects on the A34 turn-end clock (dot + turnEnd,
+			// no durationRounds) show the same remaining-rounds suffix - their
+			// counter is fd.turnEndRounds; the deletion itself stays with A34.
+			const displayRounds = fd.durationRounds ?? fd.turnEndRounds;
+			if (displayRounds != null) {
+				// this very tick is running: one round of the duration is consumed
+				// (WELTZEITABLAUF v1.1: Durchlauf n verbraucht n Runden)
+				const remaining = Number(displayRounds) - pass;
+				line += remaining > 0 ? game.i18n.format('COMBAT.DOT_ROUNDS_LEFT', { count: remaining }) : game.i18n.localize('COMBAT.DOT_EXPIRED');
+			}
+			// Kraefte-Paket 1 (Feuerseele): Meister-Umleitung separat dokumentieren
+			if (firesoulConvertHeal > 0) {
+				line += ' ' + game.i18n.format('POWER_FIRESOUL.CHAT_MASTER_HEAL', { count: firesoulConvertHeal });
+				healAmount += firesoulConvertHeal;
+			}
+			lines.push(line);
 		}
-		if (dot.resource === 'corruption') corruptionDamage += amount;
-		// A35: the heal resource turns a dot into a healing tick (Regeneration
-		// trait) - the amount is ADDED to toughness in the batched update below
-		else if (dot.resource === 'heal') healAmount += amount;
-		else toughnessDamage += amount;
-		const label = dot.label ? game.i18n.localize(dot.label) : e.name;
-		// A35: heal ticks get their own line wording (healing, not damage)
-		let line = dot.resource === 'heal'
-			? game.i18n.format('COMBAT.HEAL_SOURCE_LINE', { label, damage: amount })
-			: game.i18n.format('COMBAT.DOT_SOURCE_LINE', { label, damage: amount });
-		if (dot.separateRoll) line += game.i18n.localize('COMBAT.DOT_SEPARATE');
-		// v1.2 (elixirs): dot effects on the A34 turn-end clock (dot + turnEnd,
-		// no durationRounds) show the same remaining-rounds suffix - their
-		// counter is fd.turnEndRounds; the deletion itself stays with A34.
-		const displayRounds = fd.durationRounds ?? fd.turnEndRounds;
-		if (displayRounds != null) {
-			// this very tick is running: one round of the duration is consumed
-			const remaining = Number(displayRounds) - 1;
-			line += remaining > 0 ? game.i18n.format('COMBAT.DOT_ROUNDS_LEFT', { count: remaining }) : game.i18n.localize('COMBAT.DOT_EXPIRED');
-		}
-		// Kraefte-Paket 1 (Feuerseele): Meister-Umleitung separat dokumentieren
-		if (firesoulConvertHeal > 0) {
-			line += ' ' + game.i18n.format('POWER_FIRESOUL.CHAT_MASTER_HEAL', { count: firesoulConvertHeal });
-			healAmount += firesoulConvertHeal;
-		}
-		lines.push(line);
+		// Durchlauf ohne eigene Zeile: Kopfzeile wieder entfernen
+		if (maxPasses > 1 && lines.length === passLineIdx + 1) lines.pop();
+		const passDamage = toughnessDamage - passDamageBefore;
+		const passHeal = healAmount - passHealBefore;
+		runningToughness = Math.max(0, Math.min(toughMax, runningToughness - passDamage + passHeal));
 	}
 	// A35-Fix (Rudolf's test round, Befund 8): bleeding and healing in the
 	// SAME turn net into ONE total line - the separate "total healed" used
@@ -1355,7 +1384,9 @@ async function a28TickActorDotEffects(actor, victimName) {
 	// actor at max, and the dying check below sees the NET result
 	if (toughnessDamage > 0 || healAmount > 0) {
 		oldToughness = actor.system.health.toughness.value;
-		updateData['system.health.toughness.value'] = Math.max(0, Math.min(actor.system.health.toughness.max, oldToughness - toughnessDamage + healAmount));
+		// WELTZEITABLAUF v1.1: Ergebnis der Durchlaeufe (bei EINEM Durchlauf
+		// identisch zu clamp(old - damage + heal) wie bisher)
+		updateData['system.health.toughness.value'] = runningToughness;
 	}
 	if (corruptionDamage > 0) {
 		updateData['system.health.corruption.temporary'] = actor.system.health.corruption.temporary + corruptionDamage;
@@ -1556,8 +1587,10 @@ Hooks.on('updateWorldTime', async (worldTime) => {
    über ALLE Token der aktiven Szene mit DOT-Effekten. Markmodell wie der
    A29-Weltzeit-Reminder und der Zonen-Rundentakt (aoe.js): Takt-Nummer
    aus worldTimeRoundIndex (Mitternachts-Raster), ein Sweep je Marken-Voranschritt - auch
-   ein großer Zeitsprung (+8 h Reise) tickt jeden DOT genau EINMAL
-   (Rudolfs Deckel-Entscheidung: „max 1 Tick je Effekt je Zeit-Änderung").
+   ein großer Zeitsprung tickte bis v1 jeden DOT genau EINMAL (alte
+   Deckel-Entscheidung v2.14); seit WELTZEITABLAUF v1.1 (Rudolfs Freigabe
+   11.12.2026) tickt ein DOT je vergangener Runde, gedeckelt durch seine
+   Restlaufzeit, DOTs ohne Laufzeit weiter genau EINMAL.
    Im Kampf gewinnt der Zug-Tick des Kampftrackers (Früh-Return - „ein
    Takt, keine zweite Uhr", Muster aoeRoundTick); nur die aktive Szene
    tickt (Muster A29-Sweep). WELTZEITABLAUF v1 (Rudolfs Freigabe 12.12.,
@@ -1628,13 +1661,24 @@ Hooks.on('updateWorldTime', async (worldTime) => {
 		expiryPoints = mark - expiryLast;
 		game.settings.set('symbaroum', 'a28ExpiryWorldTimeMark', mark);
 	}
+	/* WELTZEITABLAUF v1.1 (Rudolfs Freigabe 11.12.2026, Testpunkt 4a): Ein
+	   DOT tickt so oft, wie Weltzeit-Runden vergangen sind, hoechstens so
+	   oft, wie er noch Laufzeit hat (worldTimeTickPasses, travel.js).
+	   Grundlage sind die ABLAUF-Punkte, nicht die DOT-Marke: die DOT-Marke
+	   wird im Kampf bewusst nicht fortgeschrieben und wuerde die Kampfzeit
+	   nach Kampfende doppelt als Ticks zaehlen. Erstabgleich, Klemme und
+	   "erster Schub nach Kampfende" (Punkte 0) behalten genau 1 Tick. */
+	const tickPassesFor = (e) => {
+		const fd = e.getFlag(game.system.id, 'flagData') ?? {};
+		return worldTimeTickPasses(fd.durationRounds ?? fd.turnEndRounds, expiryPoints);
+	};
 	const seen = new Set();
 	for (const token of canvas.tokens?.placeables ?? []) {
 		const actor = token?.actor;
 		if (!actor || seen.has(actor.id)) continue;
 		seen.add(actor.id);
 		try {
-			await a28TickActorDotEffects(actor, token.name ?? actor.token?.name ?? actor.name ?? '');
+			await a28TickActorDotEffects(actor, token.name ?? actor.token?.name ?? actor.name ?? '', tickPassesFor);
 			/* WELTZEITABLAUF v1: Dauern je Aktor nach dem Tick-Kern
 			   proportional ablaufen lassen (beide Zaehler). */
 			if (expiryPoints > 0) await a28WorldTimeExpiry(actor, expiryPoints);

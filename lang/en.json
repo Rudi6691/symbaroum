@@ -527,6 +527,7 @@
   "COMBAT.DOT_SOURCE_LINE": "{label}: {damage} damage",
   "COMBAT.DOT_ROUNDS_LEFT": " ({count} rounds left)",
   "COMBAT.DOT_EXPIRED": " — expired",
+  "COMBAT.DOT_WORLDTIME_PASS": "World-time round {count}:",
   "COMBAT.DOT_RESIST_SUCCESS": "{label}: resistance succeeds ({roll} <= {target}) - no damage this round.",
   "COMBAT.DOT_RESIST_FAILED": "{label}: resistance fails ({roll} > {target}).",
   "COMBAT.DOT_SEPARATE": " — separate hit",

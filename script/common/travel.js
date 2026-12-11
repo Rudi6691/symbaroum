@@ -389,6 +389,24 @@ export function worldTimeRoundIndex(worldTime) {
 	return Math.floor(dayStart / spd) * slotsPerDay + slot;
 }
 
+/** WELTZEITABLAUF v1.1 (Rudolfs Freigabe 11.12.2026, Testpunkt 4a):
+ *  Wie oft ein Rundeneffekt bei einem Weltzeit-Sprung tickt.
+ *  points = verstrichene Weltzeit-Runden am Einheits-Takt (Ablauf-
+ *  Punkte, Kampfzeit bereits herausgerechnet); counter = Restlaufzeit
+ *  des Effekts (durationRounds bzw. turnEndRounds, null = ohne
+ *  Laufzeit). Regeln: mit Laufzeit min(points, counter), damit ein
+ *  DOT nie oefter tickt, als er noch Runden hat; OHNE Laufzeit genau
+ *  1 (Rudolfs F1a: sonst rechnet ein Reisetag ein Ziel tot). Immer
+ *  mindestens 1 Durchlauf je Sweep (Bestandsverhalten bis v1:
+ *  Erstabgleich, "erster Schub nach Kampfende", Randfall Zaehler 0). */
+export function worldTimeTickPasses(counter, points) {
+	const n = Math.max(1, Math.floor(Number(points) || 0));
+	if (counter == null) return 1;
+	const remaining = Math.floor(Number(counter));
+	if (!Number.isFinite(remaining)) return 1;
+	return Math.max(1, Math.min(n, remaining));
+}
+
 /**
  * Zeitsprung um N Tage: mit Mini Calendar auf Morgengrauen des Zieltags
  * (Lager → Morgengrauen, Rudolfs 31.10.-Wunsch), OHNE Modul Core-

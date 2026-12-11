@@ -127,6 +127,34 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Vor der Umsetzung einer neuen Maschine: grep auf Existing-Pattern
   (z. B. 'preDialogFunction', 'onRender:', 'testInsideRegion') und
   Befund ins Auslieferungsdoc.
+- FOUNDRY-CORE ZUERST (Rudolf, 11.12.2026; Dev-Instanz Foundry v14
+  Build 371): Vor jeder neuen ALLGEMEINEN Funktion zuerst prüfen, ob
+  der Foundry-Core sie schon bietet (Dokument-API, Regionen und Behaviors,
+  ActiveEffects und Statuseffekte, Dialoge/ApplicationV2, Chat, Rolls,
+  Zeit/Kalender, Token, Settings). Quelle ist der Core-Stand der
+  Dev-Instanz (E:\Software\FoundryVTT-Dev, foundry.mjs) bzw. die
+  offizielle v14-API-Doku, nicht das Gedächtnis. Jedes Konzept
+  enthält im Abschnitt "Wiederverwendung" den Unterabschnitt
+  "Foundry-Core": geprüfte Core-Funktionen mit Fundstelle
+  (Klasse/Methode), ob sie passen (ja/teilweise/nein, mit Grund) und
+  eine Empfehlung Core oder Eigenbau. Ob Core genutzt oder selbst
+  gebaut wird, entscheidet Rudolf (Bewertungsfrage, VOR dem Bau).
+  Ein Eigenbau trotz Core-Kandidat bekommt einen Code-Kommentar mit
+  Begründung und Verweis auf die Entscheidung. Reihenfolge der
+  Prüfung: Core vor Fork-Bausteinen (Katalog) vor Neubau. Bei einem
+  Build-Wechsel der Dev-Instanz die Core-Release-Notes auf Breaking
+  Changes und neue nutzbare Funktionen prüfen (Vault 50-Referenz/
+  Tools & Versionen).
+  Geltungsbereich (Rudolf, 11.12.2026), Prüfaufwand knapp halten:
+  (1) "Allgemein" = wiederverwendbarer Baustein (Helfer, Dialog,
+  Karte, Hook, Zeit-/Token-Logik, Datenmodell), NICHT reine
+  Merkmalslogik eines Pakets. (2) Standard ist eine Kurzprüfung:
+  1-3 Core-Kandidaten in 2-3 Zeilen; die volle Tabelle nur, wenn ein
+  Kandidat ernsthaft passt. (3) Fixes fallen nie darunter;
+  Erweiterungen vorhandener Funktionen nur, wenn sie eine Mechanik
+  nachbauen, die Foundry erkennbar mitbringt (Zeit, Regionen,
+  ActiveEffect-Dauer). Sonst im Doc nur "Core-Prüfung entfällt
+  (Fix/Erweiterung)". Maßstab ist die offizielle Foundry-v14-API/Doku.
 - WIEDERVERWENDUNGS-KATALOG UND PFLICHTABSCHNITT (Rudolf, 10.12.2026):
   Vor jedem Konzept den Katalog im Dev-Vault lesen (50-Referenz/
   Wiederverwendungs-Katalog). Jedes Konzept enthaelt einen Abschnitt
@@ -182,19 +210,16 @@ an diesem Fork arbeiten. Sie ist verbindlich; im Zweifel fragen statt bauen.
   Overlay-Ordner der Version spiegelt denselben Stand wie das Zip -
   die geaenderten Dateien in Repo-Struktur; ein zusaetzliches Zip liegt
   NICHT im Overlay-Ordner. Vereinfacht auch den Download.
-- Ablage (Rudolf, 10.12.2026): Auslieferungsdoc und Testrunde liegen im
-  Dev-Vault (D:\NextCloud\Vaults\Symbaroum-Dev) im Ordner 35-Testrunden,
-  eine Datei je Paket nach `Symbaroum-V14-{Schlagwort}-v{x.y}-Auslieferung.md`,
-  angelegt aus der Vorlage `35-Testrunden/_Vorlage Auslieferung und
-  Testrunde.md`. Testergebnisse je Punkt: Checkbox (grün = abgehakt),
-  Status grün/rot, kurze Beobachtung; bei rot Screenshot (Vault-Anhang)
-  oder Konsolenauszug. Ältere Docs bleiben auf Google Drive
-  (Symbaroum-VTT).
-- Auslieferungsdoc: 1. Befund -> 2. Umsetzung -> 3. Downloads + Hashes -> 4. Commit-Vorschlag (EN, einzeilig, kurz, nicht mehr als 150 Zeichen) -> 5. Versionskontext -> 6. Testplan (Punkt 1 = F5-Neustart der Dev-Instanz) -> Trennlinie -> 7. Testergebnisse als markdown-Checkboxen am Ende.
-- Gegenprobe vor jedem Doc-Upload (Rudolfs Präzisierung 08.12.2026): Hat
-  JEDE Versions-Sektion alle Bausteine (Befund, Umsetzung, Downloads +
-  Hashes, Commit-Vorschlag, Versionskontext, Testplan, Testergebnisse),
-  und nummerieren Testplan und Testergebnisse passend zueinander?
+- Auslieferungsdoc (Rudolf, 10./11.12.2026): liegt im Dev-Vault
+  (D:\NextCloud\Vaults\Symbaroum-Dev) im Ordner 35-Testrunden, eine
+  Datei je Paket nach `Symbaroum-V14-{Schlagwort}-v{x.y}-Auslieferung.md`,
+  IMMER aus der Vorlage `35-Testrunden/_Vorlage Auslieferung und
+  Testrunde.md`. Aufbau, Testplan-Form und Ergebnis-Format stehen NUR
+  in der Vorlage (einzige Quelle). Commit-Vorschlag EN, einzeilig,
+  höchstens 150 Zeichen; Testplan Punkt 1 = F5-Neustart. Vor dem
+  Ablegen gegen die Vorlage prüfen: jeder Rundblock vollständig,
+  Testpunkte und Ergebnis-Checkboxen gleich nummeriert. Ältere Docs
+  bleiben auf Google Drive (Symbaroum-VTT).
 - Regions-Anlagen mit aktivierter Restriction (REGEL 1, 05./11.12.2026):
   Jeder programmatische Region-Datensatz mit restriction.enabled = true
   MUSS ein levels-Feld mit GENAU EINEM Level zugewiesen bekommen -

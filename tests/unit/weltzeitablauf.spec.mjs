@@ -24,6 +24,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { repoPath } from "../helpers/repo-paths.mjs";
+import { worldTimeTickPasses } from "../../script/common/travel.js";
 
 const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
 const hooksJs = readSrc("script", "common", "hooks.js");
@@ -45,7 +46,7 @@ describe("WeltzeitAblauf v1: Wirkungs-DAUERN ueber Weltzeit + Maintain-Reminder 
   it("A28-Weltzeit-Hook: Ablauf-Marke wird gelesen, im Kampf STILL mitgefuehrt (keine Doppelbelastung)", () => {
     const hookIdx = hooksJs.indexOf("const dotWorldTimePausedNotice = new Set();");
     expect(hookIdx).toBeGreaterThan(-1);
-    const hook = hooksJs.slice(hookIdx, hookIdx + 4200);
+    const hook = hooksJs.slice(hookIdx, hookIdx + 5200); // v1.1: Fenster erweitert (tickPassesFor-Block)
     expect(hook).toContain("const expiryLast = Number(game.settings.get('symbaroum', 'a28ExpiryWorldTimeMark')) || 0;");
     /* Kampf-Zweig: Marke still mitfuehren VOR dem Pausen-Hinweis-Guard: */
     const combatIdx = hook.indexOf("if (game.combat?.active) {");
@@ -57,7 +58,7 @@ describe("WeltzeitAblauf v1: Wirkungs-DAUERN ueber Weltzeit + Maintain-Reminder 
 
   it("A28-Weltzeit-Hook: PROPORTIONALER Ablauf (Punkte = Takt-Differenz), Erstabgleich und Rueckwaerts-Klemme ohne Ablauf", () => {
     const hookIdx = hooksJs.indexOf("const dotWorldTimePausedNotice = new Set();");
-    const hook = hooksJs.slice(hookIdx, hookIdx + 4200);
+    const hook = hooksJs.slice(hookIdx, hookIdx + 5200); // v1.1: Fenster erweitert (tickPassesFor-Block)
     expect(hook).toContain("let expiryPoints = 0;");
     expect(hook).toContain("if (expiryLast <= 0) {");
     expect(hook).toContain("} else if (mark < expiryLast) {");
@@ -124,5 +125,66 @@ describe("WeltzeitAblauf v1: Wirkungs-DAUERN ueber Weltzeit + Maintain-Reminder 
     expect(hooksJs).not.toContain("bleiben kampfgebunden: dieser Pfad ruft NUR den Tick-Kern");
     /* Mitternachts-Verankerung der Ablauf-Logik am Einheits-Takt: */
     expect(hooksJs).toContain("a28WorldTimeExpiry je Aktor nach");
+  });
+});
+
+/**
+ * WELTZEITABLAUF v1.1 (Rudolfs Freigabe 11.12.2026, Testpunkt 4a):
+ * Ein DOT tickt bei einem Weltzeit-Sprung so oft, wie Runden vergangen
+ * sind, hoechstens so oft, wie er noch Laufzeit hat. Rudolfs Antworten:
+ * F1a DOTs ohne Laufzeit weiter genau 1 Tick; F2a EINE Sammelkarte je
+ * Aktor; F3a Zaehigkeit 0 beendet die weiteren Durchlaeufe.
+ */
+describe("WeltzeitAblauf v1.1: N Ticks je vergangener Weltzeit-Runde", () => {
+  it("worldTimeTickPasses: min(Runden, Restlaufzeit), ohne Laufzeit 1, immer mindestens 1", () => {
+    /* Dauer 3, +8 h bei Setting 15 = 32 Runden -> genau 3 Ticks: */
+    expect(worldTimeTickPasses(3, 32)).toBe(3);
+    /* Dauer 5, 2 Runden -> 2 Ticks (Rest laeuft ueber den Ablauf weiter): */
+    expect(worldTimeTickPasses(5, 2)).toBe(2);
+    /* F1a: ohne Laufzeit genau 1 Tick, egal wie gross der Sprung: */
+    expect(worldTimeTickPasses(null, 32)).toBe(1);
+    expect(worldTimeTickPasses(undefined, 32)).toBe(1);
+    /* Erstabgleich/Klemme/erster Schub nach Kampfende (Punkte 0): 1 Tick wie bisher: */
+    expect(worldTimeTickPasses(3, 0)).toBe(1);
+    expect(worldTimeTickPasses(3, -4)).toBe(1);
+    /* Randfall Zaehler 0 oder kaputt: 1 Tick wie bisher, nie 0 oder NaN: */
+    expect(worldTimeTickPasses(0, 5)).toBe(1);
+    expect(worldTimeTickPasses("abc", 5)).toBe(1);
+    /* String-Zaehler aus flagData: */
+    expect(worldTimeTickPasses("4", 10)).toBe(4);
+  });
+
+  it("Weltzeit-Hook: Durchlaeufe aus den ABLAUF-Punkten (nicht aus der DOT-Marke), Zaehler wie der Ablauf", () => {
+    const hookIdx = hooksJs.indexOf("const dotWorldTimePausedNotice = new Set();");
+    const hook = hooksJs.slice(hookIdx, hookIdx + 6000);
+    expect(hook).toContain("return worldTimeTickPasses(fd.durationRounds ?? fd.turnEndRounds, expiryPoints);");
+    /* Funktion steht VOR dem Aktor-Durchlauf, Ablauf-Punkte sind dann berechnet: */
+    const passesIdx = hook.indexOf("const tickPassesFor = (e) => {");
+    expect(passesIdx).toBeGreaterThan(hook.indexOf("expiryPoints = mark - expiryLast;"));
+    expect(hook).toContain("await a28TickActorDotEffects(actor, token.name ?? actor.token?.name ?? actor.name ?? '', tickPassesFor);");
+    /* Import aus dem Takt-Modul: */
+    expect(hooksJs).toContain("import { worldTimeTickPasses } from './travel.js';");
+  });
+
+  it("Tick-Kern: Durchlaeufe mit laufender Zaehigkeit, EINE Karte (F2a), Stopp bei Zaehigkeit 0 (F3a), Kampfpfad 1 Durchlauf", () => {
+    const fnIdx = hooksJs.indexOf("async function a28TickActorDotEffects(actor, victimName, passesFor = null) {");
+    expect(fnIdx).toBeGreaterThan(-1);
+    const fn = hooksJs.slice(fnIdx, hooksJs.indexOf("/* A28 Kampfpfad: Zugbeginn", fnIdx));
+    /* ohne passesFor genau EIN Durchlauf (Kampfpfad): */
+    expect(fn).toContain("const passCount = (e) => (typeof passesFor === 'function' ? passesFor(e) : 1);");
+    expect(fn).toContain("for (let pass = 1; pass <= maxPasses; pass++) {");
+    /* F3a: */
+    expect(fn).toContain("if (pass > 1 && runningToughness <= 0) break;");
+    /* Heil-Sperre gegen die LAUFENDE Zaehigkeit je Durchlauf: */
+    expect(fn).toContain("const suppressHeal = runningToughness <= 0 || (runningToughness >= toughMax && !hasToughnessDamageSource);");
+    /* Restlaufzeit-Anzeige zaehlt die Durchlaeufe mit: */
+    expect(fn).toContain("const remaining = Number(displayRounds) - pass;");
+    /* Kopfzeile nur bei mehreren Durchlaeufen: */
+    expect(fn).toContain("if (maxPasses > 1) lines.push(game.i18n.format('COMBAT.DOT_WORLDTIME_PASS', { count: pass }));");
+    /* EIN batched Update mit dem Ergebnis der Durchlaeufe, EINE Karte: */
+    expect(fn).toContain("updateData['system.health.toughness.value'] = runningToughness;");
+    expect(fn.split("await ChatMessage.create(chatData);").length - 1).toBe(1);
+    /* Kampfpfad ruft den Kern weiter OHNE passesFor: */
+    expect(hooksJs).toContain("const dotEffects = await a28TickActorDotEffects(actor, combatant.token?.name ?? actor.token?.name ?? actor.name);");
   });
 });
