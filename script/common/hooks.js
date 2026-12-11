@@ -70,7 +70,7 @@ import { registerMm3Hooks } from './mm3.js';
 import { registerMm4Hooks } from './mm4.js';
 import { registerTraitMentalHooks } from './traitMental.js';
 import { registerRequestCardQuery } from './helpers.js';
-import { registerCardVisibilitySetting } from './cardVisibility.js';
+import { registerCardVisibilitySetting, registerCardVisibilityHooks } from './cardVisibility.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
 import { registerBrewSettings } from './brewing.js';
@@ -2484,6 +2484,7 @@ registerMm3Hooks();
 registerTraitMentalHooks();
 /* MM-5 v1.1: SL loescht Anfragekarten nach Spieler-Klick (Query). */
 registerRequestCardQuery();
+registerCardVisibilityHooks();
 
 Hooks.on('updateCombat', async (combat, changed) => {
 	if (!game.user.isActiveGM) return;

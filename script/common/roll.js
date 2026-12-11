@@ -162,7 +162,7 @@ export async function rollAttribute(actor, actingAttributeName, targetActor, tar
   } else if (chatData.rollMode === 'self') {
     chatData.whisper = [game.user];
   }
-  ChatMessage.applyMode(chatData, "public");
+  ChatMessage.applyMode(chatData);
   /* Karten-Sichtbarkeit Schritt 1: Handelnder + Ziel (+ Reisegruppe). */
   applyCardAudience(chatData, { actor, affected: [targetActor] });
   ChatMessage.create(chatData);
@@ -299,7 +299,7 @@ export async function rollDeathTest(actor, withFavour, modifier, manualFavour = 
   } else if (chatData.rollMode === 'self') {
     chatData.whisper = [game.user];
   }
-  ChatMessage.applyMode(chatData, "public");
+  ChatMessage.applyMode(chatData);
   /* Karten-Sichtbarkeit Schritt 1: Todesprobe = Aktionskarte des Akteurs. */
   applyCardAudience(chatData, { actor });
   ChatMessage.create(chatData);

@@ -17,6 +17,17 @@
    - Der Foundry-Wurfmodus (privat/blind/nur ich) verengt weiter: Hat
      die Karte schon Empfaenger, bleiben sie unangetastet. Der Helfer
      wird NACH ChatMessage.applyMode aufgerufen.
+   - v1.1 (Rudolfs Testrunde Schritt 1, Punkt 9 rot, Freigabe "Dann
+     baue v1.1" 11.12.2026): Wurfmodus kommt aus Core. Aufrufer nutzen
+     ChatMessage.applyMode(chatData) OHNE festes "public" (Core liest
+     dann die Spieler-Einstellung core.messageMode); ein festes "public"
+     leerte die Empfaenger. Ist der Modus nicht "public", entscheidet
+     allein Core (der Helfer ruft applyMode selbst, falls der Aufrufer
+     es nicht tat); die Beteiligten-Regel greift nur bei "public" und
+     nur bei eingeschalteter Einstellung.
+   - v1.1 (Wunsch zu Punkt 6): verdeckte Platzhalter ("SL hat privat
+     gewuerfelt") blendet registerCardVisibilityHooks fuer Nicht-
+     Berechtigte aus; der Wuerfelnde selbst und die SL sehen sie.
 
    Foundry-Core (Kurzpruefung, AGENTS.md Abschnitt 4): Core kennt nur
    den Wurfmodus (ich / SL / alle) und das whisper-Feld; "Besitzer der
@@ -76,12 +87,48 @@ export function cardAudience({ kind = CARD_KIND.ACTION, actor = null, affected =
   return [...ids];
 }
 
+/* Aktueller Wurfmodus des Nutzers (Core-Client-Einstellung). */
+export function currentMessageMode() {
+  try {
+    return game.settings.get("core", "messageMode") ?? "public";
+  } catch (modeError) {
+    return "public";
+  }
+}
+
 /* chatData um die Empfaenger ergaenzen. Laesst vorhandene Empfaenger
    (Wurfmodus privat/blind/nur ich, SL-Karten) stehen und tut bei
    abgeschalteter Einstellung nichts. Gibt chatData zurueck. */
 export function applyCardAudience(chatData, options = {}) {
-  if (!chatData || !cardVisibilityActive()) return chatData;
+  if (!chatData) return chatData;
   if (Array.isArray(chatData.whisper) && chatData.whisper.length > 0) return chatData;
+  const mode = currentMessageMode();
+  if (mode && mode !== "public") {
+    ChatMessage.applyMode(chatData, mode);
+    return chatData;
+  }
+  if (!cardVisibilityActive()) return chatData;
   chatData.whisper = cardAudience(options);
   return chatData;
+}
+
+/* Soll eine gerenderte Karte fuer den aktuellen Nutzer verschwinden?
+   Nur bei eingeschalteter Einstellung, nie fuer SL oder Verfasser,
+   nur fuer geflüsterte Karten, deren Inhalt der Nutzer nicht lesen
+   darf (Core isContentVisible). */
+export function hideForeignPlaceholder(message) {
+  if (!message || !cardVisibilityActive()) return false;
+  if (game.user?.isGM) return false;
+  if (!(Array.isArray(message.whisper) ? message.whisper.length > 0 : (message.whisper?.size ?? 0) > 0)) return false;
+  if (message.isAuthor) return false;
+  return message.isContentVisible === false;
+}
+
+/* Render-Haken registrieren (Aufruf aus hooks.js). */
+export function registerCardVisibilityHooks() {
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    if (!hideForeignPlaceholder(message)) return;
+    if (html?.style) html.style.display = "none";
+    html?.classList?.add?.("symbaroum-foreign-placeholder");
+  });
 }

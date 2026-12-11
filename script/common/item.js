@@ -6871,7 +6871,7 @@ async function priosBurningGlassMasterStun(functionStuff, targetData) {
     content: html,
   };
   chatData.rolls = [createRollData(probe.rolls)];
-  ChatMessage.applyMode(chatData, "public");
+  ChatMessage.applyMode(chatData);
   /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
   applyCardAudience(chatData, { actor: functionStuff.actor, affected: [targetData.actor] });
   await ChatMessage.create(chatData);
@@ -14691,7 +14691,7 @@ async function postMaintainChainCard(functionStuff, titleHtml, lines, rolls = []
   if (rolls.length > 0) {
     chatData.rolls = [createRollData(rolls)];
   }
-  ChatMessage.applyMode(chatData, "public");
+  ChatMessage.applyMode(chatData);
   /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
   applyCardAudience(chatData, { actor: functionStuff.actor, affected: [functionStuff.targetData?.actor] });
   await ChatMessage.create(chatData);
@@ -16312,7 +16312,7 @@ async function attackResult(rollData, functionStuff) {
     rolls: [createRollData(rolls)],
     rollMode: game.settings.get("core", "messageMode"),
   };
-  ChatMessage.applyMode(chatData, "public");
+  ChatMessage.applyMode(chatData);
   /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
   applyCardAudience(chatData, { actor: functionStuff.actor, affected: [functionStuff.targetData?.actor] });
   let NewMessage = await ChatMessage.create(chatData);
@@ -18388,6 +18388,10 @@ export async function standardPowerResult(rollData, functionStuff) {
     rollMode: game.settings.get("core", "messageMode"),
     content: html,
   };
+  /* Karten-Sichtbarkeit v1.1: Wurfmodus des Nutzers ueber Core VOR der
+     SL-only-Weiche - ein spaeteres applyMode("public") leerte deren
+     Empfaenger (Core: public setzt whisper = []). */
+  ChatMessage.applyMode(chatData);
   if (functionStuff.gmOnlyChatResultNPC && !functionStuff.attackFromPC) {
     let gmList = ChatMessage.getWhisperRecipients("GM");
     if (gmList.length > 0) {
@@ -18403,7 +18407,6 @@ export async function standardPowerResult(rollData, functionStuff) {
   if (templateData.trollReroll) {
     chatData[`flags.${game.system.id}.trollReroll`] = functionStuff.trollRerollPayload;
   }
-  ChatMessage.applyMode(chatData, "public");
   /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
   applyCardAudience(chatData, { actor: functionStuff.actor, affected: [functionStuff.targetData?.actor] });
   let NewMessage = await ChatMessage.create(chatData);

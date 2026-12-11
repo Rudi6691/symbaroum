@@ -19,7 +19,7 @@ vi.mock("../../script/common/travel.js", () => ({
 	getTravelGroup: () => travelGroup.members,
 }));
 
-const { cardAudience, applyCardAudience, CARD_KIND, CARD_VISIBILITY_SETTING } = await import("../../script/common/cardVisibility.js");
+const { cardAudience, applyCardAudience, hideForeignPlaceholder, CARD_KIND, CARD_VISIBILITY_SETTING } = await import("../../script/common/cardVisibility.js");
 
 const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
 
@@ -65,6 +65,17 @@ describe("cardVisibility.js applyCardAudience", () => {
 		game.user = { id: "gm", isGM: true };
 		travelGroup.members = [];
 		game.__testSettings.delete(`symbaroum.${CARD_VISIBILITY_SETTING}`);
+		game.__testSettings.delete("core.messageMode");
+		globalThis.ChatMessage = {
+			applyMode: vi.fn((data, mode) => {
+				if (mode === "self") data.whisper = [game.user.id];
+				else if (mode === "gm" || mode === "blind") {
+					if (!(data.whisper?.length > 0)) data.whisper = ["gm"];
+					data.blind = mode === "blind";
+				}
+				return data;
+			}),
+		};
 	});
 	it("setzt Empfaenger bei offener Karte", () => {
 		const data = applyCardAudience({ content: "x" }, { actor: actorOwnedBy("pcA", "pA") });
@@ -74,6 +85,21 @@ describe("cardVisibility.js applyCardAudience", () => {
 		const data = applyCardAudience({ whisper: ["gm"] }, { actor: actorOwnedBy("pcA", "pA") });
 		expect(data.whisper).toEqual(["gm"]);
 	});
+	it("v1.1: Wurfmodus privat/blind/nur ich entscheidet Core, nicht die Gruppe", () => {
+		for (const mode of ["gm", "blind", "self"]) {
+			game.__testSettings.set("core.messageMode", mode);
+			const data = applyCardAudience({ content: "x" }, { actor: actorOwnedBy("pcA", "pA") });
+			expect(ChatMessage.applyMode).toHaveBeenLastCalledWith(data, mode);
+			expect(data.whisper).toEqual(["gm"]);
+			expect(data.whisper).not.toContain("pA");
+		}
+	});
+	it("v1.1: privat wirkt auch bei abgeschalteter Einstellung", () => {
+		game.__testSettings.set(`symbaroum.${CARD_VISIBILITY_SETTING}`, false);
+		game.__testSettings.set("core.messageMode", "blind");
+		const data = applyCardAudience({ content: "x" }, { actor: actorOwnedBy("pcA", "pA") });
+		expect(data.blind).toBe(true);
+	});
 	it("Einstellung aus: Karte bleibt oeffentlich", () => {
 		game.__testSettings.set(`symbaroum.${CARD_VISIBILITY_SETTING}`, false);
 		const data = applyCardAudience({ content: "x" }, { actor: actorOwnedBy("pcA", "pA") });
@@ -81,7 +107,38 @@ describe("cardVisibility.js applyCardAudience", () => {
 	});
 });
 
+describe("v1.1 verdeckte Platzhalter ausblenden", () => {
+	beforeEach(() => {
+		game.__testSettings.delete(`symbaroum.${CARD_VISIBILITY_SETTING}`);
+		game.user = { id: "pB", isGM: false };
+	});
+	const msg = (extra) => ({ whisper: ["gm"], isAuthor: false, isContentVisible: false, ...extra });
+	it("fremder verdeckter Wurf wird ausgeblendet", () => {
+		expect(hideForeignPlaceholder(msg())).toBe(true);
+	});
+	it("eigener verdeckter Wurf, SL, lesbare oder oeffentliche Karten bleiben", () => {
+		expect(hideForeignPlaceholder(msg({ isAuthor: true }))).toBe(false);
+		expect(hideForeignPlaceholder(msg({ isContentVisible: true }))).toBe(false);
+		expect(hideForeignPlaceholder(msg({ whisper: [] }))).toBe(false);
+		game.user = { id: "gm", isGM: true };
+		expect(hideForeignPlaceholder(msg())).toBe(false);
+	});
+	it("Einstellung aus: nichts ausblenden", () => {
+		game.__testSettings.set(`symbaroum.${CARD_VISIBILITY_SETTING}`, false);
+		expect(hideForeignPlaceholder(msg())).toBe(false);
+	});
+});
+
 describe("Anker: Schritt-1-Stellen nutzen den Helfer", () => {
+	it("v1.1: kein festes applyMode-public mehr an den Helfer-Stellen, Render-Haken registriert", () => {
+		const item = readSrc("script", "common", "item.js");
+		const roll = readSrc("script", "common", "roll.js");
+		for (const src of [item, roll]) {
+			expect(src).not.toMatch(/applyMode\(chatData, "public"\);\s*\/\* Karten-Sichtbarkeit/);
+		}
+		expect(item).toMatch(/ChatMessage\.applyMode\(chatData\);\s*if \(functionStuff\.gmOnlyChatResultNPC/);
+		expect(readSrc("script", "common", "hooks.js")).toContain("registerCardVisibilityHooks();");
+	});
 	it("Welt-Einstellung wird in hooks.js registriert", () => {
 		expect(readSrc("script", "common", "hooks.js")).toContain("registerCardVisibilitySetting();");
 	});
