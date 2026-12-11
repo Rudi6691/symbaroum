@@ -2,10 +2,10 @@
 	"id": "symbaroum",
 	"title": "Symbaroum",
 	"description": "Twilight falls. Davokar darkens.",
-	"version": "40.1.19",
+	"version": "40.1.20",
 	"compatibility": {
 		"minimum": "14",
-		"verified": "14.360"
+		"verified": "14.371"
 	},
 	"authors": [{ "name": "Paul Watson" }, { "name": "Bithir" }, { "name": "Khaali" }, { "name": "Rudi6691" }],
 	"scripts": [],
@@ -106,6 +106,6 @@
 ],
 	"url": "https://github.com/Rudi6691/symbaroum",
 	"manifest": "https://github.com/Rudi6691/symbaroum/releases/latest/download/system.json",
-	"download": "https://github.com/Rudi6691/symbaroum/releases/latest/download/symbaroum-v14-40.1.19.zip",
+	"download": "https://github.com/Rudi6691/symbaroum/releases/latest/download/symbaroum-v14-40.1.20.zip",
 	"license": "LICENSE.txt"
 }
