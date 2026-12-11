@@ -8,7 +8,9 @@
  * src/packs/buildings (jedes mit _key im Format "!actors!<id>",
  * Foundry-normalisierte Akteur-Daten aus Rudolfs gefuellter Pack-ldb),
  * das ausgelieferte Pack-Artefakt ist die kompilierte LevelDB in
- * packs/buildings (CURRENT + MANIFEST-* + *.ldb reist im Release-Zip mit).
+ * packs/buildings. Seit Rudolfs Entscheidung 11.12.2026 ("Beim Release aus
+ * JSON bauen") ist die ldb NICHT mehr versioniert: scripts/release-zip.mjs
+ * kompiliert sie beim Release ins Zip.
  *
  * Statische Spec im hotfix-v13-Stil (Quelltext-/Daten-Asserts ohne
  * Foundry-Laufzeit) ueber ALLE 9 Dokumente in src/packs/buildings:
@@ -30,15 +32,18 @@
  *    umbruch (cli-Ausgabe), Umlaute bleiben (Akteur-Namen wie "Hütte"
  *    in unveraendertem Zeichensatz; Dateinamen verliert die cli-Sani-
  *    tisierung dagegen, "monster_H_tte_....json" traegt trotzdem "Hütte").
- *  - Variante-A-Artefakt-Wache: packs/buildings traegt den ldb-Satz
- *    (mind. eine *.ldb + CURRENT + MANIFEST-*), sonst reist kein gefuelltes
- *    Kompendium im Release-Zip mit (Kernziel des Pack-Umbaus 09.12.).
+ *  - Release-Build-Wache (ersetzt die Artefakt-Wache vom 09.12.):
+ *    .gitignore haelt packs/buildings/ aus dem Repo, und der Release-
+ *    Baustein compileReleasePack erzeugt aus src/packs/buildings einen
+ *    vollstaendigen ldb-Satz mit allen 9 Gebaeuden (sonst reist kein
+ *    gefuelltes Kompendium im Release-Zip mit).
  *
  * Referenztabelle (APG "Schaden an Gebaeuden", korrigiert): Zaehigkeit/
  * Befestigung je Gebaeude, Bruchpunkt = halbe Zaehigkeit (automatisch).
  */
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repoPath } from "../helpers/repo-paths.mjs";
 
@@ -132,10 +137,27 @@ describe("MM-Paket-2 BW5: Gebaeude-Packs standardkonform", () => {
 			expect(data.system.health.toughness.max).toBe(toughness);
 		}
 	});
-	it("Variante-A-Artefakt: packs/buildings traegt den ldb-Satz (ldb + CURRENT + MANIFEST)", () => {
-		const dir = readdirSync(repoPath(join("packs", "buildings")));
-		expect(dir.some((f) => f.endsWith(".ldb")), "mind. eine kompilierte ldb").toBe(true);
-		expect(dir).toContain("CURRENT");
-		expect(dir.some((f) => /^MANIFEST-/.test(f)), "mind. ein MANIFEST").toBe(true);
+	it("Release-Build: .gitignore haelt packs/buildings/ aus dem Repo (keine Negationen mehr)", () => {
+		const lines = readFileSync(repoPath(".gitignore"), "utf8").split(/\r?\n/).map((l) => l.trim());
+		expect(lines).toContain("packs/buildings/");
+		expect(lines.filter((l) => l.startsWith("!packs/buildings"))).toEqual([]);
 	});
+	it("Release-Build: compileReleasePack baut aus src/packs/buildings einen vollstaendigen ldb-Satz mit 9 Gebaeuden", async () => {
+		const { COMPILED_PACKS, compileReleasePack } = await import("../../scripts/release-zip.mjs");
+		const { extractPack } = await import("@foundryvtt/foundryvtt-cli");
+		expect(COMPILED_PACKS).toContain("buildings");
+		const work = mkdtempSync(join(tmpdir(), "symbaroum-pack-"));
+		try {
+			const files = await compileReleasePack("buildings", work, repoPath("."));
+			expect(files.some((f) => f.endsWith(".ldb")), "mind. eine kompilierte ldb").toBe(true);
+			expect(files).toContain("CURRENT");
+			expect(files.some((f) => /^MANIFEST-/.test(f)), "mind. ein MANIFEST").toBe(true);
+			expect(files.filter((f) => f === "LOCK" || /^LOG/.test(f)), "keine Laufzeitdateien").toEqual([]);
+			const extracted = join(work, "extracted");
+			await extractPack(join(work, "packs", "buildings"), extracted, {});
+			expect(readdirSync(extracted).filter((f) => f.endsWith(".json"))).toHaveLength(BUILDINGS.length);
+		} finally {
+			rmSync(work, { recursive: true, force: true });
+		}
+	}, 30000);
 });

@@ -9,6 +9,7 @@
 		"test:watch": "vitest",
 		"validate": "node scripts/validate.mjs",
 		"reuse:baseline": "node scripts/reuse-check.mjs --write-baseline",
+		"release:zip": "node scripts/release-zip.mjs",
 		"coverage": "vitest run --coverage"
 	},
 	"browserslist": [
