@@ -53,6 +53,7 @@ import { openGiveDialog } from './transfer.js';
 import { hasEnduringMarch, hasNightmaresBurden } from './boon.js';
 import { prepareRollAttribute } from './dialog.js';
 import { createRollData, getOwnerPlayer } from './roll.js';
+import { applyCardAudience } from './cardVisibility.js';
 
 const L = (key) => game.i18n.localize(key);
 const F = (key, data) => game.i18n.format(key, data);
@@ -2394,7 +2395,10 @@ async function postChat(content, flags = {}, rolls = []) {
 	} else if (chatData.rollMode === 'self') {
 		chatData.whisper = [game.user];
 	}
-	ChatMessage.applyMode(chatData, 'public');
+	/* Karten-Sichtbarkeit Schritt 2: Wurfmodus ueber Core statt festem
+	   "public"; oeffentlich = SL + ganze Reisegruppe (Reise betrifft die
+	   Gruppe, getTravelGroup ist die Mitglieder-Quelle). */
+	applyCardAudience(chatData, { affected: getTravelGroup() });
 	await ChatMessage.create(chatData);
 }
 

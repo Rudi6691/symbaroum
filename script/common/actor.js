@@ -5,6 +5,7 @@ import { modernDialogClasses, isModernDialogActive } from "./modernSheetConfig.j
 // Gesangsfläche (Consume-once-Map in aoe.js). Zyklenfrei: aoe.js importiert
 // weder actor.js noch item.js.
 import { takePendingHymnZone } from "./aoe.js";
+import { applyCardAudience } from "./cardVisibility.js";
 import { prepareRollAttribute } from "../common/dialog.js";
 import { baseRoll } from "./roll.js";
 // A39 Belastungssystem: Last-Berechnung (optionale APG-Regeln)
@@ -1436,10 +1437,11 @@ export class SymbaroumActor extends Actor {
 			dot.stacks = (dot.stacks ?? 1) + 1;
 			const newFlagData = foundry.utils.mergeObject(existingFlagData, { dot });
 			await existing.update({ [`flags.${game.system.id}.flagData`]: newFlagData });
-			await ChatMessage.create({
+			/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+			await ChatMessage.create(applyCardAudience({
 				speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: this.id }),
 				content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("COMBAT.DOT_STACK_LINE", { name: this.name, count: dot.stacks })}</p></div></div></div>`,
-			});
+			}, { actor: this }));
 			return existing;
 		}
 	}

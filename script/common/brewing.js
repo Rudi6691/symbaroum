@@ -48,6 +48,7 @@ import { baseRoll, createRollData, getRollResultLevelKey } from './roll.js';
 import { symbDialog } from './symbDialog.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
 import { getResourceTotal, consumeResource, consumeResourceFromItem, getItemCount } from './resources.js';
+import { applyCardAudience } from './cardVisibility.js';
 import { isAlchemical, getAlchemyLevel, getElixirEffect, consumeElixirDose } from './elixirs.js';
 import { getItemPriceBase } from './currency.js';
 import { isStackableItem, findStackTarget } from './stacking.js';
@@ -999,7 +1000,8 @@ async function postBrewCard(actor, title, lines, rolls = [], secret = false) {
 		const gmIds = game.users.filter((u) => u.isGM).map((u) => u.id);
 		chatData.whisper = [...new Set([game.user.id, ...gmIds])];
 	} else {
-		ChatMessage.applyMode(chatData, 'public');
+		/* Karten-Sichtbarkeit Schritt 2: Wurfmodus ueber Core statt festem "public", sonst SL + Besitzer + Reisegruppe. */
+		applyCardAudience(chatData, { actor });
 	}
 	if (rolls.length > 0) chatData.rolls = [createRollData(rolls)];
 	await ChatMessage.create(chatData);

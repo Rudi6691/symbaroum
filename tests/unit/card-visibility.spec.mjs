@@ -100,6 +100,12 @@ describe("cardVisibility.js applyCardAudience", () => {
 		const data = applyCardAudience({ content: "x" }, { actor: actorOwnedBy("pcA", "pA") });
 		expect(data.blind).toBe(true);
 	});
+	it("Schritt 2: Blind setzt das blind-Flag auch bei schon gesetzten SL-Empfaengern", () => {
+		game.__testSettings.set("core.messageMode", "blind");
+		const data = applyCardAudience({ whisper: ["gm"] }, { actor: actorOwnedBy("pcA", "pA") });
+		expect(ChatMessage.applyMode).toHaveBeenLastCalledWith(data, "blind");
+		expect(data.blind).toBe(true);
+	});
 	it("Einstellung aus: Karte bleibt oeffentlich", () => {
 		game.__testSettings.set(`symbaroum.${CARD_VISIBILITY_SETTING}`, false);
 		const data = applyCardAudience({ content: "x" }, { actor: actorOwnedBy("pcA", "pA") });
@@ -162,5 +168,30 @@ describe("Anker: Schritt-1-Stellen nutzen den Helfer", () => {
 		expect(aoe).toContain("}, { kind: CARD_KIND.HINT, actor: casterActor }));");
 		expect(readSrc("script", "common", "mm3.js")).toContain("}, { kind: CARD_KIND.HINT, actor: creatureActor }));");
 		expect(readSrc("script", "common", "traitMental.js")).toContain("}, { kind: CARD_KIND.HINT, actor: creature }));");
+	});
+});
+
+describe("Schritt 2 Anker: Zustands- und Ablaufmeldungen", () => {
+	const files = ["hooks.js", "actor.js", "macro.js", "elixirs.js", "gathering.js", "brewing.js", "travel.js", "item.js", "roll.js"];
+	it("kein festes applyMode-public mehr im System", () => {
+		for (const f of files) {
+			expect(readSrc("script", "common", f)).not.toMatch(/applyMode\(chatData, ['"]public['"]\)/);
+		}
+	});
+	it("hooks.js: 21 Zustandsmeldungen + Rundenschaden-Karte + Todesproben-Aufforderung laufen ueber den Helfer", () => {
+		const hooks = readSrc("script", "common", "hooks.js");
+		expect(hooks.match(/\}, \{ actor \}\)\);/g)).toHaveLength(21);
+		expect(hooks).toContain("applyCardAudience(chatData, { actor });");
+		expect(hooks).toContain("}, { kind: CARD_KIND.HINT, actor }));");
+	});
+	it("actor.js, macro.js, Elixiere, Sammeln, Brauen, Reise", () => {
+		expect(readSrc("script", "common", "actor.js")).toContain("}, { actor: this }));");
+		const macro = readSrc("script", "common", "macro.js");
+		expect(macro).toContain("}, { actor: token.actor }));");
+		expect(macro.match(/\}, \{ actor \}\)\);/g)).toHaveLength(3);
+		for (const f of ["elixirs.js", "gathering.js", "brewing.js"]) {
+			expect(readSrc("script", "common", f)).toContain("applyCardAudience(chatData, { actor });");
+		}
+		expect(readSrc("script", "common", "travel.js")).toContain("applyCardAudience(chatData, { affected: getTravelGroup() });");
 	});
 });

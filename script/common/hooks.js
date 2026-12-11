@@ -70,7 +70,7 @@ import { registerMm3Hooks } from './mm3.js';
 import { registerMm4Hooks } from './mm4.js';
 import { registerTraitMentalHooks } from './traitMental.js';
 import { registerRequestCardQuery } from './helpers.js';
-import { registerCardVisibilitySetting, registerCardVisibilityHooks } from './cardVisibility.js';
+import { registerCardVisibilitySetting, registerCardVisibilityHooks, applyCardAudience, CARD_KIND } from './cardVisibility.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
 import { registerBrewSettings } from './brewing.js';
@@ -1406,10 +1406,11 @@ async function a28TickActorDotEffects(actor, victimName, passesFor = null) {
 	// same transition gate and consistent big skull overlay as on the GM apply
 	// path; an actor already at 0 does not re-trigger (no spam)
 	if (updateData['system.health.toughness.value'] === 0 && oldToughness > 0) {
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${victimName}${game.i18n.localize('COMBAT.CHAT_DAMAGE_DYING')}</p></div></div></div>`,
-		});
+		}, { actor }));
 		/* Geistform-Paket v1.2.1 (Rudolfs Sterbend-Freigabe 02.12. plus R2-
 	   Freigabe aus der v1.2-Testrunde, Vault-RAW "Sterbende Charaktere",
 	   gilt fuer BEIDE Todespfade): Der Zugende-/Rundenschaden (Blutung,
@@ -1442,7 +1443,9 @@ async function a28TickActorDotEffects(actor, victimName, passesFor = null) {
 		content: html,
 	};
 	if (rolls.length > 0) chatData.rolls = [createRollData(rolls)];
-	ChatMessage.applyMode(chatData, 'public');
+	/* Karten-Sichtbarkeit Schritt 2: Wurfmodus ueber Core (kein festes
+	   "public" mehr), sonst SL + Besitzer + Reisegruppe. */
+	applyCardAudience(chatData, { actor });
 	await ChatMessage.create(chatData);
 	return dotEffects;
 }
@@ -1531,12 +1534,13 @@ async function a28WorldTimeExpiry(actor, points) {
    Weltzeit-Modus). Nur EINE Quelle, damit Karte und Button nie
    auseinanderdriften. */
 async function sterbendPostDeathRequestCard(actor, deathName) {
-	await ChatMessage.create({
+	/* Karten-Sichtbarkeit Schritt 2: Aufforderung an den Besitzer (SL + Besitzer). */
+	await ChatMessage.create(applyCardAudience({
 		speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('CHAT.DEATH_REQUEST', {
 			name: deathName,
 		})}</p><p><button class="death-test-request" data-actor-id="${actor.id}">${game.i18n.localize('CHAT.DEATH_REQUEST_BUTTON')}</button></p></div></div></div>`,
-	});
+	}, { kind: CARD_KIND.HINT, actor }));
 }
 
 const sterbendDeathRequestSeen = new Set();
@@ -1731,11 +1735,12 @@ Hooks.on('createCombatant', async (combatant) => {
 		dot: { label: 'TRAIT_LABEL.REGENERATION', resource: 'heal', separateRoll: false, ...dotCfg },
 	});
 	const regenName = combatant.token?.name ?? actor.token?.name ?? actor.name;
-	await ChatMessage.create({
+	/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+	await ChatMessage.create(applyCardAudience({
 		user: game.user.id,
 		speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 		content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('COMBAT.REGEN_APPLIED', { name: regenName })}</p></div></div></div>`,
-	});
+	}, { actor }));
 });
 
 /* A34 - turn-end expiry engine ("verlorene Runde" conditions). Conditions
@@ -1803,22 +1808,24 @@ Hooks.on('updateCombat', async (combat, changed) => {
 			.join(', ');
 		const remainingTitle = `<h4>${prevCombatant.token?.name ?? actor.token?.name ?? actor.name}${game.i18n.localize('COMBAT.TURNEND_TITLE')}</h4>`;
 		const remainingHtml = `<div class="symbaroum chat ability"><div class="foreground">${remainingTitle}<div class="finalTxt"><p>${game.i18n.format('COMBAT.TURNEND_REMAINING_LINE', { lines })}</p></div></div></div>`;
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			user: game.user.id,
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: remainingHtml,
-		});
+		}, { actor }));
 	}
 	if (expireIds.length > 0) {
 		const names = turnEndEffects.filter((e) => expireIds.includes(e.id)).map((e) => e.name).join(', ');
 		await actor.deleteEmbeddedDocuments('ActiveEffect', expireIds);
 		const title = `<h4>${prevCombatant.token?.name ?? actor.token?.name ?? actor.name}${game.i18n.localize('COMBAT.TURNEND_TITLE')}</h4>`;
 		const html = `<div class="symbaroum chat ability"><div class="foreground">${title}<div class="finalTxt"><p>${game.i18n.format('COMBAT.TURNEND_LINE', { names })}</p></div></div></div>`;
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			user: game.user.id,
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: html,
-		});
+		}, { actor }));
 	}
 });
 
@@ -1851,10 +1858,11 @@ Hooks.on('deleteActiveEffect', async (effect) => {
 	}
 	if (!foundry.utils.isEmpty(updateData)) {
 		await actor.update(updateData);
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('ELIXIR.CHAT_ATTR_REVERTED', { name: actor.name })}</p></div></div></div>`,
-		});
+		}, { actor }));
 	}
 });
 
@@ -1875,11 +1883,12 @@ Hooks.on('deleteActiveEffect', async (effect) => {
 	if (!actor) return;
 	if (!actor.getFlag?.(game.system.id, 'stormArrow')) return;
 	await actor.unsetFlag(game.system.id, 'stormArrow');
-	await ChatMessage.create({
+	/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+	await ChatMessage.create(applyCardAudience({
 		user: game.user.id,
 		speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 		content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.symbaroum.htmlEscape(game.i18n.localize('POWER_LABEL.STORM_ARROW'))}</h4><div class="finalTxt"><p>${game.i18n.localize('POWER_STORMARROW.CHAT_END')}</p></div></div></div>`,
-	});
+	}, { actor }));
 });
 
 /* ==================================================================
@@ -2073,11 +2082,12 @@ async function a29AbortMaintainPower(actor, abilityRef) {
 		await endActiveGlyph(actor, abilityRef);
 		if (abilityRef === 'drainingglyph') {
 			const powerLabel = game.i18n.localize('POWER_LABEL.DRAINING_GLYPH');
-			await ChatMessage.create({
+			/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+			await ChatMessage.create(applyCardAudience({
 				user: game.user.id,
 				speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 				content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.format('POWER_HYMN.CHAT_END_POWER', { powername: powerLabel })}</h4><div class="finalTxt"><p>${game.i18n.format('POWER_HYMN.CHAT_END_ABORTED', { actorname: actor.name, powername: powerLabel })}</p></div></div></div>`,
-			});
+			}, { actor }));
 		}
 	}
 	/* v2.8.1 G7 (Rudolfs v2.8-Testrunde, Befund 3): Fuer die vier
@@ -2092,11 +2102,12 @@ async function a29AbortMaintainPower(actor, abilityRef) {
 		}
 		const powerLabel = symbolZonePowerLabel(abilityRef);
 		await endActiveSymbolZone(actor, abilityRef);
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			user: game.user.id,
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.format('POWER_HYMN.CHAT_END_POWER', { powername: powerLabel })}</h4><div class="finalTxt"><p>${game.i18n.format('POWER_HYMN.CHAT_END_ABORTED', { actorname: actor.name, powername: powerLabel })}</p></div></div></div>`,
-		});
+		}, { actor }));
 		return;
 	}
 	/* Kraefte-Paket 1 v1.5 (Rudolfs Entscheidung 23.11., "wie Feuerseele"):
@@ -2106,11 +2117,12 @@ async function a29AbortMaintainPower(actor, abilityRef) {
 	   das Ende fuer die SL (Dornenmantel-Muster, Titel mit Kraftnamen). */
 	if (abilityRef === 'sphere') {
 		const powerLabel = game.i18n.localize('POWER_LABEL.SPHERE');
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			user: game.user.id,
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.format('POWER_HYMN.CHAT_END_POWER', { powername: powerLabel })}</h4><div class="finalTxt"><p>${game.i18n.format('POWER_HYMN.CHAT_END_ABORTED', { actorname: actor.name, powername: powerLabel })}</p></div></div></div>`,
-		});
+		}, { actor }));
 	}
 	/* Hymnen-Paket 1.3 (Rudolfs Testrunde v1.2, P5 - Root-Cause): Für
 	   Hymnen räumt der A29-"Nein"-Abbruch jetzt AUCH die Gesangsfläche
@@ -2126,13 +2138,14 @@ async function a29AbortMaintainPower(actor, abilityRef) {
 		await removeHymnZoneRegions(actor.id, [abilityRef]);
 		await actor.unsetFlag(game.system.id, `hymnZone.${abilityRef}`);
 		const powerLabel = hymnPowerLabel(abilityRef);
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			user: game.user.id,
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			/* Hymnen 1.7 (P7): Titel mit Kraftnamen statt des generischen
 			   "Gesang beendet" */
 			content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.format('POWER_HYMN.CHAT_END_POWER', { powername: powerLabel })}</h4><div class="finalTxt"><p>${game.i18n.format('POWER_HYMN.CHAT_END_ABORTED', { actorname: actor.name, powername: powerLabel })}</p></div></div></div>`,
-		});
+		}, { actor }));
 	}
 	/* Hymnen-Paket 1.5 (Dornenmantel): A29-"Nein" und "Alle beenden"
 	   räumen auch das Toggle ab - das Caster-Symbol (die Verbündeten-
@@ -2144,14 +2157,15 @@ async function a29AbortMaintainPower(actor, abilityRef) {
 		await actor.removeCondition('thorncloak');
 		await actor.unsetFlag(game.system.id, 'thornCloakMoved');
 		const powerLabel = game.i18n.localize('POWER_LABEL.THORN_CLOAK');
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			user: game.user.id,
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			/* v1.3 F13 (Rudolfs Freigabe 20.11.): Die Ende-Karte trägt die
 			   Dornenmantel-Verwelk-Formel statt des Hymnen-Abbruch-Texts
 			   (der Titel behält den Kraftnamen, Hymnen-1.7-Muster). */
 			content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.format('POWER_HYMN.CHAT_END_POWER', { powername: powerLabel })}</h4><div class="finalTxt"><p>${game.i18n.format('POWER_THORN_CLOAK.CHAT_RESULT_DEACTIVATE', { actorname: actor.name })}</p></div></div></div>`,
-		});
+		}, { actor }));
 	}
 
 	/* Master-Bind v1.6 (Rudolfs Freigabe 30.11., Fragezeile der v1.5.1-
@@ -2178,11 +2192,12 @@ async function a29AbortMaintainPower(actor, abilityRef) {
 		(game.symbaroum.config.SYMBOL_ZONE_POWERS ?? []).includes(abilityRef);
 	if (!hasOwnEndCard) {
 		const powerLabel = game.symbaroum.htmlEscape(abilityItem?.name ?? abilityRef);
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			user: game.user.id,
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${game.i18n.format('POWER_HYMN.CHAT_END_POWER', { powername: powerLabel })}</h4><div class="finalTxt"><p>${game.i18n.format('POWER_HYMN.CHAT_END_ABORTED', { actorname: actor.name, powername: powerLabel })}</p></div></div></div>`,
-		});
+		}, { actor }));
 	}
 }
 
@@ -2819,11 +2834,12 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						const effectGateBlocked = objectEffectBlocked(actor, flagData.addEffect.id);
 						if (effectGateBlocked) {
 							const effectSkipName = token?.name ?? actor.name ?? '';
-							await ChatMessage.create({
+							/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+							await ChatMessage.create(applyCardAudience({
 								user: game.user.id,
 								speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
 								content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('OBJECT.EFFECT_SKIP_LINE', { targetname: effectSkipName })}</p></div></div></div>`,
-							});
+							}, { actor }));
 						}
 						// A25 F11: the standard paths' death entries carry the dead status
 						// with overlay:true - the big skull overlay is applied consistently
@@ -2973,10 +2989,11 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						await actor.update({ 'system.health.toughness.value': newToughness });
 						if (newToughness === 0 && oldToughness > 0) {
 							let dyingName = token?.name ?? actor.name ?? '';
-							await ChatMessage.create({
+							/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+							await ChatMessage.create(applyCardAudience({
 								speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 								content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${dyingName}${game.i18n.localize('COMBAT.CHAT_DAMAGE_DYING')}</p></div></div></div>`,
-							});
+							}, { actor }));
 							/* Geistform-Paket v1.2 (Rudolfs Sterbend-Freigabe 02.12., Vault-RAW
 							   "Sterbende Charaktere", gilt fuer BEIDE Todespfade):
 							   SPIELERCHARAKTERE bekommen bei Zaehigkeit 0 die Bedingung
@@ -3067,22 +3084,24 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 						) {
 							const deathName = token?.name ?? actor.name ?? '';
 							if (actor.type !== "player") {
-								await ChatMessage.create({
+								/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+								await ChatMessage.create(applyCardAudience({
 									speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 									content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('COMBAT.CHAT_ATTRIBUTE_DRAINED', {
 										name: deathName,
 										attribute: game.i18n.localize(actor.system.attributes[flagData.attributeName].label),
 									})}</p></div></div></div>`,
-								});
+								}, { actor }));
 								await applyDeadOverlay(actor);
 							} else {
-								await ChatMessage.create({
+								/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+								await ChatMessage.create(applyCardAudience({
 									speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 									content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('COMBAT.CHAT_ATTRIBUTE_DYING', {
 										name: deathName,
 										attribute: game.i18n.localize(actor.system.attributes[flagData.attributeName].label),
 									})}</p></div></div></div>`,
-								});
+								}, { actor }));
 								await actor.addCondition("dying");
 							}
 						}
@@ -3185,10 +3204,11 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 							const reduced = damage - 2 * antidotGrade;
 							if (reduced <= 0) {
 								await poisonEffect.delete();
-								await ChatMessage.create({
+								/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+								await ChatMessage.create(applyCardAudience({
 									speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 									content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('POISON.ANTIDOT_CURED', { name: token?.name ?? actor.name ?? '' })}</p></div></div></div>`,
-								});
+								}, { actor }));
 							} else {
 								await poisonEffect.update({
 									[`flags.${game.system.id}.flagData.conditionData.poison`]: {
@@ -3200,10 +3220,11 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 									[`flags.${game.system.id}.flagData.dot.fixedDamage`]: reduced,
 								});
 								const remainingRounds = Number(fd.durationRounds);
-								await ChatMessage.create({
+								/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+								await ChatMessage.create(applyCardAudience({
 									speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 									content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('POISON.ANTIDOT_REDUCED', { name: token?.name ?? actor.name ?? '', damage: reduced, rounds: Number.isFinite(remainingRounds) ? remainingRounds : 0 })}</p></div></div></div>`,
-								});
+								}, { actor }));
 							}
 						}
 					}
@@ -3328,11 +3349,12 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 				}
 				if (s.dataset.mode === 'end') {
 					await endAllMaintainedPowers(actor);
-					await ChatMessage.create({
+					/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+					await ChatMessage.create(applyCardAudience({
 						user: game.user.id,
 						speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 						content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format('CONCENTRATION.ENDED_ALL', { actorname: actor.name })}</p></div></div></div>`,
-					});
+					}, { actor }));
 					await chatItem.delete();
 					return;
 				}
@@ -3341,12 +3363,13 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 				const target = Math.max(1, getAttributeValue(actor, 'resolute') - concentrationCard.damage);
 				const probe = await new Roll('1d20').evaluate();
 				const success = probe.total <= target;
-				await ChatMessage.create({
+				/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+				await ChatMessage.create(applyCardAudience({
 					user: game.user.id,
 					speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 					rolls: [createRollData([probe])],
 					content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${success ? game.i18n.format('CONCENTRATION.PROBE_SUCCESS', { actorname: actor.name, total: probe.total, target: target }) : game.i18n.format('CONCENTRATION.PROBE_FAIL', { actorname: actor.name, total: probe.total, target: target })}</p></div></div></div>`,
-				});
+				}, { actor }));
 				if (!success) {
 					await endAllMaintainedPowers(actor);
 					await chatItem.delete();
@@ -3377,12 +3400,13 @@ Hooks.on('renderChatMessageHTML', async (chatItem, html, data) => {
 				const target = Math.max(1, getAttributeValue(actor, 'resolute') - concentrationRequest.damage);
 				const probe = await new Roll('1d20').evaluate();
 				const success = probe.total <= target;
-				await ChatMessage.create({
+				/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+				await ChatMessage.create(applyCardAudience({
 					user: game.user.id,
 					speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 					rolls: [createRollData([probe])],
 					content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${success ? game.i18n.format('CONCENTRATION.PROBE_SUCCESS', { actorname: actor.name, total: probe.total, target: target }) : game.i18n.format('CONCENTRATION.PROBE_FAIL', { actorname: actor.name, total: probe.total, target: target })}</p></div></div></div>`,
-				});
+				}, { actor }));
 				if (!success) {
 					game.socket.emit('system.symbaroum', { type: 'concentrationFail', data: { actorId: actor.id } });
 					await chatItem.delete();

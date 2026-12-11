@@ -43,6 +43,7 @@ import { baseRoll, createRollData } from './roll.js';
 import { symbDialog } from './symbDialog.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
 import { getItemCount } from './resources.js';
+import { applyCardAudience } from './cardVisibility.js';
 import { getActorAbilityLevel } from './item.js';
 // Zutaten sammeln v1.1: Scharfsinn-Proben-Kern des Analysierens (brewing).
 import { alchemyProbe, purgeTaintedIngredients } from './brewing.js';
@@ -199,7 +200,8 @@ async function postGatherCard(actor, title, lines, rolls = [], secret = false) {
 		const gmIds = game.users.filter((u) => u.isGM).map((u) => u.id);
 		chatData.whisper = [...new Set([game.user.id, ...gmIds])];
 	} else {
-		ChatMessage.applyMode(chatData, 'public');
+		/* Karten-Sichtbarkeit Schritt 2: Wurfmodus ueber Core statt festem "public", sonst SL + Besitzer + Reisegruppe. */
+		applyCardAudience(chatData, { actor });
 	}
 	/* Würfel nur bei Fund (echt oder getarnt) anhängen — die reine
 	   Fehlschlag-Karte bleibt ohne Würfel-Anhang (performGather leert

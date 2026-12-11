@@ -101,12 +101,15 @@ export function currentMessageMode() {
    abgeschalteter Einstellung nichts. Gibt chatData zurueck. */
 export function applyCardAudience(chatData, options = {}) {
   if (!chatData) return chatData;
-  if (Array.isArray(chatData.whisper) && chatData.whisper.length > 0) return chatData;
+  /* Schritt 2: nicht-oeffentlicher Modus geht immer an Core, auch wenn
+     der Aufrufer schon SL-Empfaenger gesetzt hat (Core behaelt sie bei
+     "gm"/"blind" und setzt erst dann das blind-Flag). */
   const mode = currentMessageMode();
   if (mode && mode !== "public") {
     ChatMessage.applyMode(chatData, mode);
     return chatData;
   }
+  if (Array.isArray(chatData.whisper) && chatData.whisper.length > 0) return chatData;
   if (!cardVisibilityActive()) return chatData;
   chatData.whisper = cardAudience(options);
   return chatData;

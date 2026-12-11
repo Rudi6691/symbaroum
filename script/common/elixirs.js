@@ -42,6 +42,7 @@ import { baseRoll, createRollData, createModifyTokenChatButton, getRollResultLev
 import { symbDialog } from './symbDialog.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
 import { objectEffectBlocked } from './item.js';
+import { applyCardAudience } from './cardVisibility.js';
 
 /* i18n-Helfer nach resources.js-Muster */
 const L = (key) => game.i18n.localize(key);
@@ -194,7 +195,8 @@ async function postElixirCard(actor, title, lines, rolls = []) {
 		rollMode: game.settings.get('core', 'messageMode'),
 	};
 	if (rolls.length > 0) chatData.rolls = [createRollData(rolls)];
-	ChatMessage.applyMode(chatData, 'public');
+	/* Karten-Sichtbarkeit Schritt 2: Wurfmodus ueber Core statt festem "public", sonst SL + Besitzer + Reisegruppe. */
+	applyCardAudience(chatData, { actor });
 	await ChatMessage.create(chatData);
 }
 

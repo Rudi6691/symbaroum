@@ -14,6 +14,7 @@ import { getAmmoThreshold, isAmmoAlchemical } from "../common/ammo.js";
 // Rations-Tagging-Migration (Welt-Items + Inventare, Muster
 // containerMigration). Zykel-Sicherheit: nur Funktionsdeklarationen.
 import { openTravelDayDialog, announceRationTracking, nagendConfigLabel, getNagendPending } from "../common/travel.js";
+import { applyCardAudience } from "../common/cardVisibility.js";
 
 export class SymbaroumMacros {
 	constructor() {}
@@ -1704,11 +1705,12 @@ export class SymbaroumMacros {
 			const effect = token.actor?.hasCondition("regeneration");
 			if (!effect) continue;
 			await token.actor.deleteEmbeddedDocuments("ActiveEffect", [effect._id]);
-			await ChatMessage.create({
+			/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+			await ChatMessage.create(applyCardAudience({
 				user: game.user.id,
 				speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: token.actor.id }),
 				content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("COMBAT.REGEN_ABORTED", { name: token.name })}</p></div></div></div>`,
-			});
+			}, { actor: token.actor }));
 		}
 	}
 
@@ -3013,10 +3015,11 @@ async function applyAlternativeDamageToTokens(type, damageInput) {
 		const curMod = Number(attrData.temporaryMod ?? 0) || 0;
 		await actor.update({ [`system.attributes.${type}.temporaryMod`]: curMod - amount });
 		const attrLabel = game.i18n.localize(attrData.label ?? "ATTRIBUTE.MODIFIER");
-		await ChatMessage.create({
+		/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+		await ChatMessage.create(applyCardAudience({
 			speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 			content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_RESULT", { name: actor.name, amount: amount, attribute: attrLabel })}</p></div></div></div>`,
-		});
+		}, { actor }));
 		/* Geistform-Paket v1, A2 (RAW): Erreicht die Eigenschaft 0, wird
 		   die Lebenskraft verschlungen - Tod-Karte + Toten-Marker; die SL
 		   entscheidet ueber die Erzaehlung, die Mechanik steht. */
@@ -3032,16 +3035,18 @@ async function applyAlternativeDamageToTokens(type, damageInput) {
 			   je Zug zum Zugbeginn angefordert (hooks.js updateCombat-
 			   Takt), eine Heilung ueber 0 stabilisiert. */
 			if (actor.type !== "player") {
-				await ChatMessage.create({
+				/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+				await ChatMessage.create(applyCardAudience({
 					speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 					content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_DEATH", { name: actor.name, attribute: attrLabel })}</p></div></div></div>`,
-				});
+				}, { actor }));
 				await actor.addCondition(foundry.utils.duplicate(CONFIG.statusEffects.find((e) => e.id === "dead")));
 			} else {
-				await ChatMessage.create({
+				/* Karten-Sichtbarkeit Schritt 2: Zustands-/Ablaufmeldung (SL + Besitzer + Reisegruppe). */
+				await ChatMessage.create(applyCardAudience({
 					speaker: ChatMessage.getSpeaker({ alias: game.user.name, actor: actor.id }),
 					content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${game.i18n.format("MACRO.ALTDMG_DYING", { name: actor.name, attribute: attrLabel })}</p></div></div></div>`,
-				});
+				}, { actor }));
 				await actor.addCondition("dying");
 			}
 		}
