@@ -1881,6 +1881,8 @@
   "SYMBAROUM.OPTIONAL_ALWAYSSUCCEDONONE": "Always able to succeed of fail",
   "SYMBAROUM.OPTIONAL_ALWAYSSUCCEDONONE_HINT": "Check to always succeed on a 1 and fail on a 20",
   "SYMBAROUM.OPTIONAL_RARECRIT": "Optional Rare Critical Rolls",
+  "SYMBAROUM.CARDS_PARTICIPANTS_ONLY": "Cards for participants only",
+  "SYMBAROUM.CARDS_PARTICIPANTS_ONLY_HINT": "Action and result cards are only shown to the Game Master, the owners of the participants and – if a participant belongs to the travel group – the whole travel group. Off: cards are public as before.",
   "SYMBAROUM.OPTIONAL_RARECRIT_HINT": "Check to enable rarer critical rolls as detailed Core Book p. 179",
   "SYMBAROUM.OPTIONAL_ALWAYSUSECRIT": "Allow crits for non-combat",
   "SYMBAROUM.OPTIONAL_ALWAYSUSECRIT_HINT": "Check to enable critical success and failure on non-combat rolls - automatically enabled if crits are selected",

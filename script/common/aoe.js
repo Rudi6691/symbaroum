@@ -128,6 +128,7 @@
 
 import { symbDialog } from './symbDialog.js';
 import { escapeHtml, collectRegionTokens, ownerWhisperIds } from './helpers.js';
+import { applyCardAudience, CARD_KIND } from './cardVisibility.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
 import { baseRoll } from './roll.js';
 import { hymnTokenDeleted, hymnAutoRescanRound, thorncloakTokenDeleted, glypheTokenDeleted, postSealCategoryGmCard, symbolZoneImmediateJoiner, symbolZoneTokenDeleted, isObjectActor } from './item.js';
@@ -1839,10 +1840,14 @@ async function _postZoneResultCard(region, tokenDoc, { probeText = '', rollText 
 		zoneImg: actorImg ?? _zoneGlyphDataUri(region),
 	};
 	const content = await foundry.applications.handlebars.renderTemplate('systems/symbaroum/template/chat/aoe-zone-result-card.hbs', context);
-	await ChatMessage.create({
+	/* Karten-Sichtbarkeit Schritt 1: Ausloeser + Betroffener (+ Reisegruppe);
+	   freie Zonen ohne Ausloeser: SL + Besitzer des Betroffenen. */
+	const zoneFlag = region?.flags?.symbaroum?.aoe;
+	const casterActor = _casterTokenOfZone(zoneFlag)?.actor ?? (zoneFlag?.sourceActorUuid ? fromUuidSync(zoneFlag.sourceActorUuid) : null) ?? null;
+	await ChatMessage.create(applyCardAudience({
 		speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize('DIALOG.SYSTEM_MESSAGE') }),
 		content,
-	});
+	}, { actor: casterActor, affected: [tokenDoc?.actor] }));
 }
 
 /**
@@ -1992,10 +1997,11 @@ async function _tickZone(region, source) {
 			const succeeded = probeRoll.total !== 20 && probeRoll.total <= target;
 			const lineKey = succeeded ? 'POWER_FLAMEWALL.CHAT_ENDPROBE_OK' : 'POWER_FLAMEWALL.CHAT_ENDPROBE_FAIL';
 			const html = `<div class="symbaroum chat aoe-card"><div class="aoe-card-line"><i class="fas fa-draw-polygon"></i><b>${_escapeHtml(region.name)}</b></div><div class="aoe-card-detail">${_escapeHtml(game.i18n.format(lineKey, { name: casterActor.name ?? '', roll: probeRoll.total, target }))}</div></div>`;
-			await ChatMessage.create({
+			/* Karten-Sichtbarkeit Schritt 1: Endprobe = Hinweis an SL + Besitzer des Wirkers. */
+			await ChatMessage.create(applyCardAudience({
 				speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize('DIALOG.SYSTEM_MESSAGE') }),
 				content: html,
-			});
+			}, { kind: CARD_KIND.HINT, actor: casterActor }));
 			if (!succeeded) {
 				await _endZone(region, 'endprobe', game.i18n.localize('POWER_FLAMEWALL.END_MESSAGE'));
 				return;

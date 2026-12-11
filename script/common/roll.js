@@ -27,6 +27,7 @@ export function getRollResultLevelKey(rollResult, resistRoll = false) {
 }
 
 import { formatModifierChain, getDeathTestFavour, hasEpilepsy } from './boon.js';
+import { applyCardAudience } from './cardVisibility.js';
 
 export async function rollAttribute(actor, actingAttributeName, targetActor, targetAttributeName, favour, modifier, armor, weapon, advantage, damModifier, chainData = null) {
   const api = game.symbaroum.api;
@@ -162,6 +163,8 @@ export async function rollAttribute(actor, actingAttributeName, targetActor, tar
     chatData.whisper = [game.user];
   }
   ChatMessage.applyMode(chatData, "public");
+  /* Karten-Sichtbarkeit Schritt 1: Handelnder + Ziel (+ Reisegruppe). */
+  applyCardAudience(chatData, { actor, affected: [targetActor] });
   ChatMessage.create(chatData);
   return(rollData);
 }
@@ -297,6 +300,8 @@ export async function rollDeathTest(actor, withFavour, modifier, manualFavour = 
     chatData.whisper = [game.user];
   }
   ChatMessage.applyMode(chatData, "public");
+  /* Karten-Sichtbarkeit Schritt 1: Todesprobe = Aktionskarte des Akteurs. */
+  applyCardAudience(chatData, { actor });
   ChatMessage.create(chatData);
   if(actor.system.nbrOfFailedDeathRoll != nbrOfFailedDeathRoll) {
     await actor.update({"system.nbrOfFailedDeathRoll":nbrOfFailedDeathRoll });

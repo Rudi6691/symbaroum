@@ -70,6 +70,7 @@ import { registerMm3Hooks } from './mm3.js';
 import { registerMm4Hooks } from './mm4.js';
 import { registerTraitMentalHooks } from './traitMental.js';
 import { registerRequestCardQuery } from './helpers.js';
+import { registerCardVisibilitySetting } from './cardVisibility.js';
 // Brauen v1: Welt-Setting „Ökonomie-Modus“ (registerBrewSettings unten in
 // der Foundry-Einstellungsliste, direkt unter den Munitions-Settings)
 import { registerBrewSettings } from './brewing.js';
@@ -417,6 +418,10 @@ Hooks.once('init', () => {
 		default: false,
 		config: true,
 	});
+
+	/* Karten-Sichtbarkeit Schritt 1 (Rudolfs Freigabe 11.12.2026):
+	   Welt-Einstellung "Karten nur fuer Beteiligte" (cardVisibility.js). */
+	registerCardVisibilitySetting();
 
 	game.settings.register('symbaroum', 'critsApplyToAllTests', {
 		name: 'SYMBAROUM.OPTIONAL_ALWAYSUSECRIT',

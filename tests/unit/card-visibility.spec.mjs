@@ -1,0 +1,109 @@
+/**
+ * KARTEN-SICHTBARKEIT Schritt 1 (Rudolfs Freigabe "Baue es" 11.12.2026,
+ * Konzept Vault 10-Projekte/"Karten-Sichtbarkeit - Konzept.md").
+ *
+ * Sichert script/common/cardVisibility.js:
+ *  - Aktionskarte: SL + Besitzer von Handelndem und Betroffenen; ist ein
+ *    Beteiligter in der Reisegruppe, zusaetzlich alle Gruppen-Besitzer.
+ *  - Hinweis: nur SL + Besitzer des Handelnden, ohne Gruppe.
+ *  - Einstellung aus = keine Aenderung; vorhandene Empfaenger
+ *    (Wurfmodus privat/blind/nur ich) bleiben stehen.
+ *  - Anker: die Schritt-1-Stellen rufen den Helfer.
+ */
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { repoPath } from "../helpers/repo-paths.mjs";
+
+const travelGroup = { members: [] };
+vi.mock("../../script/common/travel.js", () => ({
+	getTravelGroup: () => travelGroup.members,
+}));
+
+const { cardAudience, applyCardAudience, CARD_KIND, CARD_VISIBILITY_SETTING } = await import("../../script/common/cardVisibility.js");
+
+const readSrc = (...parts) => readFileSync(repoPath(...parts), "utf8");
+
+const user = (id, isGM = false) => ({ id, isGM });
+const actorOwnedBy = (id, ...ownerIds) => ({ id, documentName: "Actor", testUserPermission: (u, level) => level === "OWNER" && ownerIds.includes(u.id) });
+
+describe("cardVisibility.js cardAudience", () => {
+	const pcA = actorOwnedBy("pcA", "pA");
+	const pcB = actorOwnedBy("pcB", "pB");
+	const pcOutside = actorOwnedBy("pcX", "pX");
+	const monster = actorOwnedBy("mon");
+	beforeEach(() => {
+		game.users = [user("gm", true), user("pA"), user("pB"), user("pX")];
+		game.user = { id: "gm", isGM: true };
+		travelGroup.members = [pcA, pcB];
+	});
+	it("Monster gegen Monster: nur SL", () => {
+		expect(cardAudience({ actor: monster, affected: [actorOwnedBy("mon2")] })).toEqual(["gm"]);
+	});
+	it("Monster greift Gruppenmitglied an: SL + ganze Reisegruppe, nicht Fremde", () => {
+		expect(cardAudience({ actor: monster, affected: [pcA] }).sort()).toEqual(["gm", "pA", "pB"]);
+	});
+	it("Charakter ausserhalb der Gruppe: SL + eigener Besitzer", () => {
+		game.user = { id: "pX", isGM: false };
+		expect(cardAudience({ actor: pcOutside, affected: [monster] }).sort()).toEqual(["gm", "pX"]);
+	});
+	it("Betroffener ausserhalb der Gruppe sieht die Karte eines Gruppenmitglieds", () => {
+		game.user = { id: "pA", isGM: false };
+		expect(cardAudience({ actor: pcA, affected: [pcOutside] }).sort()).toEqual(["gm", "pA", "pB", "pX"]);
+	});
+	it("Hinweis: nur SL + Besitzer des Handelnden, keine Gruppe", () => {
+		game.user = { id: "pA", isGM: false };
+		expect(cardAudience({ kind: CARD_KIND.HINT, actor: pcA }).sort()).toEqual(["gm", "pA"]);
+	});
+	it("Token und Placeable werden zum Akteur aufgeloest", () => {
+		expect(cardAudience({ actor: monster, affected: [{ actor: pcA }, { document: { actor: pcB } }] }).sort()).toEqual(["gm", "pA", "pB"]);
+	});
+});
+
+describe("cardVisibility.js applyCardAudience", () => {
+	beforeEach(() => {
+		game.users = [user("gm", true), user("pA")];
+		game.user = { id: "gm", isGM: true };
+		travelGroup.members = [];
+		game.__testSettings.delete(`symbaroum.${CARD_VISIBILITY_SETTING}`);
+	});
+	it("setzt Empfaenger bei offener Karte", () => {
+		const data = applyCardAudience({ content: "x" }, { actor: actorOwnedBy("pcA", "pA") });
+		expect(data.whisper.sort()).toEqual(["gm", "pA"]);
+	});
+	it("vorhandene Empfaenger (Wurfmodus) bleiben stehen", () => {
+		const data = applyCardAudience({ whisper: ["gm"] }, { actor: actorOwnedBy("pcA", "pA") });
+		expect(data.whisper).toEqual(["gm"]);
+	});
+	it("Einstellung aus: Karte bleibt oeffentlich", () => {
+		game.__testSettings.set(`symbaroum.${CARD_VISIBILITY_SETTING}`, false);
+		const data = applyCardAudience({ content: "x" }, { actor: actorOwnedBy("pcA", "pA") });
+		expect(data.whisper).toBeUndefined();
+	});
+});
+
+describe("Anker: Schritt-1-Stellen nutzen den Helfer", () => {
+	it("Welt-Einstellung wird in hooks.js registriert", () => {
+		expect(readSrc("script", "common", "hooks.js")).toContain("registerCardVisibilitySetting();");
+	});
+	it("Kraefte und Angriffe (item.js) und Proben (roll.js)", () => {
+		const item = readSrc("script", "common", "item.js");
+		expect(item.match(/applyCardAudience\(chatData, \{ actor: functionStuff\.actor, affected: \[functionStuff\.targetData\?\.actor\] \}\);/g)).toHaveLength(3);
+		expect(item).toContain("applyCardAudience(chatData, { actor: functionStuff.actor, affected: [targetData.actor] });");
+		const roll = readSrc("script", "common", "roll.js");
+		expect(roll).toContain("applyCardAudience(chatData, { actor, affected: [targetActor] });");
+		expect(roll).toContain("applyCardAudience(chatData, { actor });");
+	});
+	it("Netz: Geschoss-Zaehler als eigener Hinweis, nicht mehr in der Ergebniskarte", () => {
+		const item = readSrc("script", "common", "item.js");
+		expect(item.match(/kind: CARD_KIND\.HINT, actor: attacker/g)).toHaveLength(4);
+		expect(item).not.toMatch(/introLines: \[[^\]]*MASTER_THREADS/);
+		expect(item.match(/webAudience\)\);/g)).toHaveLength(2);
+	});
+	it("AoE-Ergebnis, Endprobe und 'keine Ziele'-Hinweise", () => {
+		const aoe = readSrc("script", "common", "aoe.js");
+		expect(aoe).toContain("}, { actor: casterActor, affected: [tokenDoc?.actor] }));");
+		expect(aoe).toContain("}, { kind: CARD_KIND.HINT, actor: casterActor }));");
+		expect(readSrc("script", "common", "mm3.js")).toContain("}, { kind: CARD_KIND.HINT, actor: creatureActor }));");
+		expect(readSrc("script", "common", "traitMental.js")).toContain("}, { kind: CARD_KIND.HINT, actor: creature }));");
+	});
+});

@@ -44,6 +44,7 @@ import {
 import { getActorAbilityLevel, isObjectActor, checkSpecialResistanceMod } from "./item.js";
 import { mm3ResolveCreatureActor } from "./mm3.js";
 import { worldTimeRoundIndex } from "./travel.js";
+import { applyCardAudience, CARD_KIND } from "./cardVisibility.js";
 import { modernDialogClasses, isModernDialogActive } from "./modernSheetConfig.js";
 
 /* Merkmale dieses Pakets mit ihrem Status-Symbol. */
@@ -300,10 +301,11 @@ export async function placeMentalZone(creature, ref, level) {
     if (!region) return null;
     const victims = mentalVictimFilter(tokenDoc, collectRegionTokens(region));
     if (victims.length === 0) {
-      await ChatMessage.create({
+      /* Karten-Sichtbarkeit Schritt 1: "keine Ziele" = Hinweis an SL + Besitzer. */
+      await ChatMessage.create(applyCardAudience({
         speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
         content: `<div class="symbaroum chat ability"><div class="foreground"><h4>${escapeHtml(cardName)}</h4><p>${game.i18n.localize("TRAIT_MENTAL.ZONE_NO_TARGETS")}</p></div></div>`,
-      });
+      }, { kind: CARD_KIND.HINT, actor: creature }));
       try {
         await scene.deleteEmbeddedDocuments("Region", [region.id]);
       } catch (emptyCleanupError) {

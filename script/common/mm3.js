@@ -108,6 +108,7 @@ import { baseRoll, createModifyTokenChatButton, beginGmCardCollection, flushGmCa
 import { isObjectActor, getActorAbilityLevel, checkSpecialResistanceMod, mathDamageProt, poisonCalc } from "./item.js";
 import { modernDialogClasses, isModernDialogActive } from "./modernSheetConfig.js";
 import { escapeHtml, tokenCenter, collectRegionTokens, settleFlaggedZoneCards, ownerWhisperIds } from "./helpers.js";
+import { applyCardAudience, CARD_KIND } from "./cardVisibility.js";
 
 /* Region-Flag der MM-3-Zonen (eigener Namensraum, unsichtbar fuer die
    generische Zonen-Maschine, Muster rootwall.js mm2RootwallZone). Der
@@ -1281,10 +1282,11 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
     if (victims.length === 0) {
       lines.push(`<p>${game.i18n.localize(isFire ? "TRAIT_FIREEBREATH.CONE_NO_TARGETS" : "TRAIT_DEADLYBREATH.CONE_NO_TARGETS")}</p>`);
       const emptyTitle = `<h4>${game.i18n.localize(isFire ? "TRAIT_LABEL.FIREEBREATH" : "TRAIT_LABEL.DEADLYBREATH")}</h4>`;
-      await ChatMessage.create({
+      /* Karten-Sichtbarkeit Schritt 1: "keine Ziele" = Hinweis an SL + Besitzer. */
+      await ChatMessage.create(applyCardAudience({
         speaker: ChatMessage.getSpeaker({ alias: game.i18n.localize("DIALOG.SYSTEM_MESSAGE") }),
         content: `<div class="symbaroum chat ability"><div class="foreground">${emptyTitle}${lines.join("")}</div></div>`,
-      });
+      }, { kind: CARD_KIND.HINT, actor: creatureActor }));
       /* Einmal-Sweep ohne Opfer: Region sofort raeumen. */
       try {
         await scene.deleteEmbeddedDocuments("Region", [region.id]);

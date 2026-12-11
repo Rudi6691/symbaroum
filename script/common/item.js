@@ -48,6 +48,7 @@ import { getBoonLinesForActor, collectCheckedBoonLines, activateBoonLineExclusiv
 // Funktionsdeklarationen, Aufruf erst zur Laufzeit.
 import { getTravelTestFavour, getHungerPenalty, worldTimeRoundIndex } from "./travel.js";
 import { itemHasTraditionKnowledge } from "./tradition.js";
+import { applyCardAudience, CARD_KIND } from "./cardVisibility.js";
 import { hymnActiveForCaster, hymnRegionTokens, hymnRegionById, removeHymnZoneRegions, removeAuraZoneRegions, removeGlyphZoneRegions, removeSymbolZoneRegions, placeAuraZone, placeGlyphZone, placeSymbolZone, senseBlocked, placeThornCloakZone, thornCloakRegionFor, removeThornCloakZones } from "./aoe.js";
 
 export class SymbaroumItem extends Item {
@@ -6871,6 +6872,8 @@ async function priosBurningGlassMasterStun(functionStuff, targetData) {
   };
   chatData.rolls = [createRollData(probe.rolls)];
   ChatMessage.applyMode(chatData, "public");
+  /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
+  applyCardAudience(chatData, { actor: functionStuff.actor, affected: [targetData.actor] });
   await ChatMessage.create(chatData);
   if (!stunned) return;
   await createModifyTokenChatButton([
@@ -11404,6 +11407,9 @@ export function mm2WebEntangleGmActions(tokenDoc, meta, regionId) {
 async function mm2WebEntangleResolve({ tokenDoc, meta, regionId, introLines = [] }) {
   try {
     const victimActor = tokenDoc.actor;
+    /* Karten-Sichtbarkeit Schritt 1: Netz-Ergebnis = Aktionskarte
+       (Kreatur + Opfer, Reisegruppe ueber das Opfer). */
+    const webAudience = { actor: game.actors?.get?.(String(meta?.creatureActorId ?? "")) ?? null, affected: [victimActor] };
     /* Ziel-Typ-Engine Pruefpunkt (d) (Rudolfs Freigabe 08.12., Konzept
        "Target type engine"): Netz-Regionseintritt ist eine Kreaturen-
        Mechanik (bind, Whitelist-NEIN) - Objekt-Token erhalten keine
@@ -11429,7 +11435,7 @@ async function mm2WebEntangleResolve({ tokenDoc, meta, regionId, introLines = []
         },
       ];
       await mm1SendResistProbe(probeOwner, tokenDoc.id, victimName, meta.creatureName ?? "", probes);
-      for (const l of introLines) await ChatMessage.create({ user: game.user.id, speaker: ChatMessage.getSpeaker({ alias: game.user.name }), content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${traitsLabel}: ${l}</p></div></div></div>` });
+      for (const l of introLines) await ChatMessage.create(applyCardAudience({ user: game.user.id, speaker: ChatMessage.getSpeaker({ alias: game.user.name }), content: `<div class="symbaroum chat ability"><div class="foreground"><div class="finalTxt"><p>${traitsLabel}: ${l}</p></div></div></div>` }, webAudience));
       return;
     }
     const probeRoll = await new Roll("1d20").evaluate();
@@ -11441,12 +11447,12 @@ async function mm2WebEntangleResolve({ tokenDoc, meta, regionId, introLines = []
     }
     lines.push(...introLines);
     const title = `<h4>${game.i18n.format("TRAIT_MM2.CHAT_REACTION_TITLE_ONE", { name: traitsLabel })}</h4>`;
-    await ChatMessage.create({
+    await ChatMessage.create(applyCardAudience({
       user: game.user.id,
       speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
       rolls: [createRollData([probeRoll])],
       content: `<div class="symbaroum chat ability"><div class="foreground">${title}<div class="finalTxt">${lines.map((l) => `<p>${traitsLabel}: ${l}</p>`).join("")}</div></div></div>`,
-    });
+    }, webAudience));
     if (probeRoll.total > target) {
       await createModifyTokenChatButton(mm2WebEntangleGmActions(tokenDoc, meta, regionId ?? null));
     }
@@ -11603,11 +11609,12 @@ export async function mm2WebShotsFlow(attacker, weapon) {
          rowFromLevel-Gate in actor.js _getWeapons); F5-freundliche
          Rueckmeldung statt stiller Funkstille. */
       const title = `<h4>${game.i18n.localize("TRAIT_WEB.CARD_TITLE")}</h4>`;
-      await ChatMessage.create({
+      /* Karten-Sichtbarkeit Schritt 1: Hinweis nur fuer SL + Besitzer der Kreatur. */
+      await ChatMessage.create(applyCardAudience({
         user: game.user.id,
         speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
         content: `<div class="symbaroum chat ability"><div class="foreground">${title}<div class="finalTxt"><p>${traitsLabel}: ${game.i18n.localize("TRAIT_WEB.SHOTS_NONE")}</p></div></div></div>`,
-      });
+      }, { kind: CARD_KIND.HINT, actor: attacker }));
       return null;
     }
     /* Runden-Reset MIT Rundfeld-Pflege (B1-Fix zu v2.0-Befunden 10+11).
@@ -11665,11 +11672,12 @@ export async function mm2WebShotsFlow(attacker, weapon) {
     }
     if (counter.used >= shotsMax) {
       const title = `<h4>${game.i18n.format("TRAIT_MM2.CHAT_REACTION_TITLE_ONE", { name: traitsLabel })}</h4>`;
-      await ChatMessage.create({
+      /* Karten-Sichtbarkeit Schritt 1: Hinweis nur fuer SL + Besitzer der Kreatur. */
+      await ChatMessage.create(applyCardAudience({
         user: game.user.id,
         speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
         content: `<div class="symbaroum chat ability"><div class="foreground">${title}<div class="finalTxt"><p>${traitsLabel}: ${game.i18n.format("TRAIT_WEB.MASTER_SPENT", { max: shotsMax })}</p></div></div></div>`,
-      });
+      }, { kind: CARD_KIND.HINT, actor: attacker }));
       return null;
     }
     const handled = new Set();
@@ -11712,11 +11720,12 @@ export async function mm2WebShotsFlow(attacker, weapon) {
         const heldLine = game.i18n.format("TRAIT_MM2.CHAT_ALREADY_HELD", {
           targetname: tokenDoc.name ?? targetToken.name ?? "",
         });
-        await ChatMessage.create({
+        /* Karten-Sichtbarkeit Schritt 1: Hinweis nur fuer SL + Besitzer der Kreatur. */
+        await ChatMessage.create(applyCardAudience({
           user: game.user.id,
           speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
           content: `<div class="symbaroum chat ability"><div class="foreground">${heldTitle}<div class="finalTxt"><p>${traitsLabel}: ${heldLine}</p></div></div></div>`,
-        });
+        }, { kind: CARD_KIND.HINT, actor: attacker }));
       } else {
         counter.used += 1;
         if (actingTokenDoc) {
@@ -11728,9 +11737,18 @@ export async function mm2WebShotsFlow(attacker, weapon) {
           regionId: null,
           introLines: [
             game.i18n.format("TRAIT_WEB.SHOTS_FIRE_LINE", { creaturename: creatureName, targetname: tokenDoc.name ?? targetToken.name ?? "" }),
-            game.i18n.format("TRAIT_WEB.MASTER_THREADS", { used: counter.used, max: shotsMax }),
           ],
         });
+        /* Karten-Sichtbarkeit Schritt 1 (Rudolfs Testrunde MM-5 v1.2,
+           8.2): der Geschoss-Zaehler der Runde ist Wissen der Kreatur-
+           Seite - eigene Hinweiskarte nur fuer SL + Besitzer, nicht
+           mehr Teil der Ergebniskarte. */
+        const threadsTitle = `<h4>${game.i18n.format("TRAIT_MM2.CHAT_REACTION_TITLE_ONE", { name: traitsLabel })}</h4>`;
+        await ChatMessage.create(applyCardAudience({
+          user: game.user.id,
+          speaker: ChatMessage.getSpeaker({ alias: game.user.name }),
+          content: `<div class="symbaroum chat ability"><div class="foreground">${threadsTitle}<div class="finalTxt"><p>${traitsLabel}: ${game.i18n.format("TRAIT_WEB.MASTER_THREADS", { used: counter.used, max: shotsMax })}</p></div></div></div>`,
+        }, { kind: CARD_KIND.HINT, actor: attacker }));
       }
       if (counter.used >= shotsMax) break;
       const nextShot = await glyphNextTargetConfirmation({ abilityName: traitsLabel }, "TRAIT_WEB.CHAT_NEXT_SHOT");
@@ -13928,6 +13946,8 @@ export async function applyCorruptionMasterReactions(actor, tokenId, amount) {
         content: html,
       };
       if (rolls.length > 0) chatData.rolls = [createRollData(rolls)];
+      /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
+      applyCardAudience(chatData, { actor });
       await ChatMessage.create(chatData);
       if (flagDataArray.length > 0) {
         await createModifyTokenChatButton(flagDataArray);
@@ -14672,6 +14692,8 @@ async function postMaintainChainCard(functionStuff, titleHtml, lines, rolls = []
     chatData.rolls = [createRollData(rolls)];
   }
   ChatMessage.applyMode(chatData, "public");
+  /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
+  applyCardAudience(chatData, { actor: functionStuff.actor, affected: [functionStuff.targetData?.actor] });
   await ChatMessage.create(chatData);
 }
 
@@ -16291,6 +16313,8 @@ async function attackResult(rollData, functionStuff) {
     rollMode: game.settings.get("core", "messageMode"),
   };
   ChatMessage.applyMode(chatData, "public");
+  /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
+  applyCardAudience(chatData, { actor: functionStuff.actor, affected: [functionStuff.targetData?.actor] });
   let NewMessage = await ChatMessage.create(chatData);
   // MM-Paket 1: Reaktionskarte der Angreifer-Merkmale (Lähmendes Gift/
   // Infektiös-Proben) NACH der Angriffs-Karte (Optik nach Feuerseele-
@@ -18380,6 +18404,8 @@ export async function standardPowerResult(rollData, functionStuff) {
     chatData[`flags.${game.system.id}.trollReroll`] = functionStuff.trollRerollPayload;
   }
   ChatMessage.applyMode(chatData, "public");
+  /* Karten-Sichtbarkeit Schritt 1: Handelnder + Betroffene (+ Reisegruppe). */
+  applyCardAudience(chatData, { actor: functionStuff.actor, affected: [functionStuff.targetData?.actor] });
   let NewMessage = await ChatMessage.create(chatData);
   // A25 F10 (i): a target killed by the initial cast receives no power
   // symbols at all - a dead token must not enter the chain (the standard

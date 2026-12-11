@@ -1881,6 +1881,8 @@
   "SYMBAROUM.OPTIONAL_ALWAYSSUCCEDONONE": "Es ist immer möglich, erfolgreich zu scheitern",
   "SYMBAROUM.OPTIONAL_ALWAYSSUCCEDONONE_HINT": "Markieren, um die Probe bei 1 immer zu schaffen und bei 20 immer zu scheitern.",
   "SYMBAROUM.OPTIONAL_RARECRIT": "Optional: Seltene kritische Würfe",
+  "SYMBAROUM.CARDS_PARTICIPANTS_ONLY": "Karten nur für Beteiligte",
+  "SYMBAROUM.CARDS_PARTICIPANTS_ONLY_HINT": "Aktions- und Ergebniskarten sehen nur die Spielleitung, die Besitzer der Beteiligten und – wenn ein Beteiligter zur Reisegruppe gehört – die ganze Reisegruppe. Aus: Karten sind wie bisher öffentlich.",
   "SYMBAROUM.OPTIONAL_RARECRIT_HINT": "Ermögliche seltene kritische Würfe wie sie im Grundregelwerk auf Seite 193 (Mitte) beschrieben werden.",
   "SYMBAROUM.OPTIONAL_ALWAYSUSECRIT": "Erlaube Kritische Erfolge und Patzer außerhalb von Kämpfen",
   "SYMBAROUM.OPTIONAL_ALWAYSUSECRIT_HINT": "Ermögliche Kritische Würfe in Nicht Kampf Situationen – Dies ist Automatisch aktiviert, wenn Kritische Würfe angewählt sind.",
