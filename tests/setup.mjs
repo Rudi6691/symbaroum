@@ -169,5 +169,10 @@ globalThis.foundry = {
 	nue: {
 		Tour: class MockTour {},
 	},
-	utils: {},
+	/* S1 Helfer-Basis (11.12.2026): helpers.js escapeHtml baut auf
+	   Core foundry.utils.escapeHTML auf - gleiche Tabelle wie Core
+	   Build 371 (& < > " '). */
+	utils: {
+		escapeHTML: (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' })[c]),
+	},
 };

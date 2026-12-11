@@ -127,6 +127,7 @@
  * =================================================================== */
 
 import { symbDialog } from './symbDialog.js';
+import { escapeHtml, collectRegionTokens } from './helpers.js';
 import { modernDialogClasses, isModernDialogActive } from './modernSheetConfig.js';
 import { baseRoll } from './roll.js';
 import { hymnTokenDeleted, hymnAutoRescanRound, thorncloakTokenDeleted, glypheTokenDeleted, postSealCategoryGmCard, symbolZoneImmediateJoiner, symbolZoneTokenDeleted, isObjectActor } from './item.js';
@@ -635,39 +636,11 @@ function _resolveCasterToken(item) {
  * (RegionDocument.tokens), Fallback über TokenDocument#testInsideRegion
  * (F5; geometrischer Zentrumstest als letzte Rückfalle).
  * Versteckte Token bleiben außen vor.
+ * S1 Helfer-Basis (11.12.2026): Logik unverändert nach helpers.js
+ * collectRegionTokens verschoben, hier nur noch Weiterleitung.
  */
 function _collectRegionTokens(region) {
-	let tokens = [...(region.tokens ?? [])];
-	if (tokens.length === 0) {
-		/* F5 (Rudolfs Freigabe 20.11.): Core-Containment statt des toten
-		   testPoint-Fallbacks (V14-Regionen kennen KEIN testPoint-Proto-
-		   koll am RegionDocument) - TokenDocument#testInsideRegion ist
-		   die kanonische Mitgliedschafts-Pruefung (bounds-basiert); der
-		   geometrische Zentrumstest bleibt letzte Rueckfalle. */
-		tokens = [];
-		for (const placeable of canvas.tokens?.placeables ?? []) {
-			const doc = placeable.document;
-			if (!doc?.actor) continue;
-			let inside = false;
-			if (typeof doc.testInsideRegion === 'function') {
-				try {
-					inside = doc.testInsideRegion(region);
-			} catch (regionTestError) {
-					console.warn('Symbaroum AoE: testInsideRegion fallback failed', regionTestError);
-				}
-			}
-			if (!inside && typeof region.testPoint === 'function') {
-				const point = { x: placeable.center?.x ?? doc.x, y: placeable.center?.y ?? doc.y, elevation: doc.elevation ?? 0 };
-				try {
-					if (region.testPoint(point)) inside = true;
-				} catch (pointError) {
-					/* geometrische Rueckfalle gescheitert - Token bleibt draussen */
-				}
-			}
-			if (inside) tokens.push(doc);
-		}
-	}
-	return tokens.filter((td) => !!td?.actor && !td?.hidden);
+	return collectRegionTokens(region);
 }
 
 /**
@@ -720,14 +693,10 @@ function _filterTargets(tokens, targeting, casterToken, includeCaster = null) {
 	return filtered;
 }
 
-/** Minimal-HTML-Escaping für Namen in Karten. */
+/** Minimal-HTML-Escaping für Namen in Karten. S1 Helfer-Basis (11.12.2026):
+ *  Weiterleitung auf helpers.js escapeHtml (Core foundry.utils.escapeHTML). */
 function _escapeHtml(text) {
-	return String(text ?? '')
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&#39;');
+	return escapeHtml(text);
 }
 
 /** Region nach ID (aktive Szene zuerst, dann alle Szenen - defensiv). */

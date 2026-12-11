@@ -56,9 +56,13 @@ describe("mm3.js: Wirker-Aufloesung und Opfer-Sammlung (v1.1 BUG A/B)", () => {
 	});
 
 	it("Opfer-Sammlung faellt auf TokenDocument#testInsideRegion zurueck (Muster _collectRegionTokens)", () => {
+		/* S1 Helfer-Basis (11.12.2026): Logik liegt jetzt in helpers.js
+		   collectRegionTokens, mm3.js leitet weiter. */
+		const helpersJs = readSrc("script", "common", "helpers.js");
 		expect(mm3Js).toContain("function mm3CollectRegionTokens(region)");
-		expect(mm3Js).toContain('typeof doc.testInsideRegion === "function"');
-		expect(mm3Js).toContain("inside = doc.testInsideRegion(region);");
+		expect(mm3Js).toContain("return collectRegionTokens(region);");
+		expect(helpersJs).toContain('typeof doc.testInsideRegion === "function"');
+		expect(helpersJs).toContain("inside = doc.testInsideRegion(region);");
 	});
 });
 

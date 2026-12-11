@@ -14,6 +14,7 @@
    thornCloak-Kette, Konzentrationsmuster fuer den Trance-Bruch).
    Kommentare umlautfrei (Abschnitt 5).
    ========================================================================= */
+import { tokenCenter } from "./helpers.js";
 import {
   baseRoll,
   createModifyTokenChatButton,
@@ -35,13 +36,11 @@ import {
    Gemeinsame Helfer
    ------------------------------------------------------------------------- */
 
-/* Token-Zentrum: Placeable hat .center, reine TokenDocuments nicht
-   (Muster thornCloakTokenCenter in item.js). */
+/* Token-Zentrum: S1 Helfer-Basis (11.12.2026), Weiterleitung auf
+   helpers.js tokenCenter (Core TokenDocument#getCenterPoint, mit
+   Rastergroesse; vorher x + width/2 ohne Raster, offener Befund). */
 function mm4TokenCenter(tokenDoc) {
-  if (tokenDoc?.center) return tokenDoc.center;
-  const x = Number(tokenDoc?.x ?? 0) + Number(tokenDoc?.width ?? 1) / 2;
-  const y = Number(tokenDoc?.y ?? 0) + Number(tokenDoc?.height ?? 1) / 2;
-  return { x, y };
+  return tokenCenter(tokenDoc);
 }
 
 /* Zellengroesse der aktiven Szene (V12/V14-Fallbackkette, Muster
@@ -885,10 +884,39 @@ async function mm4TranceDeathCleanup(actor) {
 /* -------------------------------------------------------------------------
    Hooks (Muster registerMm3Hooks)
    ------------------------------------------------------------------------- */
+/* Todes-Sperre: Dedup der Todeskampf-/Raecher-Ausloesung je
+   Kreatur, Revive gibt wieder frei. v1.2.2 (Rudolfs Befund aus der
+   Testrunde S1 Helfer-Basis, Freigabe 11.12.2026):
+   - Schluessel ist die UUID des (Token-)Akteurs statt der Akteur-ID.
+     Unverknuepfte Token derselben Kreatur teilen sich die ID des
+     Basis-Akteurs; mit der ID sperrte der erste Tod alle weiteren.
+   - Freigabe auch beim Loeschen des Tot-Effekts (deleteActiveEffect):
+     Das Entfernen des Tot-Symbols ist ein Effekt-Loeschen und loest
+     kein updateActor aus; vorher blieb die Kreatur bis F5 gesperrt,
+     wenn zuerst die Zaehigkeit und danach das Symbol zurueckgesetzt
+     wurde.
+   Export nur fuer die Spec mm4-death-gate.spec.mjs. */
+const mm4DeathSeen = new Set();
+
+export function mm4DeathKey(actor) {
+  return String(actor?.uuid ?? actor?.id ?? "");
+}
+
+/* true = erste Ausloesung fuer diese Kreatur (Sperre jetzt gesetzt). */
+export function mm4DeathGateEnter(actor) {
+  const key = mm4DeathKey(actor);
+  if (!key || mm4DeathSeen.has(key)) return false;
+  mm4DeathSeen.add(key);
+  return true;
+}
+
+/* true = Sperre war gesetzt und ist jetzt aufgehoben. */
+export function mm4DeathGateRelease(actor) {
+  return mm4DeathSeen.delete(mm4DeathKey(actor));
+}
+
 export function registerMm4Hooks() {
-  /* Dedup der Todeskampf-Ausloesung je Aktor, Revive setzt zurueck;
-     Dedup des Blutrausch-Sweeps je Kampf-Takt. */
-  const mm4DeathSeen = new Set();
+  /* Dedup des Blutrausch-Sweeps je Kampf-Takt. */
   const mm4SweepSeen = new Set();
 
   /* Toedlicher Treffer auf ein Monster mit Todeskampf/Raecher-Merkmal:
@@ -903,8 +931,7 @@ export function registerMm4Hooks() {
       const actorId = String(actor?.id ?? "");
       const isDead = !!actor?.statuses?.has?.("dead");
       const isMonster = !!actor && actor.type !== "player" && !isObjectActor(actor);
-      if (isDead && isMonster && actorId && !mm4DeathSeen.has(actorId)) {
-        mm4DeathSeen.add(actorId);
+      if (isDead && isMonster && actorId && mm4DeathGateEnter(actor)) {
         /* Killer-Kontext verbrauchen (nur wenn er zu DIESEM Opfer
            passt; sonst verfaellt er). */
         const ctx = game.symbaroum?.mm4KillerContext ?? null;
@@ -930,10 +957,9 @@ export function registerMm4Hooks() {
         }
         await mm4DeathStruggleCard(actor, killer);
         await mm4AvengerCard(actor);
-      } else if (!isDead && mm4DeathSeen.has(actorId)) {
+      } else if (!isDead && mm4DeathGateRelease(actor)) {
         /* Revive: Ausloesung wieder freigeben, evtl. haengenden Hold
            loeschen. */
-        mm4DeathSeen.delete(actorId);
         if (String(game.symbaroum?.mm4DeathHold ?? "") === actorId) {
           game.symbaroum.mm4DeathHold = null;
         }
@@ -943,6 +969,30 @@ export function registerMm4Hooks() {
       }
     } catch (actorHookError) {
       game.symbaroum.log("MM-4: updateActor", actorHookError);
+    }
+  });
+
+  /* v1.2.2: Revive ueber das Loeschen des Tot-Effekts (Tot-Symbol
+     entfernt, kein updateActor). Freigabe nur, wenn kein weiterer
+     Tot-Effekt am Akteur bleibt. */
+  Hooks.on("deleteActiveEffect", (effect) => {
+    try {
+      if (!game.user?.isActiveGM) return;
+      if (!effect?.statuses?.has?.("dead")) return;
+      const actor = effect.parent;
+      if (!actor || actor.documentName !== "Actor") return;
+      const stillDead = [...(actor.effects ?? [])].some(
+        (other) => other !== effect && other?.id !== effect.id && other?.statuses?.has?.("dead")
+      );
+      if (stillDead) return;
+      if (mm4DeathGateRelease(actor)) {
+        const actorId = String(actor.id ?? "");
+        if (String(game.symbaroum?.mm4DeathHold ?? "") === actorId) {
+          game.symbaroum.mm4DeathHold = null;
+        }
+      }
+    } catch (effectHookError) {
+      game.symbaroum.log("MM-4: deleteActiveEffect", effectHookError);
     }
   });
 

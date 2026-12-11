@@ -107,6 +107,7 @@
 import { baseRoll, createModifyTokenChatButton, beginGmCardCollection, flushGmCardCollection, createRollData } from "./roll.js";
 import { isObjectActor, getActorAbilityLevel, checkSpecialResistanceMod, mathDamageProt, poisonCalc } from "./item.js";
 import { modernDialogClasses, isModernDialogActive } from "./modernSheetConfig.js";
+import { escapeHtml, tokenCenter, collectRegionTokens } from "./helpers.js";
 
 /* Region-Flag der MM-3-Zonen (eigener Namensraum, unsichtbar fuer die
    generische Zonen-Maschine, Muster rootwall.js mm2RootwallZone). Der
@@ -131,13 +132,10 @@ const mm3TurnGuard = new Set();
    Kreis-Region (Schaedliche Aura + Grabeskaelte) */
 /* ================================================================== */
 
+/* S1 Helfer-Basis (11.12.2026): Weiterleitung auf helpers.js
+   tokenCenter (Core TokenDocument#getCenterPoint). */
 function mm3TokenCenter(tokenDoc, gridSize) {
-  const width = Number(tokenDoc.width) || 1;
-  const height = Number(tokenDoc.height) || 1;
-  return {
-    x: (Number(tokenDoc.x) || 0) + (width * gridSize) / 2,
-    y: (Number(tokenDoc.y) || 0) + (height * gridSize) / 2,
-  };
+  return tokenCenter(tokenDoc, gridSize);
 }
 
 /* Wirker-Aktor einer Atem-/Grabeskaelte-Maschine aufloesen (v1.1
@@ -176,32 +174,12 @@ export function mm3AuraRegionFor(scene, tokenId, kind) {
   return null;
 }
 
-/* Opfer-Token einer Region sammeln (v1.1 BUG-B-FIX, Muster aoe.js
-   _collectRegionTokens/F5): prim Core-Geometrie (region.tokens),
-   Rueckfalle TokenDocument#testInsideRegion (bounds-basiert, die
-   kanonische Mitgliedschafts-Pruefung der V14; region.testPoint
-   existiert am RegionDocument NICHT). Ohne den Fallback meldeten
-   die Sweeps leere Zonen, obwohl Token drin standen. Versteckte
-   Token bleiben draussen. */
+/* Opfer-Sammlung der MM-3-Zonen. S1 Helfer-Basis (11.12.2026):
+   Weiterleitung auf helpers.js collectRegionTokens (region.tokens,
+   Rueckfalle TokenDocument#testInsideRegion; vorher Kopie von aoe.js
+   _collectRegionTokens). */
 function mm3CollectRegionTokens(region) {
-  let tokens = [...(region.tokens ?? [])];
-  if (tokens.length === 0) {
-    tokens = [];
-    for (const placeable of canvas.tokens?.placeables ?? []) {
-      const doc = placeable.document;
-      if (!doc?.actor) continue;
-      let inside = false;
-      if (typeof doc.testInsideRegion === "function") {
-        try {
-          inside = doc.testInsideRegion(region);
-        } catch (regionTestError) {
-          game.symbaroum.log("MM-3: testInsideRegion-Rueckfalle", regionTestError);
-        }
-      }
-      if (inside) tokens.push(doc);
-    }
-  }
-  return tokens.filter((td) => !!td?.actor && !td?.hidden);
+  return collectRegionTokens(region);
 }
 
 function mm3AuraRegionData(tokenDoc, kind, actorName, energy) {
@@ -1367,10 +1345,10 @@ export async function mm3PlaceBreathCone(creatureActor, abilityRef) {
   }
 }
 
-/* v1.3/9: Minimal-Escaping fuer Karteninhalte (Muster aoe.js
-   _escapeHtml; hier lokal, mm3.js hatte bislang keinen Helfer). */
+/* Escaping fuer Karteninhalte. S1 Helfer-Basis (11.12.2026):
+   Weiterleitung auf helpers.js escapeHtml (Core foundry.utils.escapeHTML). */
 function mm3EscapeHtml(text) {
-  return String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return escapeHtml(text);
 }
 
 /* v1.3/9 (Rudolfs Testrunde v1.2, Muster aoe.js _settleZoneCards):
